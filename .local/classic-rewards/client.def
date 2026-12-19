@@ -1,5 +1,0 @@
-EXPORTS
-TrialStatus=_TrialStatus@4
-Health=_Health@4
-Lifetime=@Lifetime@8
-Progress=_Progress@8

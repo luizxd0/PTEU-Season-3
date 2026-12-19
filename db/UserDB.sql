@@ -1,0 +1,481 @@
+﻿CREATE TABLE dbo.[CharacterExpDef] (
+    [Level] tinyint NOT NULL,
+    [ExpRequired] bigint NOT NULL
+);
+GO
+CREATE TABLE dbo.[CharacterInfo] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [Name] varchar(32) NOT NULL,
+    [OldHead] varchar(64) NOT NULL,
+    [Level] int NOT NULL,
+    [Experience] bigint NOT NULL,
+    [Gold] int NOT NULL,
+    [JobCode] int NOT NULL,
+    [ClanID] int NOT NULL,
+    [ClanPermission] int NOT NULL,
+    [ClanLeaveDate] int NOT NULL,
+    [LastSeenDate] datetime NOT NULL,
+    [BlessCastleScore] int NOT NULL,
+    [FSP] int NOT NULL,
+    [LastStage] int NOT NULL,
+    [IsOnline] int NOT NULL,
+    [Seasonal] int NOT NULL,
+    [GMLevel] int NOT NULL,
+    [Banned] int NOT NULL,
+    [Title] int NULL,
+    [DialogSkin] int NULL,
+    [LevelUpDate] datetime NULL,
+    CONSTRAINT [PK_CharacterInfo] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[CharacterInfoDelete] (
+    [ID] int NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [Name] varchar(32) NOT NULL,
+    [OldHead] varchar(64) NOT NULL,
+    [Level] int NOT NULL,
+    [Experience] bigint NOT NULL,
+    [Gold] int NOT NULL,
+    [JobCode] int NOT NULL,
+    [ClanID] int NOT NULL,
+    [ClanPermission] int NOT NULL,
+    [ClanLeaveDate] int NOT NULL,
+    [LastSeenDate] varchar(50) NOT NULL,
+    [BlessCastleScore] int NOT NULL,
+    [FSP] int NOT NULL,
+    [LastStage] int NOT NULL,
+    [IsOnline] int NOT NULL,
+    [Seasonal] int NOT NULL CONSTRAINT [DF_CharacterInfoDelete_Seasonal] DEFAULT ((0)),
+    [GMLevel] int NOT NULL CONSTRAINT [DF_CharacterInfoDelete_GMLevel] DEFAULT ((0)),
+    [Banned] int NOT NULL CONSTRAINT [DF_CharacterInfoDelete_Banned] DEFAULT ((0)),
+    [Title] int NULL,
+    [DialogSkin] int NULL,
+    [LevelUpDate] datetime NULL,
+    CONSTRAINT [PK_CharacterInfoDelete] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[CharacterItemTimer] (
+    [CharacterID] int NOT NULL,
+    [CharacterName] varchar(32) NOT NULL,
+    [ItemTimerType] int NOT NULL,
+    [ItemID] int NOT NULL,
+    [TimeLeft] int NOT NULL,
+    [TimeTotal] int NOT NULL
+);
+GO
+CREATE TABLE dbo.[CharacterMonsterKillTracker] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [CharacterID] int NOT NULL,
+    [MonsterID] int NOT NULL,
+    [MonsterName] varchar(32) NOT NULL,
+    [KillCount] int NOT NULL,
+    CONSTRAINT [PK_CharacterMonsterKillTracker] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[CharacterPvP] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [CharacterName] varchar(32) NOT NULL,
+    [Kills] int NOT NULL,
+    [Deaths] int NOT NULL,
+    [KillStreak] int NOT NULL,
+    [TopPvP] int NOT NULL CONSTRAINT [DF_CharacterPvP_TopPvP] DEFAULT ((0)),
+    CONSTRAINT [PK_CharacterPvP] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[CharacterQuest] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [QuestID] int NOT NULL,
+    [QuestRewardID] int NOT NULL,
+    [CharacterID] int NOT NULL CONSTRAINT [DF_CharacterQuest2_CharacterID] DEFAULT ((0)),
+    [AccountName] varchar(32) NOT NULL,
+    [CharacterName] varchar(32) NOT NULL,
+    [StartDate] datetime NOT NULL,
+    [EndDate] datetime NULL,
+    [MonsterCount] varchar(64) NULL,
+    [ItemCount] varchar(64) NULL,
+    [TimeLeft] int NOT NULL CONSTRAINT [DF_CharacterQuest2_TimeLeft] DEFAULT ((0)),
+    [Counter] int NULL,
+    CONSTRAINT [PK_CharacterQuest2] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[CharacterTitleList] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [CharacterID] int NOT NULL,
+    [TitleID] int NOT NULL,
+    [DateAcquired] datetime NOT NULL,
+    CONSTRAINT [PK_CharacterTitleList] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[ClassDef] (
+    [ClassID] int NOT NULL,
+    [ClassName] varchar(20) NOT NULL,
+    CONSTRAINT [PK_ClassDef] PRIMARY KEY CLUSTERED ([ClassID])
+);
+GO
+CREATE TABLE dbo.[ItemBox] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [ItemCode] varchar(32) NOT NULL,
+    [Item] varchar(32) NULL,
+    [ItemSpec] int NOT NULL,
+    [CoinShop] int NOT NULL,
+    [HasItem] int NULL,
+    [DateReceived] datetime NULL,
+    CONSTRAINT [PK_ItemBox] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[NotificationData] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [Message] varchar(100) NOT NULL,
+    [Checked] int NOT NULL,
+    CONSTRAINT [PK_NotificationData] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[PTLocalRank3Claims] (
+    [CharacterID] int NOT NULL,
+    [QuestRecordID] int NOT NULL,
+    [ClaimedUTC] datetime2(7) NOT NULL CONSTRAINT [DF__PTLocalRa__Claim__3C34F16F] DEFAULT (sysutcdatetime()),
+    CONSTRAINT [PK__PTLocalR__757BCA40903435B5] PRIMARY KEY CLUSTERED ([CharacterID])
+);
+GO
+CREATE TABLE dbo.[TitleDef] (
+    [TitleID] int NOT NULL,
+    [TitleCategory] varchar(16) NOT NULL,
+    [SubCategory] varchar(16) NULL,
+    [Title] varchar(21) NOT NULL,
+    [TitleRarity] smallint NOT NULL,
+    CONSTRAINT [PK_TitleDef] PRIMARY KEY CLUSTERED ([TitleID])
+);
+GO
+CREATE TABLE dbo.[UserInfo] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [Password] varchar(64) NOT NULL,
+    [RegisDay] varchar(50) NOT NULL,
+    [Flag] int NOT NULL CONSTRAINT [DF_UserInfo_Flag] DEFAULT ((98)),
+    [Active] int NOT NULL,
+    [ActiveCode] varchar(50) NOT NULL,
+    [Coins] int NOT NULL,
+    [Email] varchar(150) NOT NULL,
+    [GameMasterType] int NOT NULL,
+    [GameMasterLevel] int NOT NULL,
+    [GameMasterMacAddress] varchar(20) NOT NULL,
+    [CoinsTraded] int NOT NULL,
+    [BanStatus] int NOT NULL CONSTRAINT [DF_UserInfo_BanStatus] DEFAULT ((0)),
+    [UnbanDate] datetime NULL,
+    [IsMuted] int NOT NULL CONSTRAINT [DF_UserInfo_IsMuted] DEFAULT ((0)),
+    [MuteCount] int NOT NULL CONSTRAINT [DF_UserInfo_MuteCount] DEFAULT ((0)),
+    [UnmuteDate] datetime NULL,
+    CONSTRAINT [PK_UserInfo] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+
+CREATE PROCEDURE [dbo].[GiveWantedMoriphTitlesBasedOnKills]
+AS
+BEGIN
+
+	SET NOCOUNT ON;
+
+    DELETE FROM [UserDB].[dbo].[CharacterTitleList] WHERE TitleID IN (50, 51, 52, 53, 54)
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 50, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1258 AND CMKT.KillCount > 50
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 51, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1258 AND CMKT.KillCount > 250
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 52, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1258 AND CMKT.KillCount > 500
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 53, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1258 AND CMKT.KillCount > 1250
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 54, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1258 AND CMKT.KillCount > 2500
+
+END
+
+GO
+
+CREATE PROCEDURE [dbo].[GiveWantedWolfTitlesBasedOnKills]
+AS
+BEGIN
+
+	SET NOCOUNT ON;
+
+    DELETE FROM [UserDB].[dbo].[CharacterTitleList] WHERE TitleID IN (70, 71, 72, 73, 74)
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 70, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1253 AND CMKT.KillCount > 50
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 71, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1253 AND CMKT.KillCount > 250
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 72, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1253 AND CMKT.KillCount > 500
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 73, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1253 AND CMKT.KillCount > 1250
+
+	INSERT INTO [UserDB].[dbo].[CharacterTitleList] ([CharacterID],[TitleID],[DateAcquired])
+	SELECT CMKT.CharacterID, 74, GetDate()
+	FROM [UserDB].[dbo].[CharacterMonsterKillTracker] AS CMKT
+	WHERE CMKT.MonsterID = 1253 AND CMKT.KillCount > 2500
+
+END
+
+GO
+
+CREATE   PROCEDURE dbo.PTLocalArchive
+ @account varchar(32), @character varchar(32)
+AS
+BEGIN
+ SET NOCOUNT ON;
+ SET XACT_ABORT ON;
+
+ DECLARE @id int;
+ SELECT @id=ID FROM dbo.CharacterInfo WITH(UPDLOCK,HOLDLOCK)
+ WHERE AccountName=@account AND Name=@character AND ISNULL(ClanID,0)=0 AND ISNULL(ClanPermission,0)=0;
+ IF @@TRANCOUNT=0 THROW 50101,'Archive requires a transaction',1;
+ IF @id IS NULL RETURN;
+ INSERT dbo.CharacterInfoDelete(ID,AccountName,Name,OldHead,Level,Experience,Gold,JobCode,ClanID,ClanPermission,ClanLeaveDate,LastSeenDate,BlessCastleScore,FSP,LastStage,IsOnline,Seasonal,GMLevel,Banned,Title,DialogSkin,LevelUpDate)
+ SELECT ID,AccountName,Name,OldHead,Level,Experience,Gold,JobCode,ClanID,ClanPermission,ClanLeaveDate,LastSeenDate,BlessCastleScore,FSP,LastStage,IsOnline,Seasonal,GMLevel,Banned,Title,DialogSkin,LevelUpDate
+ FROM dbo.CharacterInfo WHERE ID=@id AND AccountName=@account AND Name=@character;
+ IF @@ROWCOUNT<>1 THROW 50102,'Archive failed',1;
+ DELETE dbo.CharacterInfo WHERE ID=@id AND Name=@character AND AccountName=@account;
+ IF @@ROWCOUNT<>1 THROW 50103,'Character changed',1;
+ DELETE dbo.CharacterItemTimer WHERE CharacterID=@id AND CharacterName=@character;
+ SELECT @id;
+END
+
+GO
+
+CREATE   PROCEDURE dbo.PTLocalRank3
+ @account varchar(32), @character varchar(32), @npc int
+AS
+BEGIN
+ SET NOCOUNT ON;
+ SET XACT_ABORT ON;
+ DECLARE @cid int, @rowid int, @job int, @expiry int, @fresh int=0;
+ SELECT TOP (1) @cid=c.ID,@rowid=q.ID,@job=c.JobCode,
+   @expiry=DATEDIFF(second,CONVERT(datetime2,'19700101'),CONVERT(datetime2,SWITCHOFFSET(q.EndDate AT TIME ZONE 'GMT Standard Time','+00:00')))+432000
+ FROM dbo.CharacterInfo c JOIN dbo.CharacterQuest q ON q.CharacterID=c.ID
+ WHERE c.AccountName=@account AND c.Name=@character AND q.EndDate IS NOT NULL
+ AND ((q.QuestID=5041 AND c.JobCode IN (1,2,3,4,9)) OR (q.QuestID=5051 AND c.JobCode IN (5,6,7,8,10)))
+ ORDER BY q.EndDate DESC;
+ IF @cid IS NULL BEGIN SELECT 0,0,0,0; RETURN; END;
+ IF @expiry<=DATEDIFF(second,'19700101',SYSUTCDATETIME())
+   AND @npc=CASE WHEN @job IN (1,2,3,4,9) THEN 109 ELSE 87 END
+ BEGIN
+    BEGIN TRANSACTION;
+    IF NOT EXISTS(SELECT 1 FROM dbo.PTLocalRank3Claims WITH(UPDLOCK,HOLDLOCK) WHERE CharacterID=@cid)
+    BEGIN
+      INSERT dbo.PTLocalRank3Claims(CharacterID,QuestRecordID) VALUES(@cid,@rowid);
+      SET @fresh=1;
+    END;
+    COMMIT;
+ END;
+ SELECT @job,@expiry,CASE WHEN EXISTS(SELECT 1 FROM dbo.PTLocalRank3Claims WHERE CharacterID=@cid) THEN 1 ELSE 0 END,@fresh;
+END
+
+GO
+INSERT INTO dbo.[CharacterExpDef] ([Level],[ExpRequired]) VALUES
+(1,0),
+(2,1000),
+(3,2500),
+(4,5000),
+(5,9500),
+(6,17100),
+(7,29925),
+(8,51471),
+(9,87500),
+(10,140001),
+(11,212801),
+(12,306434),
+(13,416750),
+(14,537608),
+(15,672010),
+(16,833293),
+(17,1024950),
+(18,1250439),
+(19,1515533),
+(20,1824702),
+(21,2182343),
+(22,2592624),
+(23,3059296),
+(24,3591614),
+(25,4195005),
+(26,4874596),
+(27,5635033),
+(28,6480288),
+(29,7413449),
+(30,8443919),
+(31,9575404),
+(32,10820207),
+(33,12194373),
+(34,13706475),
+(35,15378665),
+(36,17224105),
+(37,19273774),
+(38,21548079),
+(39,24069204),
+(40,26861232),
+(41,29950274),
+(42,33364605),
+(43,37134805),
+(44,41293904),
+(45,45836233),
+(46,50878219),
+(47,56474823),
+(48,62687054),
+(49,69582630),
+(50,77236719),
+(51,85809995),
+(52,95334904),
+(53,105917079),
+(54,117673875),
+(55,130735675),
+(56,145312702),
+(57,161515069),
+(58,179523999),
+(59,199540925),
+(60,221789738),
+(61,246630189),
+(62,274252770),
+(63,304969080),
+(64,339125617),
+(65,377107687),
+(66,419532302),
+(67,466729685),
+(68,519236775),
+(69,577650912),
+(70,642636640),
+(71,715254581),
+(72,796078348),
+(73,886035202),
+(74,986157179),
+(75,1097592941),
+(76,1222169740),
+(77,1360886005),
+(78,1515346567),
+(79,1687338402),
+(80,1878851311),
+(81,2104313468),
+(82,2356831084),
+(83,2639650815),
+(84,2956408912),
+(85,3311177982),
+(86,3708519340),
+(87,4153541661),
+(88,4651966660),
+(89,5210202659),
+(90,6252243191),
+(91,7502691829),
+(92,9003230195),
+(93,10803876234),
+(94,12964651481),
+(95,15557581778),
+(96,18669098134),
+(97,22402917760),
+(98,26883501313),
+(99,32260201575),
+(100,38712241890);
+GO
+INSERT INTO dbo.[CharacterExpDef] ([Level],[ExpRequired]) VALUES
+(101,46454690268),
+(102,55745628322),
+(103,66894753987),
+(104,80273704784),
+(105,96328445741),
+(106,115594134890),
+(107,138712961868),
+(108,166455554241),
+(109,199746665090),
+(110,239695000000),
+(111,287635000000),
+(112,345162000000),
+(113,414194000000),
+(114,497033000000),
+(115,596457000000),
+(116,715728000000),
+(117,858874000000),
+(118,1030644000000),
+(119,1236778000000),
+(120,1484134000000),
+(121,1706754000000),
+(122,1962767000000),
+(123,2257182000000),
+(124,2595760000000),
+(125,2985124000000),
+(126,3432893000000),
+(127,3947827000000),
+(128,4540001000000),
+(129,5221001000000),
+(130,5899731000000),
+(131,6666696000000),
+(132,7533367000000),
+(133,8512701000000),
+(134,9619356000000),
+(135,10869872000000),
+(136,12282956000000),
+(137,13879740000000),
+(138,15684107000000),
+(139,17723040000000),
+(140,19672575000000),
+(141,21836558000000),
+(142,24238580000000),
+(143,26904824000000),
+(144,29864354000000),
+(145,33149433000000),
+(146,36795871000000),
+(147,40843417000000),
+(148,45336193000000),
+(149,50323174000000),
+(150,55858723000000);
+GO
+INSERT INTO dbo.[TitleDef] ([TitleID],[TitleCategory],[SubCategory],[Title],[TitleRarity]) VALUES
+(1,N'Seasonal',NULL,N'S1 Participant',2),
+(2,N'Seasonal',NULL,N'S1 Contender',3),
+(3,N'Seasonal',NULL,N'S1 Legend',4),
+(4,N'Seasonal',NULL,N'S1 Queen Archer',5),
+(5,N'Seasonal',NULL,N'S1 King Fighter',5),
+(6,N'Seasonal',NULL,N'S1 King Mech',5),
+(7,N'Seasonal',NULL,N'S1 King Pikeman',5),
+(8,N'Seasonal',NULL,N'S1 King Magician',5),
+(9,N'Seasonal',NULL,N'S1 Queen Priestess',5),
+(10,N'Seasonal',NULL,N'S1 Queen Atalanta',5),
+(11,N'Seasonal',NULL,N'S1 King Knight',5),
+(12,N'Seasonal',NULL,N'S1 King Shaman',5),
+(13,N'Seasonal',NULL,N'S1 Queen Assassin',5),
+(14,N'Seasonal',NULL,N'S1 Top Player',6),
+(50,N'WantedMoriph',NULL,N'Moriph Hunter',1),
+(51,N'WantedMoriph',NULL,N'Moriph Enforcer',2),
+(52,N'WantedMoriph',NULL,N'Moriph Slayer',3),
+(53,N'WantedMoriph',NULL,N'Moriph Destroyer',4),
+(54,N'WantedMoriph',NULL,N'Moriph Executioner',5),
+(55,N'WantedMoriph',NULL,N'Champion Of Moriph',4),
+(56,N'WantedMoriph',NULL,N'Master Of Moriph',5),
+(100,N'Custom',NULL,N'The Ban Hammer',6),
+(101,N'Custom',NULL,N'Destroyer of Metas',5),
+(102,N'Custom',NULL,N'Now You See Me',5);
+GO

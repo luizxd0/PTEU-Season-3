@@ -1,9 +1,7 @@
 # Private local state and runtime files
 /Client/
 /Server-Files/
-/db/
 /db.zip
-/deps/
 /.git-init-backup/
 .vs/
 __pycache__/
@@ -29,10 +27,6 @@ __pycache__/
 *.key
 *.pfx
 .env*
-/.local/github/
-/.local/playtest-login.txt
-/.local/**/database-before.xml
-/.local/**/fixture-*/
 /Server/server/GameServer/
 /Server/server/Login/
 /game/game/Release/
@@ -40,3 +34,14 @@ __pycache__/
 *.exp
 *.ipch
 *.pch
+/.local/
+/db/*
+!/db/*.sql
+!/db/manifest.json
+*.mdf
+*.ldf
+*.ndf
+*.bcp
+!/game/game/lua.lib
+!/game/game/discord-rpc.lib
+!/deps/**/*.lib

@@ -1,0 +1,229 @@
+﻿[
+    {
+        "name":  "ClanDB",
+        "collation":  "Latin1_General_CI_AS",
+        "rows":  {
+                     "BBSMain":  0,
+                     "BBSSub":  0,
+                     "BellatraPersonalScore":  0,
+                     "BellatraPersonalScoreNew":  0,
+                     "BellatraTeamScore":  0,
+                     "ChipLog":  0,
+                     "CL":  0,
+                     "ClanHome":  0,
+                     "ClanList":  0,
+                     "ClanMainCharChangeLog":  0,
+                     "ClanMainDeleted":  0,
+                     "ClanMainView":  0,
+                     "ClanMoneyLog":  0,
+                     "ClanSubCharChangeLog":  0,
+                     "ClanSubDeleted":  0,
+                     "ClanSubView":  0,
+                     "ClanTicket":  0,
+                     "CT":  0,
+                     "GameNotice":  0,
+                     "GameNoticeGroup":  0,
+                     "GameNoticePrivate":  0,
+                     "LI":  0,
+                     "Notice":  0,
+                     "PRBbsFile":  0,
+                     "PRBBSMain":  0,
+                     "PRBBSSub":  0,
+                     "SiegeClanList":  0,
+                     "SiegeCurrentList":  0,
+                     "SiegeMoneyLog":  0,
+                     "SiegeMoneyTax":  0,
+                     "UL":  0
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "EventDB",
+        "collation":  "SQL_Latin1_General_CP1_CI_AS",
+        "rows":  {
+                     "BellatraMonster":  8,
+                     "BellatraMonsterDebugMode":  8,
+                     "FuryArenaRewardTracker":  0,
+                     "WantedMoriphDrops":  0,
+                     "WantedMoriphKills":  0,
+                     "WantedWolfDrops":  0,
+                     "WantedWolfKills":  0
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "GameDB",
+        "collation":  "SQL_Latin1_General_CP1_CI_AS",
+        "rows":  {
+                     "AchievementList":  0,
+                     "ActionFieldSettings":  0,
+                     "AgeList":  20,
+                     "BaselineMod":  0,
+                     "CharacterClass":  0,
+                     "cheatExceptionList":  0,
+                     "CheatList":  0,
+                     "CheatModules":  0,
+                     "CoinShop":  1,
+                     "CoinShopItem":  166,
+                     "CoinShopTab":  11,
+                     "DropItem":  2322,
+                     "ItemAttribute":  0,
+                     "ItemCode":  0,
+                     "ItemFixes":  9,
+                     "ItemList":  1036,
+                     "ItemListOld":  964,
+                     "ItemSpec":  0,
+                     "ItemSpecMod":  0,
+                     "ItemSubType":  0,
+                     "ItemType":  0,
+                     "ItemValue":  0,
+                     "MapBoss":  0,
+                     "MapBossHour":  0,
+                     "MapIndicator":  0,
+                     "MapList":  63,
+                     "MapMonster":  48,
+                     "MapNPC":  219,
+                     "MapSpawnPoint":  4057,
+                     "MapType":  0,
+                     "MimicSpawn":  0,
+                     "MixEffect":  0,
+                     "MixEffectType":  0,
+                     "MixItem":  0,
+                     "MixList":  283,
+                     "MixValue":  0,
+                     "ModelAnimationList":  2149,
+                     "ModelList":  405,
+                     "MonsterEffect":  0,
+                     "MonsterList":  465,
+                     "NPCList":  204,
+                     "NPCMessage":  0,
+                     "PetSystem":  0,
+                     "PetSystemSkin":  4,
+                     "QuestEventList":  0,
+                     "QuestList":  201,
+                     "QuestRewardList":  203,
+                     "QuestSwapList":  14,
+                     "QuestWindowList":  19,
+                     "RarityChance":  10,
+                     "RarityChanceGroup":  2,
+                     "RarityChanceMod":  0,
+                     "WorldBuff":  4,
+                     "WorldBuffActive":  0,
+                     "WorldBuffEffect":  44,
+                     "WorldBuffLog":  0,
+                     "WorldBuffShopItem":  4
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "ItemDB",
+        "collation":  "Latin1_General_CI_AS",
+        "rows":  {
+                     "Item":  0,
+                     "ItemBase":  12,
+                     "ItemCraftType":  12,
+                     "ItemDump":  0,
+                     "ItemType":  60
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "LogDB",
+        "collation":  "Latin1_General_CI_AS",
+        "rows":  {
+                     "AccountLog":  0,
+                     "AgingRecovery":  0,
+                     "BellatraRewardLog":  0,
+                     "CharacterLog":  0,
+                     "CheatLog":  0,
+                     "CoinLog":  0,
+                     "Disconnects":  0,
+                     "EventLog":  0,
+                     "FuryArenaLog":  0,
+                     "GoldLog":  0,
+                     "InventoryItemLog":  0,
+                     "ItemCreateLog":  0,
+                     "ItemLog":  0,
+                     "MutePlayerLog":  0,
+                     "OnlineRewardLog":  0,
+                     "PostBoxLog":  0,
+                     "RegisterLog":  0,
+                     "ServerLog":  0,
+                     "UsersOnlineRecord":  0,
+                     "WarehouseLog":  0
+                 },
+        "procedures":  [
+                           "CleanUpOldLogs"
+                       ]
+    },
+    {
+        "name":  "ServerDB",
+        "collation":  "SQL_Latin1_General_CP1_CI_AS",
+        "rows":  {
+                     "BellatraReward":  10,
+                     "BlessCastleSettings":  1,
+                     "Command":  0,
+                     "CrashData":  0,
+                     "FunctionChecksumList":  0,
+                     "FuryArena":  19,
+                     "GMCommand":  0,
+                     "Maintenance":  0,
+                     "MessageLogin":  0,
+                     "Metadata":  8,
+                     "OnlineReward":  31,
+                     "PostBox":  0,
+                     "SpawnCamera":  59,
+                     "UsersOnline":  0,
+                     "WindowCheatList":  0
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "SkillDBNew",
+        "collation":  "SQL_Latin1_General_CP1_CI_AS",
+        "rows":  {
+                     "SkillChain":  160,
+                     "SkillData":  1600,
+                     "SkillInfo":  160
+                 },
+        "procedures":  [
+
+                       ]
+    },
+    {
+        "name":  "UserDB",
+        "collation":  "Latin1_General_CI_AS",
+        "rows":  {
+                     "CharacterExpDef":  150,
+                     "CharacterInfo":  0,
+                     "CharacterInfoDelete":  0,
+                     "CharacterItemTimer":  0,
+                     "CharacterMonsterKillTracker":  0,
+                     "CharacterPvP":  0,
+                     "CharacterQuest":  0,
+                     "CharacterTitleList":  0,
+                     "ClassDef":  0,
+                     "ItemBox":  0,
+                     "NotificationData":  0,
+                     "PTLocalRank3Claims":  0,
+                     "TitleDef":  24,
+                     "UserInfo":  0
+                 },
+        "procedures":  [
+                           "GiveWantedMoriphTitlesBasedOnKills",
+                           "GiveWantedWolfTitlesBasedOnKills",
+                           "PTLocalArchive",
+                           "PTLocalRank3"
+                       ]
+    }
+]

@@ -7,7 +7,8 @@ Windows client and server source code, shared C++ definitions and project fixes.
 | Server | Visual Studio server solution and login and game server code |
 | game | Visual Studio client solution and UI, quest and gameplay code |
 | shared | Common types, packets, items and quests |
-| .local | Source for extensions, version-specific patches, regression tests and SQL changes |
+| deps | Boost headers and DirectX SDK headers and libraries |
+| db | Clean SQL Server schemas, game definitions and expected row counts |
 
 ## Recent fixes
 
@@ -16,8 +17,16 @@ Windows client and server source code, shared C++ definitions and project fixes.
 - Tier 3 reward messages use the correct chat function during hand-in and reconnect.
 - Guarded item timer saves accept zero affected rows while preserving SQL error reporting.
 
-## Build notes
+## Dependencies
 
-Open Server/server.sln and game/game.sln with the Visual Studio Win32 C++ toolchain. Supply the external SDK and library dependencies separately, including DirectX headers and x86 libraries, Boost headers where required, Lua and Discord RPC. The client project expects the DirectX SDK under deps/dks.
+The Visual Studio projects target MSVC v145 and Windows SDK 10.0.22621.0. Use Win32 for Server/server.sln and game/game.sln. Lua and Discord RPC link libraries are in game/game. The playable game client and prebuilt server runtime are excluded.
 
-The scripts in .local target specific builds. Some require matching original binaries or earlier build outputs, and the SQL changes assume an existing game database schema. Check paths and versions before use. The runtime, game assets, compiled libraries, live settings, database backups and player records are excluded.
+## Database
+
+Use a fresh, dedicated SQL Server 2025 instance. From the repository root run the following with an account allowed to create databases. Replace PTPRISTON with your instance name.
+
+~~~powershell
+sqlcmd -S ".\PTPRISTON" -E -b -f 65001 -i db\CreateDatabases.sql
+~~~
+
+The script uses SQLCMD includes and stops if any target database already exists. It creates ClanDB, EventDB, GameDB, ItemDB, LogDB, ServerDB, SkillDBNew and UserDB. The expected table counts are in db/manifest.json. Create your own SQL login and configure access separately. Live credentials, accounts, characters, logs and backups are excluded.
