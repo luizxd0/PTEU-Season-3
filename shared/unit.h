@@ -424,7 +424,7 @@ private:
 	IMPFNC									pfnAnimate					= 0x00416E30;
 	IMPFNC									pfnSetNextTarget			= 0x00416A90;
 	IMPFNC									pfnMain						= 0x00429930;
-	IMPFNC									pfnSetPosition				= 0x00000000;
+	IMPFNC									pfnSetPosition				= 0x00416970;
 	IMPFNC									pfnSetAngleByPosition		= 0x00416A50;
 	IMPFNC									pfnLoadModel				= 0x00429350;
 	IMPFNC									pfnRender					= 0x00000000;

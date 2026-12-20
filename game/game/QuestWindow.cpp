@@ -62,7 +62,10 @@ void CQuestWindow::OnButtonOKClick( UIEventArgs e )
 		}
 		else
 		{
-			if ( pcQuestData->IsFinished() && (iNPCType == 3 || iNPCType == 4) )
+			// The master can concede without a local kill. The login server verifies the win.
+			const bool duelConclusion = iNPCType == 3 &&
+				( iCurrentID == QUESTID_Rankup_4_Tempskron || iCurrentID == QUESTID_Rankup_4_Morion );
+			if ( duelConclusion || ( pcQuestData->IsFinished() && (iNPCType == 3 || iNPCType == 4) ) )
 			{
 				if ( pcQuestData->CanFinishQuestWaitTime() == FALSE )
 				{

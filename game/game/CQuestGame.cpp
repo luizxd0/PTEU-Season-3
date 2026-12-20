@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CQuestGame.h"
+#include "../../shared/RoyalAmulet.h"
 
 
 void CQuestGame::HandleFinish( QuestData * pcQuestData )
@@ -208,6 +209,12 @@ int CQuestGame::OnRenderTimer( Skill * psSkillData )
 
 			if ( pc->GetItemsReq( 0 ) > 0 )
 			{
+				if ( RoyalAmulet::isQuest( pc->GetID() ) )
+				{
+					const int level = UNITDATA->sCharacterData.iLevel;
+					RoyalAmulet::itemLabel( pc->GetItemName( 0 ), level );
+					RoyalAmulet::describe( psSkillData->sSkillInfo.szDescription, sizeof( psSkillData->sSkillInfo.szDescription ), level );
+				}
 				if ( iLineCount > 0 )
 				{
 					//Next Line
@@ -353,6 +360,9 @@ BOOL CQuestGame::Tick1s()
 
 void CQuestGame::HandlePacket( PacketQuestNPCOpen * psPacket )
 {
+	if ( RoyalAmulet::isQuest( psPacket->iID ) && ( psPacket->iType == 1 || psPacket->iType == 2 ) )
+		RoyalAmulet::describe( psPacket->szMessage, sizeof( psPacket->szMessage ), UNITDATA->sCharacterData.iLevel );
+
 	GetWindow()->Open( psPacket->iID, psPacket->szName, psPacket->szMessage, psPacket->iType, psPacket->iAutoItemRewardId );
 }
 
@@ -363,12 +373,12 @@ void CQuestGame::HandlePacket( PacketQuestNPCFinish * psPacket )
 	{
 		TIMERSKILLHANDLER->KillTimerQuest( pcQuestData->IsTimeQuest() ? 0x096B0003 : 0x096A0003, pcQuestData->GetID() );
 		HandleDeleteItem( pcQuestData->GetID(), TRUE );
-		pcQuest->DeleteQuest( pcQuestData->GetID() );
 
 		if ( !pcQuestData->RemoveRequiredItemsFromInventory() )
 		{
 			SENDCOMMANDL( PacketsHeader::PKTHDR_MissingRequiredQuestItems, psPacket->iID );
 		}
+		pcQuest->DeleteQuest( psPacket->iID );
 	}
 
 	bFinishingQuest = FALSE;
@@ -394,6 +404,9 @@ void CQuestGame::HandlePacket( PacketQuestHandleCancel * psPacket )
 
 void CQuestGame::HandlePacket( PacketQuestStartData * psPacket )
 {
+	if ( RoyalAmulet::isQuest( psPacket->iID ) )
+		RoyalAmulet::describe( psPacket->szShortDescription, sizeof( psPacket->szShortDescription ), UNITDATA->sCharacterData.iLevel );
+
 	QuestData * pcQuestData = new QuestData( psPacket );
 
 	if ( pcQuestData->GetItemsReq( 0 ) > 0 )

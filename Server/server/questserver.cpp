@@ -2,6 +2,7 @@
 #include "questserver.h"
 #include "QuestWeaponRecord.h"
 #include "Logger.h"
+#include "tier4/TrialServer.inl"
 
 
 QuestServer::QuestServer()
@@ -521,6 +522,9 @@ const std::string QuestServer::GetQuestWaitMessage( EQuestType eQuestType )
 
 BOOL QuestServer::TryTakeAvaliableQuest( User * pcUser, int iQuestID, int iNPCID, BOOL bSendMessage )
 {
+	if ( !Tier4Trial::eligible( pcUser, iQuestID, bSendMessage ) )
+		return FALSE;
+
 	auto it = mQuests.find( iQuestID );
 	if ( it == mQuests.end() )
 	{
@@ -1182,17 +1186,7 @@ BOOL QuestServer::HandleQuestCommand( User * pcUser, PacketTransCommand * lpTran
 		}
 		break;
 
-		//tier 4
-		case SIN_QUEST_CODE_CHANGEJOB4:
-		{
-			if ( pcUser->GetCharacterLevel() >= 60 && lpTransCommand->LParam == QUEST_ARENA_FIELD )
-			{
-				//Quest Master Battle Room Call
-				OpenMonsterQuestArea( pcUser, SIN_QUEST_CODE_CHANGEJOB4 );
-			}
-		}
-		break;
-
+		// The modern quest pays for arena entry before spawning the personal master.
 		case HAQUEST_CODE_FURYOFPHANTOM:
 		{
 			if ( pcUser->GetCharacterLevel() >= 99 && lpTransCommand->LParam == QUEST_ARENA_FIELD )
@@ -1224,7 +1218,8 @@ BOOL QuestServer::OpenMonsterQuestArea( User * pcUser, DWORD dwQuestCode, int Pa
 			if ( lpPlayInfo->sCharacterData.iClass <= 4 || lpPlayInfo->sCharacterData.iClass == 9 )
 				dwSndCode = EMonsterEffectID::MONSTEREFFECTID_NPC_SKILLMASTER;
 			else
-				dwSndCode = EMonsterEffectID::MONSTEREFFECTID_NPC_SKILLMASTER;
+				dwSndCode = EMonsterEffectID::MONSTEREFFECTID_NPC_MAGICMASTER;
+			OpenLevel = 80;
 			break;
 		}
 
@@ -1970,40 +1965,6 @@ BOOL QuestServer::OnUnLoadUser( User * pcUser )
 	return TRUE;
 }
 
-void QuestServer::OnSayTime( UnitData * pcUnitData )
-{
-	if ( pcUnitData->sCharacterData.iMonsterEffectID == MONSTEREFFECTID_NPC_SKILLMASTER || pcUnitData->sCharacterData.iMonsterEffectID == MONSTEREFFECTID_NPC_MAGICMASTER )
-	{
-		if ( pcUnitData->GetCurrentHealth() <= 0 &&
-			pcUnitData->pcExclusiveTarget &&
-			pcUnitData->lExclusiveTargetID == pcUnitData->pcExclusiveTarget->iID &&
-			pcUnitData->pcExclusiveTarget->pcSocketData )
-		{
-			UserData * ud = pcUnitData->pcExclusiveTarget;
-			DWORD dw = pcUnitData->iID;
-			ud->dwObjectIDT4 = dw;
-			ud->pcUnitDataT4 = pcUnitData;
-			// Process T4 Quest
-			__asm
-			{
-				PUSH dw;
-				PUSH 0x10; // T4 Quest Code
-				PUSH pcUnitData;
-				PUSH ud;
-				MOV EAX, 0x0055AF20;
-				CALL EAX;
-				ADD ESP, 0x10;
-			}
-			ud->dwT4RoomTime = TICKCOUNT + 6000;
-			pcUnitData->pcExclusiveTarget = NULL;
-
-			pcUnitData->iFrameCounter = 401;
-		}
-	}
-}
-
-
-
 void QuestServer::LoadNPCQuests()
 {
 	mNPCQuests.clear();
@@ -2684,6 +2645,9 @@ BOOL QuestServer::OnClickNPC( User * pcUser, int iNpcID, int iAutoStartQuestID)
 		return FALSE;
 	}
 
+
+	if ( Tier4Trial::master( this, pcUser, iNpcID, iAutoStartQuestID ) )
+		return TRUE;
 
 	BOOL bNPCHandled = FALSE;
 
@@ -3379,7 +3343,7 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCFinish * psPacket )
 		return;
 	}
 
-	if ( pcUser->GetQuestStatus( psPacket->iID ) == EQuestUserStatus::Completed )
+	if ( Tier4Trial::finishStatus( pcUser, psPacket->iID ) == (int)EQuestUserStatus::Completed )
 	{
 		auto it = mQuests.find( psPacket->iID );
 		if ( it == mQuests.end() )

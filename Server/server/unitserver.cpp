@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "tier4/TrialServer.h"
 #include "unitserver.h"
 #include "unitdataserver.h"
 #include "Logger.h"
@@ -594,6 +595,7 @@ void UnitServer::OnSendExp( UserData * pcUserData, UnitData * pcUnitData, int iK
 			return;
 		if ( HALLOWEENHANDLER->OnUnitKilled( pcUnitData ) )
 			return;
+		Tier4Trial::killed( pcUser, pcUnitData, iKillerUserDataId );
 		if ( QUESTSERVER->OnUnitKilled( pcUser, UNITDATATOUNIT( pcUnitData ) ) )
 			return;
 
@@ -1645,7 +1647,7 @@ BOOL UnitServer::UpdateUnitData( UnitData * pcUnitData )
 			//Handle Servers Update
 			CHRISTMASHANDLER->OnSayTime( pcUnitData );
 			EVENTSERVER->OnSayTime( pcUnitData );
-			QUESTSERVER->OnSayTime( pcUnitData );
+			// The modern master duel records victory in the normal owner kill callback.
 
 			Unit * pcUnit = UNITDATATOUNIT(pcUnitData);
 

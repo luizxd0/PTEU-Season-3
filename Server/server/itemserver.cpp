@@ -1201,201 +1201,9 @@ void ItemServer::CreateItem(Item* psItem, DefinitionItem* psDefItem, EItemSource
 		case EItemType::ITEMTYPE_Boots:
 		{
 
-			int iTotalStats = iaCharTotalStats[psItem->iLevel];
-
-			int iClass = ClassFlagToCharacterClass((EClassFlag)psItem->eSpecialization);
-
-			StatModifier CurrentSpecStatMod;
-			StatModifier CurrentClassStatMod{};
-
-			int iRarityBaselineMod;
-
-			switch (psItem->eRarity)
-			{
-				case EItemRarity::NONE:
-					iRarityBaselineMod = (int)ERarityBaselineMod::None;
-					break;
-				case EItemRarity::COMMON:
-					iRarityBaselineMod = (int)ERarityBaselineMod::Common;
-					break;
-				case EItemRarity::UNCOMMON:
-					iRarityBaselineMod = (int)ERarityBaselineMod::Uncommon;
-					break;
-				case EItemRarity::RARE:
-					iRarityBaselineMod = (int)ERarityBaselineMod::Rare;
-					break;
-				case EItemRarity::EPIC:
-					iRarityBaselineMod = (int)ERarityBaselineMod::Epic;
-					break;
-				case EItemRarity::LEGENDARY:
-					iRarityBaselineMod = (int)ERarityBaselineMod::Legendary;
-					break;
-			}
-
-
-			//Class Stats Default (in case it doesnt match any criteria below, to ensure an item always has some kind of stat req)
-			CurrentClassStatMod.iStrength = 25;
-			CurrentClassStatMod.iSpirit = 23;
-			CurrentClassStatMod.iTalent = 28;
-			CurrentClassStatMod.iAgility = 23;
-			CurrentClassStatMod.iHealth = 0;
-
-			if (psItem->eSpecialization == 0)
-			{
-				//For NS items assign the baseline stats of the associated class of the item, or the average baseline if used by multiple classes
-				for (ItemBaselineMod* CurrentClassBaselineMod : ItemBaselineModList)
-				{
-					switch (definitionItemCopy.sItem.sItemID.ToItemType())
-					{
-						case EItemType::ITEMTYPE_Scythe:
-						{
-							if (CurrentClassBaselineMod->iClass == 4)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Axe:
-						{
-							if (CurrentClassBaselineMod->iClass == 1)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Claw:
-						{
-							if (CurrentClassBaselineMod->iClass == 2)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Hammer:
-						{
-							if (CurrentClassBaselineMod->iClass == 2)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Sword:
-						{
-							if (CurrentClassBaselineMod->iClass == 6)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Dagger:
-						{
-							if (CurrentClassBaselineMod->iClass == 9)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Bow:
-						{
-							if (CurrentClassBaselineMod->iClass == 3)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Javelin:
-						{
-							if (CurrentClassBaselineMod->iClass == 5)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Wand:
-						{
-							if (CurrentClassBaselineMod->iClass == 7)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Phantom:
-						{
-							if (CurrentClassBaselineMod->iClass == 10)
-							{
-								CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-								break;
-							}
-						} break;
-						case EItemType::ITEMTYPE_Armor:
-						{
-							CurrentClassStatMod.iStrength =	30		;
-							CurrentClassStatMod.iSpirit =	16		;
-							CurrentClassStatMod.iTalent =	28		;
-							CurrentClassStatMod.iAgility =	25		;
-							CurrentClassStatMod.iHealth =	0		;
-						} break;
-						case EItemType::ITEMTYPE_Robe:
-						{
-							CurrentClassStatMod.iStrength = 14;
-							CurrentClassStatMod.iSpirit = 39;
-							CurrentClassStatMod.iTalent = 30;
-							CurrentClassStatMod.iAgility = 17;
-							CurrentClassStatMod.iHealth =	0		;
-						} break;
-						case EItemType::ITEMTYPE_Shield:
-						{
-							CurrentClassStatMod.iStrength = 28;
-							CurrentClassStatMod.iSpirit = 16;
-							CurrentClassStatMod.iTalent = 27;
-							CurrentClassStatMod.iAgility = 25;
-							CurrentClassStatMod.iHealth =	0		;
-						} break;
-						case EItemType::ITEMTYPE_Orb:
-						{
-							CurrentClassStatMod.iStrength = 13;
-							CurrentClassStatMod.iSpirit = 40;
-							CurrentClassStatMod.iTalent = 31;
-							CurrentClassStatMod.iAgility = 18;
-							CurrentClassStatMod.iHealth =	0		;
-						} break;
-						case EItemType::ITEMTYPE_Amulet:
-						case EItemType::ITEMTYPE_Ring:
-						case EItemType::ITEMTYPE_Sheltom:
-						case EItemType::ITEMTYPE_Gauntlets:
-						case EItemType::ITEMTYPE_Bracelets:
-						case EItemType::ITEMTYPE_Boots:
-						{
-							CurrentClassStatMod.iStrength = 25;
-							CurrentClassStatMod.iSpirit = 23;
-							CurrentClassStatMod.iTalent = 28;
-							CurrentClassStatMod.iAgility = 23;
-							CurrentClassStatMod.iHealth =	0		;
-						} break;
-					}
-
-				}
-
-				CurrentSpecStatMod = GetNSStatMod(definitionItemCopy.sItem.sItemID.ToItemType());
-			}
-			else
-			{
-				for (ItemBaselineMod* CurrentClassBaselineMod : ItemBaselineModList)
-				{
-					if (CurrentClassBaselineMod->iClass == iClass)
-					{
-						CurrentClassStatMod = CurrentClassBaselineMod->eStatModifier;
-						break;
-					}
-				}
-
-				char* chTypeName = GetTypeChar(definitionItemCopy.sItem.sItemID.ToItemType());
-				CurrentSpecStatMod = GetItemSpecStatMod(iClass, chTypeName);
-
-			}
-
+			// The engine already rolled the ItemList requirements for this specialization.
+			// Keep those values, including zero requirements, when stamping the new item.
 			ITEMSERVER->ReformItem(psItem);
-		
 		} break;
 	}
 
@@ -1454,7 +1262,7 @@ void ItemServer::CreateItem(Item* psItem, DefinitionItem* psDefItem, EItemSource
 
 StatModifier ItemServer::GetNSStatMod(EItemType iItemType)
 {
-	StatModifier ReturnStatModifier;
+	StatModifier ReturnStatModifier{};
 
 	switch (iItemType)
 	{
@@ -1611,7 +1419,7 @@ StatModifier ItemServer::GetNSStatMod(EItemType iItemType)
 
 StatModifier ItemServer::GetItemSpecStatMod(int iSpec, char * chItemType)
 {
-	StatModifier ReturnItemSpecStatMod;
+	StatModifier ReturnItemSpecStatMod{};
 
 	for (ItemSpecMod * CurrentMod : ItemSpecModList)
 	{

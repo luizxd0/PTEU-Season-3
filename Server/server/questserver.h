@@ -190,7 +190,6 @@ public:
 	BOOL										OnUnLoadUser( User * pcUser );
 
 	int											GetAutoQuestRewardItemCodeIfAny( int iQuestID );
-	void										OnSayTime( UnitData * pcUnitData );
 
 	void										LoadNPCQuests();
 	BOOL										IsNpcQuestGiver(int iNPCID);

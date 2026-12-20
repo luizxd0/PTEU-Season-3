@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "QuestBookHandler.h"
+#include "../../shared/RoyalAmulet.h"
 
 
 
@@ -1010,6 +1011,9 @@ void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
 
 	if ( iter == vQuestEntries.end() )
 		return;
+
+	if ( RoyalAmulet::isQuest( psPacket->iQuestID ) )
+		RoyalAmulet::bookObjective( *psPacket, UNITDATA->sCharacterData.iLevel );
 
 	rightBoxSubRegion->Clear();
 

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DLL.h"
+#include "tier4/TrialServer.h"
 #include "HNSSkill.h"
 
 extern int __cdecl RecvSkillSingleTarget( UserData * pcUserData, UxxxTarget * p_Target, int * piAttackPower, PacketSingleTargetSkillDataEx * psPacketEx );
@@ -264,6 +265,10 @@ void __stdcall SocketSend( PacketSending * p, BOOL bEncrypt )
 	READTHIS( sd );
     if (sd)
     {
+        // The host reports a master concession separately from monster XP.
+        if ( GAME_SERVER && p && sd->u && sd->u->pcUserData == sd->ud &&
+             Tier4Trial::surrender(sd->u, reinterpret_cast<const unsigned*>(p)) )
+            return;
         PACKETSERVER->Send(sd->ud, p, bEncrypt);
 
 		//sd->SendPacket( (Packet*)p, bEncrypt );

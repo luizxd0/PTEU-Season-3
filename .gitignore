@@ -38,6 +38,9 @@ __pycache__/
 /db/*
 !/db/*.sql
 !/db/manifest.json
+!/db/migrations/
+/db/migrations/*
+!/db/migrations/*.sql
 *.mdf
 *.ldf
 *.ndf
@@ -45,3 +48,8 @@ __pycache__/
 !/game/game/lua.lib
 !/game/game/discord-rpc.lib
 !/deps/**/*.lib
+
+# The local Boost distribution also contains tools, tests and documentation.
+/deps/boost/*
+!/deps/boost/boost/
+!/deps/boost/LICENSE_1_0.txt
