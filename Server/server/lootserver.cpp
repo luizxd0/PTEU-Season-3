@@ -911,7 +911,7 @@ BOOL LootServer::GetRandomItemForMonster(UnitData * pcUnitData, User* pcUser, It
 				}
 			}
 
-			ITEMSERVER->CreateItem( psItem, pDefItem, eItemSource );
+			ITEMSERVER->CreateMonsterDrop( psItem, pDefItem, eItemSource, pcUser );
 
 			//std::cout << "ITEM loot dropped: " << psItem->szItemName << std::endl;
 		}

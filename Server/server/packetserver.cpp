@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "packetserver.h"
+#include "PartyFinderServer.h"
 #include "../../shared/AutoPlayTime.h"
 #include "HNSSkill.h"
 #include <iostream>
@@ -142,6 +143,11 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 
 	switch ( psPacket->iHeader )
 	{
+        case PartyFinder::Opcode:
+            if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
+                psPacket->iLength == sizeof(PartyFinder::Request))
+                PartyFinder::Handle(pcUser, *reinterpret_cast<const PartyFinder::Request*>(psPacket));
+            return TRUE;
         case AutoPlayTimePacket::Opcode:
         {
             if (!GAME_SERVER || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0 ||

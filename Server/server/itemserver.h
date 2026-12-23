@@ -37,7 +37,8 @@ enum class ERarityChanceModType : int
 	Boss = 1,
 	EventMimic = 2,
 	EventMimicHighLevel = 3,
-	BossHighLevel = 4
+	BossHighLevel = 4,
+	HuntParty = 5
 };
 
 enum class ERarityBaselineMod : int
@@ -159,6 +160,7 @@ public:
 
 	void StoreItemMiscData( DWORD p_ID, int p_Price, int p_MaxIntegrity, int p_LevelReq );
 	BOOL IsItemAbleToHaveRarity( Item * psItem );
+	void CreateMonsterDrop(Item* item, DefinitionItem* definition, EItemSource source, User* killer);
 	BOOL IsBossOrSpecialItem( Item * psItem );
 	BOOL IsBossOrSpecialItem( DWORD p_ID );
 	int GetItemLevelRequirement( DWORD p_ID );

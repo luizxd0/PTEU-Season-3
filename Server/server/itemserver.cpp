@@ -1100,6 +1100,19 @@ BOOL ItemServer::CheckMixItem(Item* psItem)
 	tfnCheckMixItem fnCheckMixItem = (tfnCheckMixItem)pfnCheckMixItem;
 	return fnCheckMixItem(psItem);
 }
+// Roll once, preserving the original source for item creation and logging.
+void ItemServer::CreateMonsterDrop(Item* item, DefinitionItem* definition, EItemSource source, User* killer)
+{
+	EItemRarity rarity = EItemRarity::NONE;
+	if (source == EItemSource::MonsterKill && killer && killer->bParty && killer->psParty &&
+		killer->psParty->iMembersCount > 1 && killer->psParty->iMode == PARTYMODE_Hunt &&
+		IsItemAbleToHaveRarity(&definition->sItem))
+	{
+		rarity = ChooseItemRarity(definition->sItem.iLevel, ERarityChanceModType::HuntParty);
+	}
+	CreateItem(item, definition, source, 0, 0, 0, rarity);
+}
+
 #ifdef ITEMFIXES
 void ItemServer::CreateItem(Item* psItem, DefinitionItem* psDefItem, EItemSource eItemSource, int iSpeck, int iSpecAtkRating, int iAgeLevel, const EItemRarity itemRarity, BOOL isPerfect, int iPrefixID, int iSuffixID)
 #else

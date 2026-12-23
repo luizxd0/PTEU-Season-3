@@ -304,6 +304,8 @@ void SocketGame::HandlePacket(SocketData * sd, PacketReceiving * p)
 		else
 		{
 			AutoPlay::PickupScope pickup(psPacket->iHeader == PKTHDR_GetItem || psPacket->iHeader == PKTHDR_NewItem);
+			if (psPacket->iHeader == PKTHDR_NewItem && len >= int(sizeof(PacketItem)))
+				AutoPlay::ObservePickup(reinterpret_cast<PacketItem*>(psPacket)->sItem);
 			auto dispatch = reinterpret_cast<int(__cdecl*)(char*)>(0x00632A50);
 			dispatch(packettemp);
 		}

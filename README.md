@@ -25,6 +25,24 @@ Open `Server-Files\AccountCreator.exe` to create a game account on `.\PTPRISTON`
 
 The default is a regular player. GM 1 moderators use `/activategm` in game. GM 2, GM 3 and administrator (GM 4) permissions activate at login. Staff accounts require confirmation. Grant VIP optionally sets an expiry in server time. Existing accounts cannot be overwritten.
 
+## Party Finder
+
+Open the group icon just left of Auto Play. Solo characters and party leaders can select **Start recruiting** to share their name, level, class portrait, map and member count on the game server. Closing the panel keeps the listing active. Select **Stop recruiting** to withdraw it. Full parties, non-leaders, hidden characters and players blocking party requests are excluded. Listings end on disconnect or game server restart.
+
+A solo recruiter who accepts an invitation from another solo player leads the new party. Ordinary invitations still give leadership to the inviter. Joining an existing party preserves its leader.
+
+The panel refreshes every five seconds. Choose **Invite** for a solo player or **Request** to ask a leader to join their party. The usual party rules apply, including six members and a maximum level gap of ten. Deploy the client and game server together with the [Backup icon by Lorc](https://game-icons.net/1x1/lorc/backup.html) from the Auto Play asset folder, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+### Hunt Mode loot
+
+With two or more party members, the killer's Hunt Mode grants one extra drop roll and applies GameDB.dbo.RarityChanceMod type 5 to eligible regular monster equipment. Boss and event Mimic rarity rules stay separate. With base rates of 70/20/7/2.5/0.5 percent, the Hunt distribution is 60/25/10/4/1 percent from Common to Legendary. For a fresh database without type 5, add the modifier below and run `/rarity_update` after deploying the updated game server.
+
+```sql
+IF NOT EXISTS (SELECT 1 FROM GameDB.dbo.RarityChanceMod WHERE [Type] = 5)
+    INSERT GameDB.dbo.RarityChanceMod ([Type], ModCommon, ModUncommon, ModRare, ModEpic, ModLegendary)
+    VALUES (5, 0.857142857143, 1.25, 1.428571428571, 1.6, 2);
+```
+
 ## Auto Play
 
 Build `game/game.sln` in Release for Win32. With the game closed, copy `bin/Game/game.dll` next to the matching executable in `Client`. Open `Client/Game.exe` directly.
@@ -39,7 +57,7 @@ Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to
 - Auto Play always prioritizes monsters still needed for active quests. Once a monster's quota is met, it loses priority for that objective. If no eligible quest targets are in range, normal hunting continues. The hunting radius, boss setting and quest area still apply.
 - **Hunt range** in **Combat** sets one radius for attacks and loot pickup. The gold circle appears on the ground and minimap while Combat is open. It stays centered where the hunt started or where you last released manual walking.
 - **Potions** uses belt slots 1 to 3 first, then both inventory pages. Each potion triggers below its threshold, with health first, then mana and stamina. Running out never pauses the hunt.
-- **Loot** has independent controls for gold, other items and potions. Choose **All**, **None**, or click individual bottles to select potion sizes. **Held** includes the belt and both inventory pages. The three pickup limits apply separately to HP, MP and SP across all sizes. Use **+** and **-** for steps of 10 or hold **Shift** for steps of 1. Zero means no cap. A final stack can exceed the limit because its quantity is unknown before pickup. Collection resumes below the limit. Auto Play puts items straight into the selected inventory page. If an item does not fit, it tries the other page without changing your view. You can still press **E** to switch pages. Your loot filter and weight limit still apply.
+- **Loot** has independent controls for gold, other items and potions. Choose **All**, **None**, or click individual bottles to select potion sizes. **Held** includes the belt and both inventory pages. The three pickup limits apply separately to HP, MP and SP across all sizes. Use **+** and **-** for steps of 10 or hold **Shift** for steps of 1. Zero means no cap. A final stack can exceed the limit because its quantity is unknown before pickup. Collection resumes below the limit. Auto Play puts items straight into the selected inventory page. If an item does not fit, it tries the other page without changing your view. You can still press **E** to switch pages. Auto Play skips drops that do not fit, continues hunting and checks again as capacity frees up. When both bags are full or carry weight is at its limit, only enabled gold pickup continues.
 - **Party** has separate **Auto accept** and **Auto invite** switches. Both start off and apply only during a hunt. Auto accept handles direct party requests when game settings allow them. Raid requests and recommendations stay manual. Solo players and leaders with room invite nearby players within the hunt radius and 10 levels, at most once per player per hunt and at least 12 seconds apart.
 - **Session** shows elapsed time and changes in EXP and gold.
 

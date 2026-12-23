@@ -1060,7 +1060,10 @@ BOOL UnitServer::HandleKill( UnitData * pcUnitData, UserData * pcUserData, int i
 
 			if( pItem && (pItem->sItem.iItemUniqueID == FALSE))
 			{
-				ITEMSERVER->CreateItem( &sLootItem.sItem, pItem, bIsBoss ? EItemSource::BossKill : EItemSource::MonsterKill );
+				// Keep the original custom drop source and exclude event Mimics from Hunt bonuses.
+				ITEMSERVER->CreateMonsterDrop( &sLootItem.sItem, pItem,
+					bIsBoss ? EItemSource::BossKill : EItemSource::MonsterKill,
+					EVENTSERVER->IsEventMimicMonster(pcUnitData) ? nullptr : pcUser );
 
 				if ( (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_Quest) || (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_MorionT2Quest) )
 				{

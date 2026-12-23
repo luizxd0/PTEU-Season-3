@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "CPartyHandler.h"
+#include "PartyFinderServer.h"
+#include <map>
 
 CPartyHandler::CPartyHandler()
 {
@@ -205,7 +207,14 @@ void CPartyHandler::HandlePacket( User * pcUser, PacketJoinParty * psPacket )
 	if (pcOtherUser && pcOtherUser->IsConnected())
 	{
 		if (!pcUser->bParty && !pcOtherUser->bParty)
-			DoParty(pcUser, pcOtherUser);
+		{
+			// DoParty takes the leader second. A listed solo player accepting
+			// a request is hosting, even though the applicant sent the invite.
+			if (PartyFinder::IsRecruiting(pcUser))
+				DoParty(pcOtherUser, pcUser);
+			else
+				DoParty(pcUser, pcOtherUser);
+		}
 
 		else if (!pcUser->bParty && pcOtherUser->bParty )
 			JoinParty(pcUser, pcOtherUser->psParty);
@@ -648,7 +657,8 @@ BOOL CPartyHandler::DoParty( User * pcUser, User * pcOtherUser )
 		psParty->pcaMembers[psParty->iMembersCount - 1] = pcUser;
 		psParty->iMembersCount++;
 
-		//Setting Other User
+		// A joining member cannot keep a separate recruitment listing.
+		PartyFinder::Disconnect(pcUser);
 		pcUser->bParty = TRUE;
 		pcUser->psParty = psParty;
 	}
@@ -676,7 +686,8 @@ BOOL CPartyHandler::JoinParty( User * pcUser, PartyInfo * psParty ) // here
 		psParty->pcaMembers[psParty->iMembersCount - 1] = pcUser;
 		psParty->iMembersCount++;
 
-		//Setting Other User
+		// A joining member cannot keep a separate recruitment listing.
+		PartyFinder::Disconnect(pcUser);
 		pcUser->bParty = TRUE;
 		pcUser->psParty = psParty;
 
@@ -1041,4 +1052,92 @@ void CPartyHandler::UpdateParty( PartyInfo * psParty, bool bUpdateToRaid )
 			}
 		}
 	}
+}
+
+namespace PartyFinder
+{
+    namespace
+    {
+        struct Session
+        {
+            int id = 0, character = 0;
+            DWORD lastBrowse = 0;
+            bool listed = false;
+        };
+        std::map<User*, Session> sessions;
+
+        Status Eligibility(User* user)
+        {
+            if (user->pcUserData->bHideMode) return Hidden;
+            if (user->sSettingsData.bNoPartyRequest) return RequestsOff;
+            if (user->bParty)
+            {
+                const auto party = user->psParty;
+                if (!party || party->pcLeader != user) return NotLeader;
+                if (party->iMembersCount >= MAX_PARTY_MEMBERS) return Full;
+            }
+            return Available;
+        }
+    }
+
+    bool IsRecruiting(User* user)
+    {
+        auto it = sessions.find(user);
+        if (it == sessions.end() || !it->second.listed) return false;
+        if (!user->IsValidAndInGame() || user->GetID() != it->second.id ||
+            user->iCharacterID != it->second.character || Eligibility(user) != Available)
+            it->second.listed = false;
+        return it->second.listed;
+    }
+
+    void Disconnect(User* user)
+    {
+        sessions.erase(user);
+    }
+
+    void Handle(User* user, const Request& request)
+    {
+        if (request.action < Browse || request.action > Remove || request.page < 0) return;
+        auto& state = sessions[user];
+        if (state.id != user->GetID() || state.character != user->iCharacterID)
+        {
+            state = Session{};
+            state.id = user->GetID();
+            state.character = user->iCharacterID;
+        }
+        const DWORD now = TICKCOUNT;
+        if (state.lastBrowse && now - state.lastBrowse < 300)
+        {
+            // A withdrawal must always take effect, even during the refresh cooldown.
+            if (request.action != Remove || !state.listed) return;
+        }
+        state.lastBrowse = now;
+        Result result;
+        result.status = Eligibility(user);
+        if (request.action == Remove || result.status != Available) state.listed = false;
+        else if (request.action == List) state.listed = true;
+        if (state.listed) result.status = Listed;
+
+        std::vector<User*> leaders;
+        for (UINT i = 0; i < USERSERVER->uUsersInGame; ++i)
+        {
+            User* other = USERSERVER->pcaUserInGame[i];
+            if (IsRecruiting(other)) leaders.push_back(other);
+        }
+        result.total = int(leaders.size());
+        result.page = min(request.page, max(0, result.total - 1) / Rows);
+        for (int i = 0, n = result.page * Rows; i < Rows && n < result.total; ++i, ++n)
+        {
+            User* leader = leaders[n];
+            auto& row = result.rows[i];
+            auto& data = leader->pcUserData->sCharacterData;
+            row.id = leader->GetID();
+            row.level = data.iLevel;
+            row.job = data.iClass;
+            row.map = leader->GetMapID();
+            row.members = leader->bParty ? leader->psParty->iMembersCount : 1;
+            STRINGCOPY(row.name, data.szName);
+        }
+        SENDPACKET(user, &result, TRUE);
+    }
 }

@@ -5,14 +5,18 @@ class Point3D;
 class CMouse;
 class CKeyboard;
 struct Skill;
+struct Item;
 
 struct AutoPlayTimePacket;
+namespace PartyFinder { struct Result; }
 
 namespace AutoPlay
 {
     bool Running();
+    void ReceiveFinder(const PartyFinder::Result& result);
     void ReceiveTime(const AutoPlayTimePacket& reply);
     bool AutoAcceptParty();
+    void ObservePickup(Item& item);
     bool CanFitOtherPage(ItemData* item);
     bool PlaceOnOtherPage(ItemData* item);
 

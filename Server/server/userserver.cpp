@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "userserver.h"
+#include "PartyFinderServer.h"
 #include "HNSSkill.h"
 
 extern void __cdecl AddFinalDamage( UserData * pcUserData, void * pPacket );
@@ -933,6 +934,7 @@ BOOL UserServer::OnLoadUser( User * pcUser )
 
 BOOL UserServer::OnUnLoadUser( User * pcUser )
 {
+    PartyFinder::Disconnect(pcUser);
 	char * charName = CHARACTERSERVER->GetCharacterName( pcUser->pcUserData );
 
 	//no char loaded

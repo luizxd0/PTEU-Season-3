@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AutoPlay.h"
+#include "../../shared/PartyFinder.h"
 #include "AutoPlayRules.h"
 #include "AutoPlayAllowance.h"
 #include <cmath>
@@ -247,6 +248,8 @@ struct Session
     int drop = -1, dropID = 0;
     Point3D dropPosition;
     DWORD retry[1024] = {};
+    std::map<int, int> requiredWeight;
+    std::map<int, unsigned> rejectedLayout;
     DWORD pausedMs = 0, ended = 0, lastPartyScan = 0, lastInvite = 0;
     std::set<int> invited;
     INT64 initialExp = 0, exp = 0;
@@ -256,6 +259,17 @@ struct Session
 
 std::map<DWORD, UI::Image*> skillIcons;
 UI::Image* potionIcons[PotionKinds][PotionTiers] = {};
+struct FinderState
+{
+    bool open = false, received = false;
+    int target = 0;
+    DWORD lastQuery = 0, opened = 0, sent = 0;
+    PartyFinder::Result data;
+};
+FinderState finder;
+UI::Image* groupIcon = nullptr;
+UI::Image* portraits[11] = {};
+void QueryFinder(int action, int page);
 bool panel = false;
 int panelX = -1, panelY = -1;
 bool dragging = false;
@@ -692,21 +706,81 @@ bool InventoryBusy()
         SHOWSPECIAL_ITEM || NOTCHANGE_ITEM || AGEPACKET_SENDING || PERSONALSHOP_SENDING;
 }
 
+// DropItemView has no stack quantity or rolled weight. Remember late placement
+// failures until the bag layout changes, even if the server respawns the drop.
+struct LootCapacity
+{
+    int remaining = UNITDATA->sCharacterData.sWeight.sMax - UNITDATA->sCharacterData.sWeight.sCur;
+    unsigned layout = 2166136261u;
+    bool room = false;
+
+    LootCapacity()
+    {
+        int occupied[2] = {};
+        for (int page = 0; page < 2; ++page)
+        {
+            for (int i = 0; i < INVENTORY_DATACOUNT; ++i)
+            {
+                auto& item = page ? TEMPINVENTORYITEMS[i] : INVENTORYITEMS[i];
+                if (!item.bValid || item.iItemSlot) continue;
+                const int cells = ((item.iWidth + 21) / 22) * ((item.iHeight + 21) / 22);
+                occupied[page] += cells;
+                if (!page && item.sItem.sSpecialItemType[1] == 8) occupied[1] += cells;
+                for (unsigned part : {unsigned(page), unsigned(item.sBaseItemID.ToInt()),
+                                      unsigned(item.sPosition.iX), unsigned(item.sPosition.iY)})
+                    layout = (layout ^ part) * 16777619u;
+            }
+        }
+        room = occupied[0] < 12 * 6 || occupied[1] < 12 * 6;
+    }
+
+    bool Allows(ItemID id) const
+    {
+        if (id.ToItemID() == ITEMID_Gold) return true;
+        if (!room || remaining <= 0) return false;
+        const auto rejected = session.rejectedLayout.find(id.ToInt());
+        if (rejected != session.rejectedLayout.end() && rejected->second == layout) return false;
+        const auto weight = session.requiredWeight.find(id.ToInt());
+        if (weight != session.requiredWeight.end() && weight->second > remaining) return false;
+        auto data = ITEMHANDLER->FindItemTableByCode(id.ToInt());
+        if (!data || !CHARACTERGAME->CheckInventoryWeight(data)) return false;
+        if (id.ToItemBase() == ITEMBASE_Potion)
+        {
+            for (int i = 0; i < INVENTORY_DATACOUNT; ++i)
+            {
+                auto& stack = INVENTORYITEMS[i];
+                if (stack.bValid && !stack.iItemSlot && stack.sBaseItemID.ToInt() == id.ToInt())
+                    return true;
+            }
+        }
+        return CHARACTERGAME->CheckInventorySpace(data) || CanFitOtherPage(data);
+    }
+};
+
 bool Loot(DWORD now)
 {
+    if ((!config.gold && !config.items && !config.potionMask) || InventoryBusy())
+    {
+        if (session.drop >= 0) Release();
+        return false;
+    }
+    const LootCapacity capacity;
     if (session.drop >= 0)
     {
         int i = session.drop;
         int d = DistanceSquared(UNITDATA->sPosition, session.dropPosition);
-        if (SameDrop() && Engine::PendingDrop() == &saItemsStage[i] && !session.progress.Stalled(now, d, 0, 3000))
-            return true;
-        session.retry[i] = now;
+        if (SameDrop() && capacity.Allows(saItemsStage[i].iItemID))
+        {
+            if (Engine::PendingDrop() == &saItemsStage[i] && !session.progress.Stalled(now, d, 0, 3000))
+                return true;
+            session.retry[i] = now;
+        }
         Release();
         return false;
     }
-    // Leave inventory transactions alone. The bag itself can stay open.
-    if ((!config.gold && !config.items && !config.potionMask) || InventoryBusy()) return false;
+    if ((!capacity.room || capacity.remaining <= 0) && !config.gold) return false;
     const PotionStock stock;
+    std::set<int> blocked;
     int nearest = INT_MAX, index = -1;
     // These are the server-filtered world drops. Do not use bVisible, which
     // depends on camera angle and rendering and may be stale while minimized.
@@ -716,16 +790,13 @@ bool Loot(DWORD now)
         if (!ValidDrop(item) || !stock.Wanted(item.iItemID) || (session.retry[i] && now - session.retry[i] < 5000)) continue;
         int distance = DistanceSquared(UNITDATA->sPosition, item.sPosition);
         if (distance >= nearest) continue;
-        if (item.iItemID.ToItemID() != ITEMID_Gold)
+        const int code = item.iItemID.ToInt();
+        if (item.iItemID.ToItemID() != ITEMID_Gold && (!capacity.room || capacity.remaining <= 0)) continue;
+        if (blocked.count(code)) continue;
+        if (!capacity.Allows(item.iItemID))
         {
-            auto data = ITEMHANDLER->FindItemTableByCode(item.iItemID.ToInt());
-            if (!data || !CHARACTERGAME->CheckInventoryWeight(data) ||
-                (item.iItemID.ToItemBase() != ITEMBASE_Potion &&
-                 !CHARACTERGAME->CheckInventorySpace(data) && !CanFitOtherPage(data)))
-            {
-                session.retry[i] = now;
-                continue;
-            }
+            blocked.insert(code);
+            continue;
         }
         nearest = distance;
         index = i;
@@ -886,6 +957,16 @@ PickupScope::~PickupScope()
     placingPickup = previous;
 }
 
+void ObservePickup(Item& item)
+{
+    if (!placingPickup || !session.running || item.sItemID.ToInt() != session.dropID ||
+        item.sItemID.ToItemID() == ITEMID_Gold) return;
+    const auto& weight = UNITDATA->sCharacterData.sWeight;
+    const int needed = item.sItemID.ToItemBase() == ITEMBASE_Potion ? item.iPotionCount : item.iWeight;
+    if (needed > weight.sMax - weight.sCur)
+        session.requiredWeight[session.dropID] = needed;
+}
+
 bool CanFitOtherPage(ItemData* item)
 {
     return allowance.Active(TICKCOUNT) && item && !InventoryBusy() && OtherPageSpace(*item).slot;
@@ -896,7 +977,12 @@ bool PlaceOnOtherPage(ItemData* item)
     if (!placingPickup || !item || !item->bValid || InventoryBusy()) return false;
     // A player may have switched pages or filled a gap while the reply was in flight.
     auto space = OtherPageSpace(*item);
-    if (!space.slot) return false;
+    if (!space.slot)
+    {
+        if (session.running && item->sBaseItemID.ToInt() == session.dropID)
+            session.rejectedLayout[session.dropID] = LootCapacity().layout;
+        return false;
+    }
     if (space.merge)
     {
         int count = item->sItem.iPotionCount;
@@ -942,10 +1028,32 @@ FrameSkill::~FrameSkill()
         USESKILLS.pRightSkill = original;
 }
 
+void ReceiveFinder(const PartyFinder::Result& result)
+{
+    if (!finder.open || result.total < 0 || result.total > 100000 || result.page < 0 ||
+        result.page > max(0, result.total-1) / PartyFinder::Rows) return;
+    for (int i = 0; i < PartyFinder::Rows && result.page * PartyFinder::Rows + i < result.total; ++i)
+    {
+        const auto& row = result.rows[i];
+        if (!row.id || row.job < 1 || row.job >= _countof(portraits) || row.name[31] ||
+            row.members < 1 || row.members >= MAX_PARTY_MEMBERS) return;
+    }
+    finder.data = result;
+    finder.received = true;
+}
+
 void LeaveWorld()
 {
     Stop("Disconnected");
     allowance = Allowance{};
+    finder = FinderState{};
+    if (groupIcon) UI::ImageLoader::DeleteImage(groupIcon);
+    groupIcon = nullptr;
+    for (auto& portrait : portraits)
+    {
+        if (portrait) UI::ImageLoader::DeleteImage(portrait);
+        portrait = nullptr;
+    }
     if (swordsIcon) UI::ImageLoader::DeleteImage(swordsIcon);
     if (runIcon) UI::ImageLoader::DeleteImage(runIcon);
     swordsIcon = runIcon = nullptr;
@@ -967,6 +1075,7 @@ void Update()
     if (!InWorld() || profileID != UNITDATA->iID)
     {
         Stop("Character changed");
+        finder = FinderState{};
         allowance = Allowance{};
         panel = false;
         profileID = 0;
@@ -978,6 +1087,8 @@ void Update()
         config.Profile(false);
         status = "Ready";
     }
+    if (finder.open && TICKCOUNT - finder.lastQuery >= 5000)
+        QueryFinder(PartyFinder::Browse, finder.data.page);
     if (!session.running)
     {
         if (SOCKETG && SOCKETG->bConnected && allowance.RefreshIdle(TICKCOUNT))
@@ -1162,7 +1273,7 @@ int PanelHeight()
     }
 }
 
-Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 142, 61, 128, 42); }
+Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 204, 8, 128, 42); }
 Rectangle2D Panel()
 {
     const int height = PanelHeight();
@@ -1532,6 +1643,8 @@ Rectangle2D Tab(Rectangle2D r, int i)
     const int tabWidth = (Width - 36 - 6 * (TabCount - 1)) / TabCount;
     return {r.iX + 18 + (tabWidth + 6) * i, r.iY + 48, tabWidth, 32};
 }
+#include "PartyFinder.inl"
+
 bool capture = false;
 }
 
@@ -1570,9 +1683,11 @@ void Render()
     if (!badgeLoadAttempted)
     {
         badgeLoadAttempted = true;
+        groupIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\party.png");
         swordsIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\swords.png");
         runIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\run.png");
     }
+    DrawFinderBadge();
     auto* badgeIcon = session.manualWalk && runIcon ? runIcon : swordsIcon;
     if (badgeIcon && badgeIcon->GetTexture() && badgeIcon->GetWidth() > 0)
         UI::ImageRender::Render(badgeIcon->GetTexture(), b.iX+6, b.iY+5, badgeIcon->GetWidth(),
@@ -1582,6 +1697,7 @@ void Render()
     Label({b.iX+38,b.iY+2,86,19}, session.manualWalk ? "WALK" :
         session.running ? "HUNTING" : "AUTO PLAY", accent, true);
     Label({b.iX+38,b.iY+20,86,19}, TimeLabel(), exhausted ? accent : pale, true);
+    if (finder.open) { FinderPanel(false); return; }
     if (!panel) return;
 
     auto r = Panel();
@@ -1620,10 +1736,33 @@ bool OnMouseClick(CMouse* mouse)
     if (!InWorld() || !profileID) return false;
     const bool showControls = !MESSAGEBOX->IsOpen();
     bool left = event == EMouseEvent::ClickDownL;
+    if (showControls && finder.open && Hover(FinderBox()))
+    {
+        if (left) { capture = true; FinderPanel(true); }
+        return true;
+    }
+    if (showControls && Hover(FinderBadge()) && !(panel && Hover(Panel())))
+    {
+        if (left)
+        {
+            capture = true;
+            panel = false;
+            finder.open = !finder.open;
+            if (finder.open)
+            {
+                finder.opened = TICKCOUNT;
+                finder.received = false;
+                finder.data = PartyFinder::Result{};
+                QueryFinder(PartyFinder::Browse, 0);
+            }
+        }
+        return true;
+    }
     if (showControls && Hover(Badge()) && !(panel && Hover(Panel())))
     {
         if (left)
         {
+            finder.open = false;
             panel = !panel;
             panelX = (RESOLUTION_WIDTH - Width) / 2;
             panelY = (RESOLUTION_HEIGHT - PanelHeight()) / 2;
@@ -1667,11 +1806,12 @@ bool OnMouseClick(CMouse* mouse)
 bool OnKeyPress(CKeyboard* keyboard)
 {
     if (keyboard->GetEvent() != EKeyboardEvent::KeyDown) return false;
+    if (keyboard->GetKey() == VK_ESCAPE && finder.open) { finder.open = false; return true; }
     if (keyboard->GetKey() == VK_ESCAPE && panel) { panel = false; return true; }
     if (keyboard->GetKey() == VK_F8 && InWorld() && profileID == UNITDATA->iID)
     {
         if (session.running) Stop("Stopped");
-        else if (!MESSAGEBOX->IsOpen()) Start();
+        else if (!MESSAGEBOX->IsOpen()) { finder.open = false; Start(); }
         return true;
     }
     return false;
