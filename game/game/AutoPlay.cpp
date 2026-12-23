@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <vector>
 
 extern DropItemView saItemsStage[1024];
 BOOL __cdecl OpenPlaySkill(Skill* skill);
@@ -126,7 +127,7 @@ int PotionBit(int kind, int tier) { return 1 << (kind * PotionTiers + tier); }
 struct Settings
 {
     int radius = 500, threshold = 3, hp = 60, mp = 30, sp = 20;
-    int gold = 1, items = 0, bosses = 0, pickup = 180;
+    int gold = 1, items = 0, bosses = 0;
     int autoAccept = 0, autoInvite = 0;
     int potionMask = 0, limits[PotionKinds] = {}; // Zero limit means unlimited.
     int skills[2] = { -1, -1 }; // -1 selects the first learned attack skill.
@@ -161,7 +162,6 @@ struct Settings
         field("Bosses", bosses, 0, 1);
         field("AutoAcceptParty", autoAccept, 0, 1);
         field("AutoInviteParty", autoInvite, 0, 1);
-        field("PickupRange", pickup, 30, 600);
         field("Single", skills[Single], -1, INT_MAX);
         field("Area", skills[Area], -1, INT_MAX);
         if (write)
@@ -256,7 +256,7 @@ struct Session
 
 std::map<DWORD, UI::Image*> skillIcons;
 UI::Image* potionIcons[PotionKinds][PotionTiers] = {};
-bool panel = false, rangeView = false;
+bool panel = false;
 int panelX = -1, panelY = -1;
 bool dragging = false;
 int dragOffsetX = 0, dragOffsetY = 0;
@@ -391,11 +391,10 @@ void Stop(const char* reason)
 
 void Start()
 {
-    if (BlockReason()) { rangeView = false; panel = true; return; }
+    if (BlockReason()) { panel = true; return; }
     if (allowance.Remaining(TICKCOUNT) == 0 && !allowance.RefreshIdle(TICKCOUNT))
     {
         panel = true;
-        rangeView = false;
         return;
     }
     session = Session{};
@@ -458,6 +457,12 @@ void InviteNearbyPlayer(DWORD now)
     }
 }
 
+bool InHuntRange(const Point3D& position)
+{
+    return DistanceSquared(position, session.origin) <= config.radius * config.radius &&
+        DistanceSquared(position, UNITDATA->sPosition) != INT_MAX;
+}
+
 bool Monster(UnitData& unit)
 {
     if (!unit.bActive || !unit.iID || unit.iID == session.player || !unit.IsNonPlayerMonster() || !unit.psModelAnimation ||
@@ -465,22 +470,84 @@ bool Monster(UnitData& unit)
         (unit.sCharacterData.iClanID && unit.sCharacterData.iClanID == UNITDATA->sCharacterData.iClanID) ||
         (!config.bosses && (unit.sCharacterData.bExclusiveBoss || unit.sCharacterData.sMonsterClass == EMonsterClass::Boss)))
         return false;
-    return DistanceSquared(unit.sPosition, session.origin) <= config.radius * config.radius &&
-        DistanceSquared(unit.sPosition, UNITDATA->sPosition) != INT_MAX;
+    return InHuntRange(unit.sPosition);
+}
+
+// Snapshot only for this decision. Quest progress and party membership can
+// change between swings, and the quest system owns the lifetime of each entry.
+struct KillObjective
+{
+    QuestData* quest;
+    int monster;
+};
+
+std::vector<KillObjective> KillObjectives()
+{
+    std::vector<KillObjective> result;
+    if (!CQUESTGAME || !CQUESTGAME->GetQuestInstance()) return result;
+
+    const auto& party = PARTYHANDLER->GetPartyData();
+    for (auto* quest : CQUESTGAME->GetQuestInstance()->GetData())
+    {
+        if (!quest || quest->IsFinished() || (quest->IsTimeQuest() && !quest->GetTimeQuest())) continue;
+
+        // Tier 3 weapon kills are tracked separately from the normal kill counters.
+        if (quest->HasOtherRequirements() && !quest->IsOtherRequirementsFinished())
+        {
+            const int slot = INVENTORYITEMSLOT[ITEMSLOT_RightHand - 1].iItemIndex;
+            if (slot > 0 && slot <= INVENTORY_DATACOUNT)
+            {
+                const auto& equipped = INVENTORYITEMS[slot - 1];
+                const auto& weapon = equipped.sItem;
+                if (equipped.bValid && weapon.eCraftType == ITEMCRAFTTYPE_QuestWeapon &&
+                    weapon.sMatureBar.sCur > 0 && weapon.uQuestMonId && weapon.uQuestMonId != QUEST_MONSTERID_ANY)
+                    result.push_back({nullptr, int(weapon.uQuestMonId)});
+            }
+        }
+
+        if (quest->IsKillsFinished()) continue;
+        if (party.iRaidCount > 0 ? !quest->QuestAllowsRaid() :
+            party.iMembersCount > 0 ? !quest->QuestAllowsParty() : !quest->QuestAllowsSolo()) continue;
+        for (int i = 0; i < QUEST_MONSTERITEM_MAX; ++i)
+            if (quest->GetMonsterKilledAmount(i) < quest->GetMonstersReq(i))
+                result.push_back({quest, quest->GetMonsterID(i)});
+    }
+    return result;
+}
+
+int QuestPriority(const std::vector<KillObjective>& objectives, UnitData& unit)
+{
+    const int monster = unit.sCharacterData.iUniqueMonsterID;
+    if (monster == VAMPBEE_MONSTER_ID) return 0;
+    int priority = 0;
+    for (const auto& goal : objectives)
+    {
+        if (goal.monster && goal.monster != monster) continue;
+        if (goal.quest && !goal.quest->IsInArea(session.map, unit.sPosition.iX, unit.sPosition.iZ)) continue;
+        if (goal.monster) return 2;
+        priority = 1;
+    }
+    return priority;
 }
 
 UnitData* Target(DWORD now)
 {
+    const auto objectives = KillObjectives();
     UnitData* best = nullptr;
+    int bestPriority = -1;
     int nearest = INT_MAX;
     for (int i = 0; i < MAX_UNITS; ++i)
     {
         auto& unit = UNITGAME->pcaUnitData[i];
         if (!Monster(unit) || (unit.iID == session.skipped && now - session.skipTime < 15000)) continue;
-        if (unit.iID == session.target) return &unit;
-        int distance = DistanceSquared(UNITDATA->sPosition, unit.sPosition);
-        if (distance < nearest)
+        const bool current = unit.iID == session.target;
+        if (current && objectives.empty()) return &unit;
+        const int priority = QuestPriority(objectives, unit);
+        // Hold the current target unless a higher priority monster appears.
+        const int distance = current ? -1 : DistanceSquared(UNITDATA->sPosition, unit.sPosition);
+        if (priority > bestPriority || (priority == bestPriority && distance < nearest))
         {
+            bestPriority = priority;
             nearest = distance;
             best = &unit;
         }
@@ -606,8 +673,7 @@ bool ValidDrop(DropItemView& item)
 {
     if (!item.bActive || item.bHidden || !item.iItemID.ToInt() ||
         Engine::WorldTime() - item.dwLastUpdate > ITEM_TRANS_LIMIT_TIME) return false;
-    return DistanceSquared(item.sPosition, session.origin) <= config.radius * config.radius &&
-        DistanceSquared(item.sPosition, UNITDATA->sPosition) <= config.pickup * config.pickup;
+    return InHuntRange(item.sPosition);
 }
 
 bool SameDrop()
@@ -1013,63 +1079,37 @@ void Update()
 
 namespace
 {
-const DWORD huntColor = 0xFFFFC35F, pickupColor = 0xFF54F2D2;
+enum PanelTab { CombatTab, PotionsTab, LootTab, PartyTab, SessionTab };
+const DWORD huntColor = 0xFFFFC35F;
 
 bool ShowRanges()
 {
-    return panel && profileID && InWorld() && !ISBIGMAP && !MESSAGEBOX->IsOpen();
+    return panel && tab == CombatTab && profileID && InWorld() && !ISBIGMAP && !MESSAGEBOX->IsOpen();
 }
 
-// Both previews share the same horizontal boundaries as Monster and ValidDrop.
-// A pickup must be within range of the player AND inside the hunt area.
 template<class Project>
 void DrawRanges(bool map, Project project)
 {
     const auto& player = UNITDATA->sPosition;
     const auto& origin = session.running && !session.manualWalk ? session.origin : player;
     const int steps = map ? 64 : 128;
-    auto arc = [&](const Point3D& center, int radius, float angle, float span, DWORD color)
+    D3DXVECTOR2 points[129];
+    int count = 0;
+    auto flush = [&]()
     {
-        D3DXVECTOR2 points[129];
-        int count = 0;
-        auto flush = [&]()
-        {
-            float width = color == huntColor ? (map ? 3.5f : 5.0f) : (map ? 1.8f : 2.5f);
-            if (count >= 2) GRAPHICENGINE->DrawPolyline(points, count, width, color);
-            count = 0;
-        };
-        for (int i = 0; i <= steps; ++i)
-        {
-            float a = angle + span * (2.0f * i / steps - 1.0f);
-            Point3D point(center.iX + int(cosf(a) * (radius << 8)), center.iY,
-                          center.iZ + int(sinf(a) * (radius << 8)));
-            if (project(point, points[count])) ++count;
-            else flush(); // Never connect across the camera's near plane.
-        }
-        flush();
+        float width = map ? 3.5f : 5.0f;
+        if (count >= 2) GRAPHICENGINE->DrawPolyline(points, count, width, huntColor);
+        count = 0;
     };
-    arc(origin, config.radius, 0, D3DX_PI, huntColor);
-
-    // Draw the two arcs of the overlap. If one circle encloses the
-    // other, the smaller circle alone is the effective pickup boundary.
-    float dx = (origin.iX - player.iX) / 256.0f;
-    float dz = (origin.iZ - player.iZ) / 256.0f;
-    float d = sqrtf(dx * dx + dz * dz);
-    float hunt = float(config.radius), loot = float(config.pickup);
-    if (d >= hunt + loot) return;
-    if (d + loot <= hunt) arc(player, config.pickup, 0, D3DX_PI, pickupColor);
-    else if (d + hunt <= loot) arc(origin, config.radius, 0, D3DX_PI, pickupColor);
-    else
+    for (int i = 0; i <= steps; ++i)
     {
-        auto span = [d](float r, float other)
-        {
-            float c = (d*d + r*r - other*other) / (2*d*r);
-            return acosf(c < -1 ? -1 : c > 1 ? 1 : c);
-        };
-        float angle = atan2f(dz, dx);
-        arc(player, config.pickup, angle, span(loot, hunt), pickupColor);
-        arc(origin, config.radius, angle + D3DX_PI, span(hunt, loot), pickupColor);
+        float a = 2.0f * D3DX_PI * i / steps;
+        Point3D point(origin.iX + int(cosf(a) * (config.radius << 8)), origin.iY,
+                      origin.iZ + int(sinf(a) * (config.radius << 8)));
+        if (project(point, points[count])) ++count;
+        else flush(); // Never connect across the camera's near plane.
     }
+    flush();
 }
 }
 
@@ -1108,13 +1148,13 @@ namespace
 {
 const int Width = 720;
 const DWORD gold = 0xFFFFD997, pale = 0xFFF0F4F5, muted = 0xFFC1D4DF, mint = 0xFF81E7BC;
-enum PanelTab { CombatTab, RangeTab, PotionsTab, LootTab, PartyTab, SessionTab };
-const char* tabs[] = { "Combat", "Range", "Potions", "Loot", "Party", "Session" };
+const char* tabs[] = { "Combat", "Potions", "Loot", "Party", "Session" };
 const int TabCount = _countof(tabs);
 int PanelHeight()
 {
     switch (tab)
     {
+        case CombatTab: return 470;
         case PotionsTab: return 400;
         case PartyTab: return 410;
         case SessionTab: return session.started && session.player == profileID ? 420 : 350;
@@ -1125,7 +1165,7 @@ int PanelHeight()
 Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 142, 61, 128, 42); }
 Rectangle2D Panel()
 {
-    const int height = rangeView ? 48 : PanelHeight();
+    const int height = PanelHeight();
     if (panelX < 0 || panelY < 0)
     {
         panelX = (RESOLUTION_WIDTH - Width) / 2;
@@ -1184,27 +1224,6 @@ bool Adjust(int& value, int move, int step, int low, int high)
 }
 
 // Keep both range steppers available while the center of the screen is clear.
-void RangeControls(Rectangle2D r, bool click)
-{
-    auto range = [&](int x, const char* name, DWORD color, int& value, int step, int high)
-    {
-        Rectangle2D minus(x, r.iY + 8, 28, 32), plus(x + 146, r.iY + 8, 28, 32);
-        if (click)
-        {
-            if (!session.running && Adjust(value, Hover(plus) - Hover(minus), step, step, high))
-                config.Profile(true);
-            return;
-        }
-        Label({x + 28, r.iY + 8, 118, 32}, FormatString("%s  %d", name, value), color, true);
-        if (!session.running) { Button(minus, "-"); Button(plus, "+"); }
-    };
-    range(r.iX + 42, "Combat", huntColor, config.radius, 100, 1200);
-    range(r.iX + 274, "Pickup", pickupColor, config.pickup, 30, 600);
-    Rectangle2D back(r.iX + 520, r.iY + 8, 150, 32);
-    if (click) { if (Hover(back)) rangeView = false; }
-    else Button(back, "Settings");
-}
-
 void BuffControls(Rectangle2D r, bool click)
 {
     const int x = r.iX + 370, y = r.iY + 117, rowHeight = 32, rowStep = 33;
@@ -1401,10 +1420,6 @@ void Options(Rectangle2D r, bool click)
         int move = control(name, role == Single ? "Basic attack" : "Off", role);
         if (move) { config.Cycle(role, move); changed = true; }
     };
-    auto hint = [&](int y, const char* text)
-    {
-        if (!click) Label({r.iX + 17, r.iY + y, Width - 34, 25}, text, muted);
-    };
     switch (tab)
     {
         case CombatTab:
@@ -1417,30 +1432,10 @@ void Options(Rectangle2D r, bool click)
             skill("Area skill", Area);
             number("Use area at", config.threshold, 1, 2, 10, " monsters");
             toggle("Target bosses", config.bosses);
+            number("Hunt range", config.radius, 100, 100, 1200, " units", huntColor);
             BuffControls(r, click);
-            if (!click)
-            {
-                Fill({r.iX + 18, r.iY + 314, 340, 1}, 0xFF365062);
-                Label({r.iX + 28, r.iY + 322, 320, 19},
-                    "Uses area skills at the monster threshold.", muted);
-                Label({r.iX + 28, r.iY + 342, 320, 19},
-                    "Falls back to basic attack when needed.", muted);
-            }
+            if (!click) Label({r.iX + 28, r.iY + 349, 324, 19}, "Applies to combat and loot pickup.", muted);
             break;
-        case RangeTab:
-        {
-            number("Combat range", config.radius, 100, 100, 1200, " units", huntColor);
-            hint(142, "The gold circle stays centered where you start the hunt.");
-            hint(164, "Auto Play targets monsters inside this area.");
-            top = r.iY + 201;
-            number("Pickup range", config.pickup, 30, 30, 600, " units", pickupColor);
-            hint(249, "The turquoise circle follows your character.");
-            hint(271, "Only loot inside both ranges is collected.");
-            Rectangle2D preview(r.iX + 18, r.iY + 310, Width - 36, 40);
-            if (!click) Button(preview, "Preview ranges in the world and on the minimap", true, mint);
-            else if (Hover(preview)) rangeView = true;
-            break;
-        }
         case PotionsTab:
             number("Health below", config.hp, 5, 0, 95, "%");
             number("Mana below", config.mp, 5, 0, 95, "%");
@@ -1534,8 +1529,8 @@ Rectangle2D Action(Rectangle2D r) { return {r.iX + 16, r.iY + r.iHeight - 56, Wi
 Rectangle2D CloseButton(Rectangle2D r) { return {r.iX + Width - 41, r.iY + 10, 25, 24}; }
 Rectangle2D Tab(Rectangle2D r, int i)
 {
-    const int gap = (Width - 36 - 74 * TabCount) / (TabCount - 1);
-    return {r.iX + 18 + (74 + gap) * i, r.iY + 48, 74, 32};
+    const int tabWidth = (Width - 36 - 6 * (TabCount - 1)) / TabCount;
+    return {r.iX + 18 + (tabWidth + 6) * i, r.iY + 48, tabWidth, 32};
 }
 bool capture = false;
 }
@@ -1548,7 +1543,7 @@ void OnMouseMove(CMouse* mouse)
     panelX = position->iX - dragOffsetX;
     panelY = position->iY - dragOffsetY;
     panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - (rangeView ? 48 : PanelHeight()))));
+    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - (PanelHeight()))));
 }
 
 void Render()
@@ -1593,9 +1588,8 @@ void Render()
     Fill({r.iX + 4, r.iY + 5, Width, r.iHeight}, 0x88000000);
     Fill(r, 0xFFAD8A52);
     Fill({r.iX + 1, r.iY + 1, Width - 2, r.iHeight - 2}, 0xFC101E2B);
-    Fill({r.iX + 2, r.iY + 2, Width - 4, rangeView ? 44 : 40}, 0xFF162C3A);
+    Fill({r.iX + 2, r.iY + 2, Width - 4, 40}, 0xFF162C3A);
     Button(CloseButton(r), "X");
-    if (rangeView) { RangeControls(r, false); return; }
     Label({r.iX + 18, r.iY + 5, 120, 32}, "AUTO PLAY", gold, false, true);
     Label({r.iX + 154, r.iY + 6, 288, 30},
         session.running ? "Hunting   /   Stop to edit settings" : "Settings saved per character", muted);
@@ -1631,7 +1625,6 @@ bool OnMouseClick(CMouse* mouse)
         if (left)
         {
             panel = !panel;
-            rangeView = false;
             panelX = (RESOLUTION_WIDTH - Width) / 2;
             panelY = (RESOLUTION_HEIGHT - PanelHeight()) / 2;
             capture = true;
@@ -1652,7 +1645,6 @@ bool OnMouseClick(CMouse* mouse)
                 dragOffsetX = MOUSEHANDLER->GetPosition()->iX - r.iX;
                 dragOffsetY = MOUSEHANDLER->GetPosition()->iY - r.iY;
             }
-            else if (rangeView) RangeControls(r, true);
             else if (Hover(Action(r)))
             {
                 if (session.running) Stop("Stopped");
