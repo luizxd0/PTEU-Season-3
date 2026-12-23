@@ -573,37 +573,42 @@ void CPartyWindow::BuildWindowRaid()
 	pWindowRaid->Hide();
 }
 
-void CPartyWindow::ShowMessageBox( int iType, int iIndex )
+void CPartyWindow::ConfirmAction( EPartyAction action, int iIndex )
 {
 	MESSAGEBOX->SetBoxType( CMessageBox::BOXTYPEID_YesNo );
 	MESSAGEBOX->SetTitle( "Are you sure?" );
 
-	if( iType == 1 )
+	const auto& party = PARTYHANDLER->GetPartyData();
+	if ( (action == PARTYACTION_Kick || action == PARTYACTION_Delegate) &&
+		(iIndex <= 0 || iIndex >= party.iMembersCount || iIndex >= MAX_PARTY_MEMBERS) )
+		return;
+
+	if( action == PARTYACTION_DisbandParty )
 	{
 		MESSAGEBOX->SetDescription( "Do you want to disband the Party?" );
 		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnDisbandPartyButtonClick, this ) );
 	}
-	else if( iType == 2 )
+	else if( action == PARTYACTION_Kick )
 	{
-		MESSAGEBOX->SetDescription( FormatString("Do you want  to expel %s?", PARTYHANDLER->GetPartyData().saMembers[iIndex].szCharacterName) );
-		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnKickPartyButtonClick, this, iIndex ) );
+		MESSAGEBOX->SetDescription( FormatString("Do you want to expel %s?", party.saMembers[iIndex].szCharacterName) );
+		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnKickPartyButtonClick, this, party.saMembers[iIndex].sData.iID ) );
 	}
-	else if( iType == 3 )
+	else if( action == PARTYACTION_Leave )
 	{
 		MESSAGEBOX->SetDescription( "Do you want to leave the party?" );
 		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnLeavePartyButtonClick, this ) );
 	}
-	else if( iType == 4 )
+	else if( action == PARTYACTION_Delegate )
 	{
-		MESSAGEBOX->SetDescription( FormatString( "Do you want to delegate %s as party leader?", PARTYHANDLER->GetPartyData().saMembers[iIndex].szCharacterName ) );
-		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnDelegatePartyButtonClick, this, iIndex ) );
+		MESSAGEBOX->SetDescription( FormatString( "Do you want to delegate %s as party leader?", party.saMembers[iIndex].szCharacterName ) );
+		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnDelegatePartyButtonClick, this, party.saMembers[iIndex].sData.iID ) );
 	}
-	else if( iType == 5 )
+	else if( action == PARTYACTION_ChangeMode )
 	{
-		MESSAGEBOX->SetDescription( FormatString("Do you want to change Party to %s?", GetPartyMode((EPartyMode)((PARTYHANDLER->GetPartyData().eMode+1)%3))) );
+		MESSAGEBOX->SetDescription( FormatString("Do you want to change Party to %s?", GetPartyMode((EPartyMode)((party.eMode+1)%2))) );
 		MESSAGEBOX->SetEvent( std::bind( &CPartyWindow::OnChangePartyModeButtonClick, this ) );
 	}
-	else if (iType == 6)
+	else if (action == PARTYACTION_DisbandRaid)
 	{
 		MESSAGEBOX->SetDescription("Do you want to disband the Raid?");
 		MESSAGEBOX->SetEvent(std::bind(&CPartyWindow::OnDisbandRaidButtonClick, this));
@@ -626,19 +631,19 @@ void CPartyWindow::OnSelectMenuParty( int iIndex )
 			{
 				int iOptionID = pDropdownMenu->GetSelectedOptionID();
 				if( iOptionID == 1 )
-					ShowMessageBox( 4, iIndex );
+					ConfirmAction( PARTYACTION_Delegate, iIndex );
 				else if( iOptionID == 2 )
-					ShowMessageBox( 2, iIndex );
+					ConfirmAction( PARTYACTION_Kick, iIndex );
 				else if( iOptionID == 3 )
-					ShowMessageBox( 1, iIndex );
+					ConfirmAction( PARTYACTION_DisbandParty, iIndex );
 				else if( iOptionID == 4 )
-					ShowMessageBox( 3, iIndex );
+					ConfirmAction( PARTYACTION_Leave, iIndex );
 				else if( iOptionID == 5 )
-					ShowMessageBox( 5, iIndex );
+					ConfirmAction( PARTYACTION_ChangeMode, iIndex );
 				else if( iOptionID == 6 )
-					ShowMessageBox( 3, iIndex );
+					ConfirmAction( PARTYACTION_Leave, iIndex );
 				else if (iOptionID == 7)
-					ShowMessageBox( 6, iIndex);
+					ConfirmAction( PARTYACTION_DisbandRaid, iIndex);
 			}
 		}
 	}
@@ -664,16 +669,16 @@ void CPartyWindow::OnAcceptRaidButtonClick()
 		PARTYHANDLER->JoinRaidRequest();
 }
 
-void CPartyWindow::OnDelegatePartyButtonClick( int iIndex )
+void CPartyWindow::OnDelegatePartyButtonClick( int memberID )
 {
 	if( MESSAGEBOX->GetType() )
-		PARTYHANDLER->ProcessPacket( &PacketActionParty( PARTYACTION_Delegate, PARTYHANDLER->GetPartyData().saMembers[iIndex].sData.iID ));
+		PARTYHANDLER->ProcessPacket( &PacketActionParty( PARTYACTION_Delegate, memberID ));
 }
 
-void CPartyWindow::OnKickPartyButtonClick( int iIndex )
+void CPartyWindow::OnKickPartyButtonClick( int memberID )
 {
 	if( MESSAGEBOX->GetType() )
-		PARTYHANDLER->ProcessPacket( &PacketActionParty( PARTYACTION_Kick, PARTYHANDLER->GetPartyData().saMembers[iIndex].sData.iID ));
+		PARTYHANDLER->ProcessPacket( &PacketActionParty( PARTYACTION_Kick, memberID ));
 }
 
 void CPartyWindow::OnLeavePartyButtonClick()

@@ -394,43 +394,17 @@ BOOL CMessageBox::OnKeyPress( class CKeyboard * pcKeyboard )
 	if( iBoxType == BOXTYPEID_RollDice )
 		return FALSE;
 
-	if ( pWindow1->IsOpen() )
+	// Key release from an earlier interaction must never accept a newly arrived request.
+	if ( pWindow1->IsOpen() && pcKeyboard->GetEvent() == KeyDown )
 	{
-		if( pcKeyboard->GetKey() == VK_RETURN )
+		if ( pcKeyboard->GetKey() == VK_RETURN )
 		{
-			bType = TRUE;
-			if ( vMsgBox.size() > 0 )
-				vMsgBox[0]( UIEventArgs{} );
-
-			vMsgBox.clear();
-
-			pWindow1->Hide();
-
-			if ( bUnblockMouseOnClose )
-			{
-				MOUSEHANDLER->UnblockMouse();
-				bUnblockMouseOnClose = FALSE;
-			}
-
+			OnYesButtonClick( UIEventArgs{} );
 			return TRUE;
 		}
-		else if( pcKeyboard->GetKey() == VK_ESCAPE )
+		if ( pcKeyboard->GetKey() == VK_ESCAPE )
 		{
-			bType = FALSE;
-
-			if ( vMsgBox.size() > 0 )
-				vMsgBox[0]( UIEventArgs{} );
-
-			vMsgBox.clear();
-
-			pWindow1->Hide();
-
-			if ( bUnblockMouseOnClose )
-			{
-				MOUSEHANDLER->UnblockMouse();
-				bUnblockMouseOnClose = FALSE;
-			}
-
+			OnNoButtonClick( UIEventArgs{} );
 			return TRUE;
 		}
 	}

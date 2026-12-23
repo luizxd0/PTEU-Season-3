@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "FriendClient.h"
 #include "ManageWindow.h"
 
 int iImageFriendOff		= -1;
@@ -16,6 +17,69 @@ void CManageWindow::Init()
 
 }
 
+// The executable owns the rosters. Keep the mapped object's layout unchanged.
+const char * CManageWindow::FriendName(int i) const
+{
+	return pszaFriends + i * 32;
+}
+
+const char * CManageWindow::ClanName(int i) const
+{
+	return pszaClanMembers + i * 30;
+}
+
+const char * CManageWindow::RecentName(int i) const
+{
+	return reinterpret_cast<const char *>(this) + 0xA2BC + i * 128;
+}
+
+int CManageWindow::FindFriend(const char * name) const
+{
+	for (int i = 0; i < MAX_FRIENDS; ++i)
+		if (_strnicmp(FriendName(i), name, 32) == 0)
+			return i;
+	return -1;
+}
+
+int CManageWindow::SaveAcceptedFriend(const char * name)
+{
+	if (!name || !*name || strnlen(name, 32) == 32 || !_stricmp(name, UNITDATA->GetName()))
+		return -1;
+	int index = FindFriend(name);
+	if (index >= 0)
+		return index;
+
+	// The server confirmed consent. Persist through the client's original friend store.
+	CALLT_WITH_ARG1(0x005A57E0, 0x039114D0, (DWORD)name);
+	index = FindFriend(name);
+	if (index >= 0)
+	{
+		baFriendStatus[index] = false;
+		PacketUserOnline packet{};
+		packet.iLength = sizeof(packet);
+		packet.iHeader = PKTHDR_UserOnline;
+		packet.iType = 1;
+		packet.iID = index;
+		STRINGCOPY(packet.szName, name);
+		SENDPACKETL(&packet, TRUE);
+	}
+	return index;
+}
+
+void CManageWindow::RemoveFriend(const char * name)
+{
+	const int index = FindFriend(name);
+	if (index < 0)
+		return;
+
+	// Delete and save the friends subpage. Its native slots shift left on removal.
+	CALLT_WITH_ARG2(0x005A32F0, (DWORD)this, MANAGEWINDOWSUBPAGE_Friends, index);
+	CALLT_WITH_ARG1(0x005A3010, (DWORD)this, MANAGEWINDOWSUBPAGE_Friends);
+	for (int i = index; i + 1 < MAX_FRIENDS; ++i)
+		baFriendStatus[i] = baFriendStatus[i + 1];
+	baFriendStatus[MAX_FRIENDS - 1] = false;
+}
+
 void CManageWindow::RenderClanMemberStatus()
 {
 
@@ -24,7 +88,7 @@ void CManageWindow::RenderClanMemberStatus()
 
 	for( int j = 0, i = (*ClanManageWindow::piScroll); i < ((*ClanManageWindow::piScroll) + 8); i++, j++ )
 	{
-		if( i > MAX_CLANMEMBERS )
+		if( i >= MAX_CLANMEMBERS )
 			break;
 
 		char * pszClanMember = pszaClanMembers + (i * 30);
@@ -46,7 +110,7 @@ void CManageWindow::RenderFriendStatus()
 	int k = 0;
 	for( int j = 0, i = iFriendListStartIndex; i < iFriendListEndIndex; i++, j++ )
 	{
-		if( (i > MAX_FRIENDS) || (i >= iFriendListNumFriends) )
+		if( (i >= MAX_FRIENDS) || (i >= iFriendListNumFriends) )
 			break;
 
 		if ( !baFriendStatus[i] )
@@ -67,12 +131,14 @@ void CManageWindow::PHUserStatus( struct PacketUserOnline * psPacket )
 {
 	if ( psPacket->iType == 0 )
 	{
-		if ( psPacket->iID >= 0 && psPacket->iID < MAX_CLANMEMBERS )
+		if ( psPacket->iID >= 0 && psPacket->iID < MAX_CLANMEMBERS &&
+			 _strnicmp(ClanName(psPacket->iID), psPacket->szName, 30) == 0 )
 			baClanMemberStatus[psPacket->iID] = psPacket->bOnline ? true : false;
 	}
 	else
 	{
-		if ( psPacket->iID >= 0 && psPacket->iID < MAX_FRIENDS )
+		if ( psPacket->iID >= 0 && psPacket->iID < MAX_FRIENDS &&
+			 _strnicmp(FriendName(psPacket->iID), psPacket->szName, 32) == 0 )
 			baFriendStatus[psPacket->iID] = psPacket->bOnline ? true : false;
 	}
 }
@@ -127,6 +193,7 @@ void CManageWindow::UpdateClanIcons()
 
 void CManageWindow::Tick()
 {
+	FriendClient::Sync();
 	if ( Game::GetGameMode() == GAMEMODE_InGame && TICKCOUNT > CManageWindow::dwMemberStatusTimer )
 	{
 		for ( int i = 0; i < MAX_CLANMEMBERS; i++ )

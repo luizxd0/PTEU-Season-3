@@ -35,6 +35,8 @@ enum ENotificationWindow
 	TEXTID_CharacterName			= 10,
 };
 public:
+	void ConfirmAction( EPartyAction action, int iIndex = -1 );
+
 	//Constructor
 									CPartyWindow();
 								   ~CPartyWindow();
@@ -70,14 +72,13 @@ private:
 	void							BuildWindowParty();
 	void							BuildWindowRaid();
 
-	void							ShowMessageBox( int iType, int iIndex = -1 );
 
 	void							OnSelectMenuParty( int iIndex = -1 );
 
 	void							OnAcceptPartyButtonClick();
 	void							OnAcceptRaidButtonClick();
-	void							OnDelegatePartyButtonClick( int iIndex );
-	void							OnKickPartyButtonClick( int iIndex );
+	void							OnDelegatePartyButtonClick( int memberID );
+	void							OnKickPartyButtonClick( int memberID );
 	void							OnLeavePartyButtonClick();
 	void							OnDisbandRaidButtonClick();
 	void							OnDisbandPartyButtonClick();

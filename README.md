@@ -25,6 +25,22 @@ Open `Server-Files\AccountCreator.exe` to create a game account on `.\PTPRISTON`
 
 The default is a regular player. GM 1 moderators use `/activategm` in game. GM 2, GM 3 and administrator (GM 4) permissions activate at login. Staff accounts require confirmation. Grant VIP optionally sets an expiry in server time. Existing accounts cannot be overwritten.
 
+## Quest Book and Friends & Party
+
+Click the bottom Quest icon or press **Q** to toggle the Quest Book. The bottom Friends & Party icon and **D** open the same panel. It starts on Friends when solo and Party when grouped.
+
+- **Friends** shows class portraits, online status, whispers and invitations for nearby players. Select a player in the world to send a friend request. Removing a friend asks for confirmation.
+- **Party** shows members, classes, levels, HP and MP. Open Party Finder or leave the party here. Leaders can also change mode, transfer leadership, remove a member or disband.
+- **Recent** shows recent whispers with class portraits. **Clan** shows clan members and online status. Both tabs let you send friend requests.
+
+**Add Friend** sends a request to a player on the same game server. The other player has 15 seconds to answer. Choosing **Yes** saves each name on the other player's local friends list. Declines and timeouts leave both lists unchanged. Existing friends are preserved. Each player can have one outstanding request at a time.
+
+**Remove** asks for confirmation and removes the friendship from both lists. An offline player receives the change when they reconnect. A new mutual acceptance clears any pending removal for the pair.
+
+Deploy the updated client and game server together. If an existing UserDB lacks the table, run only the `CREATE TABLE dbo.[FriendRemoval]` block in `db/UserDB.sql`. Fresh installs include it. The server looks up offline portraits from the existing character records. An initial appears while the class is unknown.
+
+Use the mouse wheel or page arrows for longer lists. Press **D**, **Esc** or the close button to dismiss the panel.
+
 ## Party Finder
 
 Open the group icon just left of Auto Play. Solo characters and party leaders can select **Start recruiting** to share their name, level, class portrait, map and member count on the game server. Closing the panel keeps the listing active. Select **Stop recruiting** to withdraw it. Full parties, non-leaders, hidden characters and players blocking party requests are excluded. Listings end on disconnect or game server restart.

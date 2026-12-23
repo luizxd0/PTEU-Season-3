@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SocialWindow.h"
 #include "HUDController.h"
 
 bool RollNumberIsGreater( RollDiceRankingUser & pcRollUser1, RollDiceRankingUser & pcRollUser2 ) { return pcRollUser1.uNumber > pcRollUser2.uNumber; }
@@ -41,11 +42,7 @@ void HUDController::OnSelectTargetMenu()
 		}
 		else if( iMenuID == 2 )	//Add Friend
 		{
-			CALLT_WITH_ARG1( 0x005A57D0, 0x39114D0, (DWORD)TARGET_UNITDATA->sCharacterData.szName );		//Recents
-			CALLT_WITH_ARG1( 0x005A57E0, 0x39114D0, (DWORD)TARGET_UNITDATA->sCharacterData.szName );		//Friends
-			CALLT_WITH_ARG1( 0x005A5860, 0x39114D0, 2 );
-			CALLT_WITH_ARG1( 0x005A5820, 0x39114D0, 1 );
-			CALL( 0x005075C0 );
+			SocialWindow::AddFriend( TARGET_UNITDATA->sCharacterData.szName );
 		}
 		else if( iMenuID == 3 )	//Request Party
 			PARTYHANDLER->ProcessPacket( &PacketRequestParty( TARGET_UNITDATA->sCharacterData.iID ) );
@@ -1052,6 +1049,10 @@ BOOL HUDController::OnKeyPress( class CKeyboard * pcKeyboard )
 			return TRUE;
 		}
 	}
+
+	// Give the visible panel Escape before an idle chat window hides itself.
+	if ( pcKeyboard->GetKey() == VK_ESCAPE && SocialWindow::OnKeyPress( pcKeyboard ) )
+		return TRUE;
 
 	if( pcChatBox->OnKeyPress( pcKeyboard ) )
 		return TRUE;

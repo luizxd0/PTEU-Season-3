@@ -2,7 +2,8 @@
 
 #define TIMER_STATUSWAIT	60000
 #define MAX_CLANMEMBERS		100
-#define MAX_FRIENDS			101
+#define MAX_FRIENDS			100
+#define MAX_RECENT_PLAYERS	7
 
 typedef EXESurfaceOld*( __cdecl *tfnLoadBitmap )(char * pszFile);
 static tfnLoadBitmap fnLoadBitmapGlobal = (tfnLoadBitmap)0x0048A2B0;
@@ -32,6 +33,13 @@ private:
 public:
 	static bool				baClanMemberStatus[MAX_CLANMEMBERS], baFriendStatus[MAX_FRIENDS];
 
+	const char * FriendName(int i) const;
+	const char * ClanName(int i) const;
+	const char * RecentName(int i) const;
+	int FindFriend(const char * name) const;
+	int SaveAcceptedFriend(const char * name);
+	void RemoveFriend(const char * name);
+
 	static int *			piHorScroll;
 	char											szUnknown01[0x0210];
 
@@ -44,6 +52,7 @@ public:
 	int												iFriendListNumFriends;
 	char											szUnknown03[0x1C78];
 	EManageWindowSubPage							iSubPage;
+	int                                             iSelectedContact;
 
 	void											RenderClanMemberStatus();
 	void											RenderFriendStatus();

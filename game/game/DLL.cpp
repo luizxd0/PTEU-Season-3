@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "FriendClient.h"
+#include "SocialWindow.h"
 #include "DLL.h"
 #include "AutoPlay.h"
 #include <ShellAPI.h>
@@ -2443,10 +2445,50 @@ void OnLoadServerSkillInfoContainer ( PacketSkillInfoContainer * psSkillInfoCont
 	}
 }
 
+// The native target menu and classic Recent list used to write friends directly.
+// Match their stack arguments, leaving the actual save routine for accepted requests.
+static void __stdcall RequestTargetFriend(const char* name)
+{
+	SocialWindow::AddFriend(name);
+}
+
+static void __stdcall RequestRecentFriend(int, const char*)
+{
+	const int row = MANAGEWINDOW->iSelectedContact - 3;
+	if (MANAGEWINDOW->iSubPage == MANAGEWINDOWSUBPAGE_None && row >= 0 && row < MAX_RECENT_PLAYERS)
+		SocialWindow::AddFriend(MANAGEWINDOW->RecentName(row));
+}
+
+static void __fastcall RemoveClassicContact(CManageWindow* window, void*, int subPage, int index)
+{
+	if (subPage == MANAGEWINDOWSUBPAGE_Friends)
+	{
+		if (index >= 0 && index < MAX_FRIENDS)
+			FriendClient::ConfirmRemoval(window->FriendName(index));
+		return;
+	}
+	// Preserve the native block list behavior.
+	CALLT_WITH_ARG2(0x005A32F0, (DWORD)window, subPage, index);
+}
+
+static void __cdecl ToggleQuestBook()
+{
+	QUESTBOOKHANDLER->Toggle();
+}
+
 BOOL APIENTRY DllMain( HMODULE hModule, DWORD  ul_reason_for_call, LPVOID lpReserved )
 {
 	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
 	{
+		// Keep the bottom bar's native hit testing, press animation and release handling.
+		PatchCallToFunction( 0x004AB6E7, (DWORD)SocialWindow::Toggle );
+		PatchCallToFunction( 0x004AB6F9, (DWORD)ToggleQuestBook );
+
+		PatchCallToFunction( 0x004173CC, (DWORD)RequestTargetFriend );
+		PatchMemoryNOP( 0x004173F4, 5 ); // Do not open the classic window after requesting.
+		PatchCallToFunction( 0x005A7A40, (DWORD)RequestRecentFriend );
+		PatchCallToFunction( 0x005A37C1, (DWORD)RemoveClassicContact );
+
 		//For ExpansionSkillRender
 		PatchBytes( 0x00421160, std::vector<BYTE>{0x60, 0x55, 0xFF, 0x15, 0x98, 0x83, 0xAF, 0x04, 0x83, 0xC4, 0x04, 0x61, 0xE9, 0x87, 0x01, 0x00, 0x00, 0x90, 0x90} );
 

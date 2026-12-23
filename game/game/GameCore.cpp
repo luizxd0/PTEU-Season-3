@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SocialWindow.h"
 #include "GameCore.h"
 #include "AutoPlay.h"
 #include "LoginProtocol.h"
@@ -570,6 +571,8 @@ BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 		return TRUE;
 	if( pcCompareItemHandler->OnKeyPress( pcKeyboard ) )
 		return TRUE;
+	if ( SocialWindow::OnKeyPress( pcKeyboard ) )
+		return TRUE;
 	if ( pcQuestBookHandler->OnKeyPress( pcKeyboard ) )
 		return TRUE;
 	if (pcNeverSinkHandler->OnKeyPress( pcKeyboard ) )
@@ -622,6 +625,8 @@ void GameCore::OnResolutionChanged()
 
 BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 {
+	if ( SocialWindow::OnMouseClick( pcMouse ) )
+		return TRUE;
 	if ( AutoPlay::OnMouseClick( pcMouse ) )
 		return TRUE;
 
@@ -743,6 +748,8 @@ BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 {
 	if( pcInputBox->OnMouseScroll( pcMouse ) )
+		return TRUE;
+	if ( SocialWindow::OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if( pcCoinHandler->GetWindow()->OnMouseScroll( pcMouse ) )
 		return TRUE;
@@ -959,6 +966,7 @@ void GameCore::Render2D()
 	pcBellatraRewardHandler->Render();
 	pcEventGirlHandler->Render();
 	AutoPlay::Render();
+	SocialWindow::Render();
 	pcMessageBoxHandler->Render();
 	pcInputBox->Render();
 	pcTitleBoxHandler->Render();

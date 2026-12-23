@@ -56,6 +56,8 @@ public:
 	void Init();
 	void BuildWindow();
 	void GetQuestList();
+	void Toggle();
+	void Close();
 	bool OnKeyPress(class CKeyboard* pcKeyBoard);
 	void Render();
 

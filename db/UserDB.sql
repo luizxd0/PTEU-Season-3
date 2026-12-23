@@ -113,6 +113,16 @@ CREATE TABLE dbo.[ClassDef] (
     CONSTRAINT [PK_ClassDef] PRIMARY KEY CLUSTERED ([ClassID])
 );
 GO
+CREATE TABLE dbo.[FriendRemoval] (
+    [RemovalID] int IDENTITY(1,1) NOT NULL,
+    [RecipientID] int NOT NULL,
+    [FriendID] int NOT NULL,
+    [FriendName] varchar(32) NOT NULL,
+    CONSTRAINT [PK_FriendRemoval] PRIMARY KEY CLUSTERED ([RemovalID]),
+    CONSTRAINT [UQ_FriendRemoval] UNIQUE ([RecipientID], [FriendID]),
+    CONSTRAINT [CK_FriendRemoval_DifferentPlayers] CHECK ([RecipientID] <> [FriendID])
+);
+GO
 CREATE TABLE dbo.[ItemBox] (
     [ID] int IDENTITY(1,1) NOT NULL,
     [AccountName] varchar(32) NOT NULL,

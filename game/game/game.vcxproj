@@ -361,6 +361,9 @@
     <ClInclude Include="LoginProtocol.h" />
     <ClInclude Include="CLoginScreen.h" />
     <ClInclude Include="ManageWindow.h" />
+    <ClInclude Include="HudPanel.h" />
+    <ClInclude Include="SocialWindow.h" />
+    <ClInclude Include="FriendClient.h" />
     <ClInclude Include="ManufactureHandler.h" />
     <ClInclude Include="MapGame.h" />
     <ClInclude Include="md5.h" />
@@ -700,6 +703,8 @@
     <ClCompile Include="CLoginScreen.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="ManageWindow.cpp" />
+    <ClCompile Include="SocialWindow.cpp" />
+    <ClCompile Include="FriendClient.cpp" />
     <ClCompile Include="ManufactureHandler.cpp" />
     <ClCompile Include="MapGame.cpp" />
     <ClCompile Include="md5.cpp" />

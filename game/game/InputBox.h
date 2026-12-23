@@ -34,6 +34,7 @@ protected:
 
 
 public:
+	BOOL IsOpen() const { return pWindow1 && pWindow1->IsOpen(); }
 	InputBox();
 	virtual ~InputBox();
 

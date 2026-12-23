@@ -84,11 +84,7 @@ void FinderPanel(bool click)
         {
             Fill({x+14,top,Width-28,42}, self ? 0xFF204144 : i % 2 ? 0xFF192F40 : 0xFF152838);
             const char* job = GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)row.job));
-            auto& icon = portraits[row.job];
-            if (!icon) icon = UI::ImageLoader::LoadImage("game\\images\\UI\\hud\\party\\%s.png", job);
-            if (icon && icon->GetTexture() && icon->GetWidth())
-                UI::ImageRender::Render(icon->GetTexture(), x+20, top+4, icon->GetWidth(), icon->GetHeight(),
-                    0, 0, 0xFFFFFFFF, 34.0f / icon->GetWidth());
+            Portrait(row.job, x+20, top+4);
             Label({x+62,top,132,42}, row.name, self ? mint : pale);
             Label({x+195,top,48,42}, FormatString("%d", row.level), level ? pale : 0xFFFFAC86, true);
             Label({x+252,top,105,42}, job, pale);

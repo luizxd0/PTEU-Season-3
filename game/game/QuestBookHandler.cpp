@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "AutoPlay.h"
+#include "SocialWindow.h"
 #include "QuestBookHandler.h"
 #include "../../shared/RoyalAmulet.h"
 
@@ -129,51 +131,56 @@ void QuestBookHandler::OnShowAvailableCheckboxClicked(UIEventArgs e)
 
 void QuestBookHandler::OnCloseButtonClick(UIEventArgs e)
 {
-	if ( IsWindowOpen() )
-	{
-		this->questBookWindow->Hide();
-		//MOUSEHANDLER->UnblockMouse();
-	}
+	Close();
 }
 
-bool QuestBookHandler::OnKeyPress( CKeyboard * pcKeyBoard )
+void QuestBookHandler::Close()
 {
-	if ( Game::GetGameMode() != GAMEMODE_InGame || PLAYERDATA == NULL )
-		return false;
+	if ( IsWindowOpen() )
+		questBookWindow->Hide();
+}
+
+void QuestBookHandler::Toggle()
+{
+	if ( Game::GetGameMode() != GAMEMODE_InGame || !PLAYERDATA || MESSAGEBOX->IsOpen() || INPUTBOX->IsOpen() )
+		return;
+
+	if ( IsWindowOpen() )
+	{
+		Close();
+		return;
+	}
 
 	if ( !CQUESTGAME->GetQuestInstance() )
+		return;
+
+	SocialWindow::Close();
+	AutoPlay::ClosePanels();
+	if ( !questBookWindow )
+		BuildWindow();
+
+	questBookWindow->Show();
+	UpdateWindowPosition();
+	GetQuestList();
+	if ( bQuestNamesReceived )
+		BuildQuestList();
+}
+
+bool QuestBookHandler::OnKeyPress( CKeyboard * keyboard )
+{
+	if ( keyboard->GetEvent() != KeyDown || Game::GetGameMode() != GAMEMODE_InGame )
 		return false;
 
-	if ( pcKeyBoard->GetKey() == VK_F2 ) //has same key code as 'Q' (113)
-		return false;
-
-	if (!IsWindowOpen() && pcKeyBoard->IsKeyDown( 'Q' ))
+	if ( keyboard->GetKey() == 'Q' && !CHATBOX->IsInputFieldActive() )
 	{
-		if ( this->questBookWindow == NULL )
-			BuildWindow();
-
-		GetQuestList();
-
-		UpdateWindowPosition();
-
-		this->questBookWindow->Show();
-
-		//MOUSEHANDLER->BlockMouse();
-
-		if (bQuestNamesReceived )
-			BuildQuestList();
-
+		Toggle();
 		return true;
 	}
-	else if (IsWindowOpen() && (pcKeyBoard->IsKeyDown( 'Q' ) || pcKeyBoard->GetKey() == VK_ESCAPE))
+	if ( keyboard->GetKey() == VK_ESCAPE && IsWindowOpen() )
 	{
-		this->questBookWindow->Hide();
-
-		//MOUSEHANDLER->UnblockMouse();
-
+		Close();
 		return true;
 	}
-
 	return false;
 }
 

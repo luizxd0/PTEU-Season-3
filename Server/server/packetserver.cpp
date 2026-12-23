@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "FriendRequestServer.h"
 #include "packetserver.h"
 #include "PartyFinderServer.h"
 #include "../../shared/AutoPlayTime.h"
@@ -143,6 +144,14 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 
 	switch ( psPacket->iHeader )
 	{
+        case FriendRequests::Opcode:
+        case FriendRequests::ProfileOpcode:
+            if (!GAME_SERVER || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0) return TRUE;
+            if (psPacket->iHeader == FriendRequests::Opcode && psPacket->iLength == sizeof(FriendRequests::Message))
+                FriendRequests::Handle(pcUser, *reinterpret_cast<const FriendRequests::Message*>(psPacket));
+            if (psPacket->iHeader == FriendRequests::ProfileOpcode && psPacket->iLength == sizeof(FriendRequests::Profiles))
+                FriendRequests::Lookup(pcUser, *reinterpret_cast<const FriendRequests::Profiles*>(psPacket));
+            return TRUE;
         case PartyFinder::Opcode:
             if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
                 psPacket->iLength == sizeof(PartyFinder::Request))

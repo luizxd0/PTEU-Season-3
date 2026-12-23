@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "HudPanel.h"
+#include "SocialWindow.h"
 #include "AutoPlay.h"
 #include "../../shared/PartyFinder.h"
 #include "AutoPlayRules.h"
@@ -268,7 +270,7 @@ struct FinderState
 };
 FinderState finder;
 UI::Image* groupIcon = nullptr;
-UI::Image* portraits[11] = {};
+using HudPanel::portraits;
 void QueryFinder(int action, int page);
 bool panel = false;
 int panelX = -1, panelY = -1;
@@ -1258,7 +1260,7 @@ void RenderWorldRanges(int x, int y, int z, int pitch, int yaw, int roll)
 namespace
 {
 const int Width = 720;
-const DWORD gold = 0xFFFFD997, pale = 0xFFF0F4F5, muted = 0xFFC1D4DF, mint = 0xFF81E7BC;
+using namespace HudPanel;
 const char* tabs[] = { "Combat", "Potions", "Loot", "Party", "Session" };
 const int TabCount = _countof(tabs);
 int PanelHeight()
@@ -1286,29 +1288,6 @@ Rectangle2D Panel()
     panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - height)));
     return Rectangle2D(panelX, panelY, Width, height);
 }
-bool Hover(Rectangle2D box) { return MOUSEHANDLER->GetPosition()->Inside(box); }
-
-void Fill(Rectangle2D r, DWORD color)
-{
-    GRAPHICENGINE->DrawRectangle2D(r, color);
-}
-
-void Label(Rectangle2D r, const char* text, DWORD color, bool center = false, bool heading = false)
-{
-    RECT rect = { r.iX, r.iY, r.iX + r.iWidth, r.iY + r.iHeight };
-    // D3DXFont draws nothing with DT_END_ELLIPSIS on the legacy client.
-    static const int font = FONTHANDLER->CreateFont("Arial", 16, 0, FALSE, FALSE, -1);
-    static const int title = FONTHANDLER->CreateFont("Arial", 19, 0, FALSE, TRUE, -1);
-    FONTHANDLER->Draw(heading ? title : font, rect, text, -1, DT_SINGLELINE | DT_VCENTER |
-        (center ? DT_CENTER : DT_LEFT), color);
-}
-
-void Button(Rectangle2D box, const char* text, bool active = false, DWORD color = pale)
-{
-    Fill(box, Hover(box) ? 0xFF406075 : active ? 0xFF245653 : 0xFF243D50);
-    Label(box, text, color, true);
-}
-
 // Use the skill board's full-size 49 x 46 buttons. LoadImage adds a
 // reference even for cached files, so only request each skill once.
 UI::Image* SkillIcon(Skill* skill)
@@ -1729,6 +1708,22 @@ void Render()
         blocked ? muted : session.running ? 0xFFFFD2B8 : mint, true, true);
 }
 
+void ClosePanels()
+{
+    panel = dragging = finder.open = false;
+}
+
+void OpenFinder()
+{
+    SocialWindow::Close();
+    panel = dragging = false;
+    finder.open = true;
+    finder.opened = TICKCOUNT;
+    finder.received = false;
+    finder.data = PartyFinder::Result{};
+    QueryFinder(PartyFinder::Browse, 0);
+}
+
 bool OnMouseClick(CMouse* mouse)
 {
     auto event = mouse->GetEvent();
@@ -1746,15 +1741,8 @@ bool OnMouseClick(CMouse* mouse)
         if (left)
         {
             capture = true;
-            panel = false;
-            finder.open = !finder.open;
-            if (finder.open)
-            {
-                finder.opened = TICKCOUNT;
-                finder.received = false;
-                finder.data = PartyFinder::Result{};
-                QueryFinder(PartyFinder::Browse, 0);
-            }
+            if (finder.open) ClosePanels();
+            else OpenFinder();
         }
         return true;
     }
@@ -1763,6 +1751,7 @@ bool OnMouseClick(CMouse* mouse)
         if (left)
         {
             finder.open = false;
+            SocialWindow::Close();
             panel = !panel;
             panelX = (RESOLUTION_WIDTH - Width) / 2;
             panelY = (RESOLUTION_HEIGHT - PanelHeight()) / 2;

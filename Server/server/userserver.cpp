@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "FriendRequestServer.h"
 #include "userserver.h"
 #include "PartyFinderServer.h"
 #include "HNSSkill.h"
@@ -934,6 +935,7 @@ BOOL UserServer::OnLoadUser( User * pcUser )
 
 BOOL UserServer::OnUnLoadUser( User * pcUser )
 {
+    FriendRequests::Disconnect(pcUser);
     PartyFinder::Disconnect(pcUser);
 	char * charName = CHARACTERSERVER->GetCharacterName( pcUser->pcUserData );
 

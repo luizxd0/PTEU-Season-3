@@ -350,8 +350,9 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 		case WM_KEYDOWN:
 			if ( GetForegroundWindow() == hWnd )
 			{
-				// F8 toggles Auto Play once per physical press.
-				if ( wParam == VK_F8 && (lParam & (1L << 30)) && Game::GetGameMode() == GAMEMODE_InGame )
+				// Toggle panels only once per physical press. Text repeats arrive via WM_CHAR.
+				if ( (wParam == VK_F8 || wParam == 'Q' || wParam == 'D') &&
+					 (lParam & (1L << 30)) && Game::GetGameMode() == GAMEMODE_InGame )
 					return 0;
 				if ( KEYBOARDHANDLER->OnKeyPress( wParam, TRUE ) )
 					return 0;
