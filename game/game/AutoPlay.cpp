@@ -262,7 +262,8 @@ bool dragging = false;
 int dragOffsetX = 0, dragOffsetY = 0;
 int tab = 0, profileID = 0;
 const char* status = "Ready";
-UI::Image* badgeIcon = nullptr;
+UI::Image* swordsIcon = nullptr;
+UI::Image* runIcon = nullptr;
 bool badgeLoadAttempted = false;
 using TimePacket = AutoPlayTimePacket;
 Allowance allowance;
@@ -879,8 +880,9 @@ void LeaveWorld()
 {
     Stop("Disconnected");
     allowance = Allowance{};
-    if (badgeIcon) UI::ImageLoader::DeleteImage(badgeIcon);
-    badgeIcon = nullptr;
+    if (swordsIcon) UI::ImageLoader::DeleteImage(swordsIcon);
+    if (runIcon) UI::ImageLoader::DeleteImage(runIcon);
+    swordsIcon = runIcon = nullptr;
     badgeLoadAttempted = false;
     for (auto& icon : skillIcons) UI::ImageLoader::DeleteImage(icon.second);
     skillIcons.clear();
@@ -1573,8 +1575,10 @@ void Render()
     if (!badgeLoadAttempted)
     {
         badgeLoadAttempted = true;
-        badgeIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\swords.png");
+        swordsIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\swords.png");
+        runIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\run.png");
     }
+    auto* badgeIcon = session.manualWalk && runIcon ? runIcon : swordsIcon;
     if (badgeIcon && badgeIcon->GetTexture() && badgeIcon->GetWidth() > 0)
         UI::ImageRender::Render(badgeIcon->GetTexture(), b.iX+6, b.iY+5, badgeIcon->GetWidth(),
             badgeIcon->GetHeight(), 0, 0, accent, 32.0f / badgeIcon->GetWidth());

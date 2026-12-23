@@ -1,5 +1,6 @@
-Crossed swords by Lorc, Game-icons.net
+Crossed swords and Run by Lorc, Game-icons.net
 https://game-icons.net/1x1/lorc/crossed-swords.html
+https://game-icons.net/1x1/lorc/run.html
 Licensed under Creative Commons Attribution 3.0
 https://creativecommons.org/licenses/by/3.0/
-The original transparent PNG is tinted and scaled by the game at runtime.
+The original transparent PNGs are tinted and scaled by the game at runtime.

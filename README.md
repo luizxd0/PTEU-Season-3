@@ -29,7 +29,7 @@ The default is a regular player. GM 1 moderators use `/activategm` in game. GM 2
 
 Build `game/game.sln` in Release for Win32. With the game closed, copy `bin/Game/game.dll` next to the matching executable in `Client`. Open `Client/Game.exe` directly.
 
-Deploy the matching game server and client together. Copy the contents of `game/assets/autoplay` to `Client/game/images/autoplay`. The [crossed swords by Lorc](https://game-icons.net/1x1/lorc/crossed-swords.html) are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and tinted by the HUD.
+Deploy the matching game server and client together. Copy the contents of `game/assets/autoplay` to `Client/game/images/autoplay`. The [crossed swords](https://game-icons.net/1x1/lorc/crossed-swords.html) and [Run](https://game-icons.net/1x1/lorc/run.html) icons by Lorc are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and tinted by the HUD.
 
 Free accounts share 60 minutes per server calendar day across all characters. The grey button shows the midnight reset when time runs out. Manual walking pauses both the daily allowance and session clock. Stopping or dying ends time use. The client requests permission before hunting and renews every five seconds. A lost connection can consume up to ten seconds after the last renewal. Level 4 administrator accounts and accounts with a future `UserDB.dbo.AutoPlayAccount.VipUntil` (server local time) have unlimited access. A null expiry means no VIP. There is no subscription checkout.
 
@@ -42,7 +42,7 @@ Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to
 - **Party** has separate **Auto accept** and **Auto invite** switches. Both start off and apply only during a hunt. Auto accept handles direct party requests when game settings allow them. Raid requests and recommendations stay manual. Solo players and leaders with room invite nearby players within the hunt radius and 10 levels, at most once per player per hunt and at least 12 seconds apart.
 - **Session** shows elapsed time and changes in EXP and gold.
 
-The connected client can be minimized. Mouse clicks, keyboard shortcuts and inventory windows keep the hunt running. Hold the left mouse button on the ground to walk manually. The badge shows **WALK** while hunting is paused. Release to resume hunting around your new position. Use **F8** or **Stop Hunting** to stop manually. Entering town or another restricted area, dying or disconnecting ends the hunt. Changing maps outside manual walking also ends it.
+The connected client can be minimized. Mouse clicks, keyboard shortcuts and inventory windows keep the hunt running. Hold the left mouse button on the ground to walk manually. The crossed swords switch to a running figure and **WALK** while hunting is paused. Release to resume hunting around your new position. Use **F8** or **Stop Hunting** to stop manually. Entering town or another restricted area, dying or disconnecting ends the hunt. Changing maps outside manual walking also ends it.
 
 ## Dependencies
 
