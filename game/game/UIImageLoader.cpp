@@ -90,10 +90,7 @@ UI::Image * ImageLoader::LoadImage( const char * pszFile, ... )
 		}
 	}
 
-	D3DXIMAGE_INFO SrcInfo;
-
-	// Define temp Alloc
-	UI::Image * pImage = new UI::Image();
+	D3DXIMAGE_INFO SrcInfo = {};
 
 	// Open File Memory
 	FILE * fp;
@@ -101,17 +98,20 @@ UI::Image * ImageLoader::LoadImage( const char * pszFile, ... )
 	if ( fp )
 	{
 		// Get File Size
-		UINT uFileSize;
 		fseek( fp, 0, SEEK_END );
-		uFileSize = ftell( fp );
+		const long size = ftell( fp );
+		if ( size <= 0 ) { fclose( fp ); return NULL; }
+		const UINT uFileSize = static_cast<UINT>( size );
 		fseek( fp, 0, SEEK_SET );
 
 		// Buffer Read
-		char * pBuffer = new char[uFileSize];
+		std::vector<char> buffer( uFileSize );
+		char * pBuffer = buffer.data();
 
 		// Read Buffer
-		fread( pBuffer, uFileSize, 1, fp );
+		const size_t bytesRead = fread( pBuffer, 1, uFileSize, fp );
 		fclose( fp );
+		if ( bytesRead != uFileSize ) return NULL;
 
 		// Check Decrypt
 		std::string strFileExtension = GetFileExtension( szBuf );
@@ -119,7 +119,6 @@ UI::Image * ImageLoader::LoadImage( const char * pszFile, ... )
 		{
 			if ( !DecryptBMP( pBuffer, uFileSize ) )
 			{
-				delete pBuffer;
 				return NULL;
 			}			
 		}
@@ -127,29 +126,27 @@ UI::Image * ImageLoader::LoadImage( const char * pszFile, ... )
 		{
 			if ( !DecryptTGA( pBuffer, uFileSize ) )
 			{
-				delete pBuffer;
 				return NULL;
 			}			
 		}
 
 
 		// Get Image Info
-		D3DXGetImageInfoFromFileInMemory( pBuffer, uFileSize, &SrcInfo );
+		if ( FAILED( D3DXGetImageInfoFromFileInMemory( pBuffer, uFileSize, &SrcInfo ) ) )
+			return NULL;
 
-		IDirect3DTexture9 * hTexture;
+		// Indexed PNGs need expansion on devices without palette texture support.
+		const D3DFORMAT format = SrcInfo.Format == D3DFMT_P8 || SrcInfo.Format == D3DFMT_A8P8
+			? D3DFMT_A8R8G8B8 : (D3DFORMAT)D3DX_FROM_FILE;
+		IDirect3DTexture9 * hTexture = nullptr;
+		const HRESULT result = D3DXCreateTextureFromFileInMemoryEx( DX::Graphic::GetDevice(),
+			pBuffer, uFileSize, SrcInfo.Width, SrcInfo.Height, 1, 0, format, D3DPOOL_MANAGED,
+			D3DX_DEFAULT, D3DX_DEFAULT, SrcInfo.ImageFileFormat == D3DXIFF_BMP ? D3DCOLOR_ARGB( 255, 0, 0, 0 ) : 0,
+			&SrcInfo, NULL, &hTexture );
+		if ( FAILED( result ) || !hTexture )
+			return NULL;
 
-
-		// Load image from file.
-		if ( FAILED( D3DXCreateTextureFromFileInMemoryEx( DX::Graphic::GetDevice(), pBuffer, uFileSize, SrcInfo.Width, SrcInfo.Height, 1, 0, (D3DFORMAT)D3DX_FROM_FILE, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, SrcInfo.ImageFileFormat == D3DXIFF_BMP ? D3DCOLOR_ARGB( 255, 0, 0, 0 ) : 0, &SrcInfo, NULL, &hTexture ) ) )
-		{
-			if ( FILEEXIST( szBuf ) == false )
-			{
-				char szTextureError[512] = { 0 };
-				STRINGFORMAT( szTextureError, "Could not find file %s\n", szBuf );
-				MessageBoxA( 0, szTextureError, "Error", MB_ICONERROR | MB_OK );
-				ExitProcess( 0 );
-			}
-		}
+		UI::Image * pImage = new UI::Image();
 		pImage->SetWidth( SrcInfo.Width );
 		pImage->SetHeight( SrcInfo.Height );
 		pImage->SetFormat( SrcInfo.ImageFileFormat );
@@ -157,8 +154,6 @@ UI::Image * ImageLoader::LoadImage( const char * pszFile, ... )
 		pImage->SetID( vImageResource.size(), hTexture );
 
 		vImageResource.push_back( pImage );
-
-		delete pBuffer;
 
 		pImage->AddRef();
 

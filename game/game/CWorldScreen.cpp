@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CWorldScreen.h"
+#include "AutoPlay.h"
 
 CWorldScreen::CWorldScreen()
 {
@@ -24,6 +25,7 @@ BOOL CWorldScreen::Init()
 
 void CWorldScreen::Shutdown()
 {
+	AutoPlay::LeaveWorld();
 }
 
 void CWorldScreen::Render3D()
@@ -153,7 +155,12 @@ EScreen CWorldScreen::Frame()
 
 	SOCKETGAME->Loop();
 
-	CALL( 0x00416A20 ); //Camera Movement...
+	// The native world step also advances movement, attack and pickup traces.
+	AutoPlay::Update();
+	{
+		AutoPlay::FrameSkill binding;
+		CALL( 0x00416A20 );
+	}
 
 	UNITDATA->bRunMode = GameCore::IsWalking();
 

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CharacterGame.h"
+#include "AutoPlay.h"
 
 typedef int( __thiscall *tfnChangeMotion )(void * ptr, int iMotion, int iAnimation);
 tfnChangeMotion fnChangeMotion = (tfnChangeMotion)0x0041F930;
@@ -1015,8 +1016,8 @@ void CharacterGame::ResetHead( BOOL bDefault )
 
 void CharacterGame::SaveTimer ()
 {
-	//only save if client is in the foreground
-	if ( GetForegroundWindow () != DX::Graphic::GetWindowHandler () )
+	// Keep the ordinary save cadence during a connected Auto Play session.
+	if ( !AutoPlay::Running() && GetForegroundWindow () != DX::Graphic::GetWindowHandler () )
 	{
 		return;
 	}

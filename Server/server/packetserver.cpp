@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "packetserver.h"
+#include "../../shared/AutoPlayTime.h"
 #include "HNSSkill.h"
 #include <iostream>
 #include <CStable.h>
@@ -141,6 +142,34 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 
 	switch ( psPacket->iHeader )
 	{
+        case AutoPlayTimePacket::Opcode:
+        {
+            if (!GAME_SERVER || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0 ||
+                psPacket->iLength != sizeof(AutoPlayTimePacket)) return TRUE;
+            const auto& request = *reinterpret_cast<const AutoPlayTimePacket*>(psPacket);
+            if (!request.Valid()) return TRUE;
+            AutoPlayTimePacket reply;
+            reply.sequence = request.sequence;
+            reply.mode = request.mode;
+            int character = pcUser->iCharacterID;
+            auto db = SQLCONNECTION(DATABASEID_UserDB_LocalServer_Misc);
+            if (db && db->Open())
+            {
+                if (db->Prepare("EXEC dbo.AutoPlayTime ?, ?"))
+                {
+                    db->BindParameterInput(1, PARAMTYPE_Integer, &character);
+                    db->BindParameterInput(2, PARAMTYPE_Integer, &reply.mode);
+                    if (db->Execute() && db->Fetch())
+                    {
+                        db->GetData(1, PARAMTYPE_Integer, &reply.remaining);
+                        db->GetData(2, PARAMTYPE_Integer, &reply.reset);
+                    }
+                }
+                db->Close();
+            }
+            SENDPACKET(pcUser, &reply, TRUE);
+            return TRUE;
+        }
 		case PKTHDR_Ping:
 			if ( ((PacketPing*)psPacket)->iLength != sizeof( PacketPing ) )
 				break;

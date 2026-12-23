@@ -585,6 +585,8 @@ enum PacketsHeader
 	PKTHDR_DeleteCharacter							= 0x48470087,
 	PKTHDR_Version									= 0x4847008A,
 	PKTHDR_AccountLoginCode							= 0x48470023,
+	PKTHDR_WorldLoginToken							= 0xF8470024,
+	PKTHDR_WorldLoginAuth							= 0xF8470025,
 
 	PKTHDR_Shop_ItemList							= 0x48470054, // smTRANSCODE_SHOP_ITEMLIST
 

@@ -479,3 +479,118 @@ INSERT INTO dbo.[TitleDef] ([TitleID],[TitleCategory],[SubCategory],[Title],[Tit
 (101,N'Custom',NULL,N'Destroyer of Metas',5),
 (102,N'Custom',NULL,N'Now You See Me',5);
 GO
+
+CREATE TABLE dbo.Tier4ArenaEntry(
+ CharacterID int NOT NULL PRIMARY KEY, QuestID int NOT NULL, AmuletRecord int NOT NULL, AmuletHandIn datetime NOT NULL,
+ Won bit NOT NULL DEFAULT 0);
+GO
+CREATE PROCEDURE dbo.Tier4TrialAction
+    @character int, @quest int, @action varchar(12)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    IF @quest NOT IN (5060,5070) OR @character<=0 THROW 51010,'Invalid trial',1;
+    DECLARE @result int=0,@record int,@handin datetime,@spent int,@spentDate datetime,@won bit;
+    BEGIN TRAN;
+    SELECT @spent=AmuletRecord,@spentDate=AmuletHandIn,@won=Won
+    FROM dbo.Tier4ArenaEntry WITH(UPDLOCK,HOLDLOCK) WHERE CharacterID=@character AND QuestID=@quest;
+    IF @action='paid'
+    BEGIN
+        IF EXISTS(SELECT 1 FROM dbo.CharacterQuest WHERE CharacterID=@character AND QuestID=@quest+3 AND EndDate IS NOT NULL)
+            SET @result=1;
+    END
+    ELSE IF EXISTS (SELECT 1 FROM dbo.CharacterQuest WHERE CharacterID=@character AND QuestID=@quest AND EndDate IS NULL)
+    BEGIN
+        SELECT TOP(1) @record=ID,@handin=EndDate FROM dbo.CharacterQuest
+        WHERE CharacterID=@character AND QuestID=@quest+3 AND EndDate IS NOT NULL ORDER BY EndDate DESC,ID DESC;
+        IF @action='enter' AND ISNULL(@won,0)=0 AND @record IS NOT NULL AND
+           (@spent IS NULL OR @record<>@spent OR @handin<>@spentDate)
+        BEGIN
+            IF @spent IS NULL INSERT dbo.Tier4ArenaEntry VALUES(@character,@quest,@record,@handin,0);
+            ELSE UPDATE dbo.Tier4ArenaEntry SET AmuletRecord=@record,AmuletHandIn=@handin WHERE CharacterID=@character;
+            SET @result=1;
+        END
+        ELSE IF @action='refund' AND @won=0
+            DELETE dbo.Tier4ArenaEntry WHERE CharacterID=@character AND QuestID=@quest;
+        ELSE IF @action='win' AND @spent IS NOT NULL
+        BEGIN
+            UPDATE dbo.Tier4ArenaEntry SET Won=1 WHERE CharacterID=@character AND QuestID=@quest;
+            SET @result=2;
+        END
+        ELSE IF @won=1 SET @result=2;
+        -- Concession bypasses the client's ordinary kill counter. Refresh the
+        -- persisted count at hand-in too, in case a stale update arrived.
+        IF @result=2 AND @action IN ('win','status')
+            UPDATE dbo.CharacterQuest SET MonsterCount='1'
+            WHERE CharacterID=@character AND QuestID=@quest AND EndDate IS NULL;
+    END
+    COMMIT;
+    SELECT @result;
+END
+GO
+
+CREATE TABLE dbo.AutoPlayAccount (
+    AccountID int NOT NULL PRIMARY KEY,
+    VipUntil datetime2(3) NULL,
+    UsageDay date NULL,
+    UsedMs int NOT NULL DEFAULT 0 CHECK (UsedMs BETWEEN 0 AND 3600000),
+    ActiveCharacter int NULL,
+    LastActiveUTC datetime2(3) NULL
+);
+GO
+-- CharacterID is taken from the authenticated server session, never the packet.
+-- Mode 0 reads status, 1 starts/renews, 2 stops (also used during manual walking).
+CREATE PROCEDURE dbo.AutoPlayTime @CharacterID int, @Mode int
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    IF @Mode NOT IN (0,1,2) OR @Mode IS NULL RETURN;
+    DECLARE @account int, @admin bit, @vip datetime2(3), @day date, @used int,
+            @owner int, @last datetime2(3), @elapsed int=0;
+    SELECT @account=u.ID, @admin=IIF(u.GameMasterType=1 AND u.GameMasterLevel=4,1,0)
+    FROM dbo.CharacterInfo c JOIN dbo.UserInfo u ON u.AccountName=c.AccountName
+    WHERE c.ID=@CharacterID AND u.Active=1;
+    IF @account IS NULL RETURN;
+
+    BEGIN TRANSACTION;
+    SELECT @vip=VipUntil,@day=UsageDay,@used=UsedMs,@owner=ActiveCharacter,@last=LastActiveUTC
+    FROM dbo.AutoPlayAccount WITH (UPDLOCK,HOLDLOCK) WHERE AccountID=@account;
+    IF @@ROWCOUNT=0 INSERT dbo.AutoPlayAccount(AccountID) VALUES (@account);
+
+    DECLARE @now datetime2(3)=SYSDATETIME(), @utc datetime2(3)=SYSUTCDATETIME();
+    DECLARE @today date=CAST(@now AS date), @unlimited bit=IIF(@admin=1 OR @vip>@now,1,0);
+    IF @day IS NULL OR @day<>@today SET @used=0;
+
+    -- The client stops after ten seconds without a renewal. An abandoned
+    -- connection cannot keep accruing charges until the next login.
+    IF @last IS NOT NULL
+    BEGIN
+        DECLARE @gap bigint=DATEDIFF_BIG(millisecond,@last,@utc);
+        SET @elapsed=CASE WHEN @gap<0 THEN 0 WHEN @gap>10000 THEN 10000 ELSE @gap END;
+        IF @day<>@today
+        BEGIN
+            DECLARE @sinceMidnight int=DATEDIFF(millisecond,CAST(@today AS datetime2),@now);
+            SET @elapsed=CASE WHEN @gap-@sinceMidnight>=10000 THEN 0
+                         WHEN @gap>10000 THEN 10000-(@gap-@sinceMidnight)
+                         WHEN @elapsed>@sinceMidnight THEN @sinceMidnight ELSE @elapsed END;
+        END;
+        SET @used=IIF(@used+@elapsed>3600000,3600000,@used+@elapsed);
+        IF @gap>=10000 OR @unlimited=1 OR @used=3600000 SET @owner=NULL;
+    END;
+
+    DECLARE @busy bit=IIF(@owner IS NOT NULL AND @owner<>@CharacterID,1,0);
+    IF @busy=0 AND @Mode<>0
+        SET @owner=IIF(@Mode=1 AND @unlimited=0 AND @used<3600000,@CharacterID,NULL);
+
+    -- A status read or competing session must never extend another lease.
+    IF @owner IS NULL OR (@busy=0 AND @Mode=1)
+    UPDATE dbo.AutoPlayAccount SET UsageDay=@today,UsedMs=@used,
+        ActiveCharacter=@owner,LastActiveUTC=IIF(@owner IS NULL,NULL,@utc)
+    WHERE AccountID=@account;
+    COMMIT;
+    SELECT CASE WHEN @unlimited=1 THEN -1 WHEN @busy=1 THEN -3 ELSE 3600000-@used END AS RemainingMs,
+        DATEDIFF(millisecond,@now,DATEADD(day,1,CAST(@today AS datetime2))) AS ResetMs;
+END;
+GO

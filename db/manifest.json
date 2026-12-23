@@ -104,8 +104,8 @@
                      "PetSystem":  0,
                      "PetSystemSkin":  4,
                      "QuestEventList":  0,
-                     "QuestList":  201,
-                     "QuestRewardList":  203,
+                     "QuestList":  251,
+                     "QuestRewardList":  253,
                      "QuestSwapList":  14,
                      "QuestWindowList":  19,
                      "RarityChance":  10,
@@ -204,6 +204,7 @@
         "name":  "UserDB",
         "collation":  "Latin1_General_CI_AS",
         "rows":  {
+                     "AutoPlayAccount":  0,
                      "CharacterExpDef":  150,
                      "CharacterInfo":  0,
                      "CharacterInfoDelete":  0,
@@ -216,14 +217,17 @@
                      "ItemBox":  0,
                      "NotificationData":  0,
                      "PTLocalRank3Claims":  0,
+                     "Tier4ArenaEntry":  0,
                      "TitleDef":  24,
                      "UserInfo":  0
                  },
         "procedures":  [
+                           "AutoPlayTime",
                            "GiveWantedMoriphTitlesBasedOnKills",
                            "GiveWantedWolfTitlesBasedOnKills",
                            "PTLocalArchive",
-                           "PTLocalRank3"
+                           "PTLocalRank3",
+                           "Tier4TrialAction"
                        ]
     }
 ]

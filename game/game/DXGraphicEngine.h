@@ -73,6 +73,7 @@ public:
 	class DXGlow					* GetGlow() { return lpGlow; };
 
 	void							DrawRectangle2D( class Rectangle2D rRect, DWORD dwColor );
+	void							DrawPolyline( const D3DXVECTOR2 * points, int count, float width, DWORD color );
 	void							DrawRectangle2D( class Rectangle2D sBox, DWORD dwColor1, DWORD dwColor2 );
 
 	// Scene

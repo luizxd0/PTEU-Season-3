@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "GameCore.h"
-#include "picosha2.h"
+#include "AutoPlay.h"
+#include "LoginProtocol.h"
 GameCore										* pGameCoreHandler = NULL;
 
 tfnDrawBMP fnDrawBMP = (tfnDrawBMP)0x00505B20;
@@ -539,6 +540,9 @@ void GameCore::Shutdown()
 
 BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 {
+	if ( AutoPlay::OnKeyPress( pcKeyboard ) )
+		return TRUE;
+
 	if ( pcKeyboard->GetEvent() == EKeyboardEvent::KeyDown && pcKeyboard->GetKey() == VK_F9 && GM_MODE )
 		bDebug = !bDebug;
 
@@ -618,6 +622,8 @@ void GameCore::OnResolutionChanged()
 
 BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 {
+	if ( AutoPlay::OnMouseClick( pcMouse ) )
+		return TRUE;
 
 #ifndef  DEV_MODE
 	//if ( WINDOW_ISOPEN_NPC_SHOP || WINDOW_ISOPEN_PERSONALSHOP_ME || WINDOW_ISOPEN_WAREHOUSE || WINDOW_ISOPEN_AGING || WINDOW_ISOPEN_TRADE || WINDOW_ISOPEN_MIXING || WINDOW_ISOPEN_CRAFTING || WINDOW_ISOPEN_SMELTING )
@@ -768,6 +774,7 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 
 void GameCore::OnMouseMove( class CMouse * pcMouse )
 {
+	AutoPlay::OnMouseMove( pcMouse );
 	pcInputBox->OnMouseMove( pcMouse );
 	pcItemTimerHandler->OnMouseMove( pcMouse );
 	pcMessageBoxHandler->OnMouseMove( pcMouse );
@@ -951,6 +958,7 @@ void GameCore::Render2D()
 	pcTestWindowHandler->Render();
 	pcBellatraRewardHandler->Render();
 	pcEventGirlHandler->Render();
+	AutoPlay::Render();
 	pcMessageBoxHandler->Render();
 	pcInputBox->Render();
 	pcTitleBoxHandler->Render();
@@ -1233,8 +1241,8 @@ void GameCore::SendLoginData()
 	sPacket.iLength = sizeof(PacketLoginUser);
 	sPacket.iHeader = PKTHDR_LoginUser;
 	sPacket.dwUnk[0] = sPacket.dwUnk[1] = sPacket.dwUnk[2] = 0;
-	STRINGCOPY(sPacket.szUserID, trim(std::string((char*)0x039033E8)).c_str());
-	STRINGCOPY(sPacket.szPassword, trim(std::string((char*)0x039032E8)).c_str());
+	STRINGCOPY(sPacket.szUserID, reinterpret_cast<const char*>(0x039033E8));
+	LoginProtocol::WritePassword(sPacket.szPassword, sPacket.szUserID, reinterpret_cast<const char*>(0x039032E8));
 
 	sPacket.uWidthScreen = GetSystemMetrics(SM_CXSCREEN);
 	sPacket.uHeightScreen = GetSystemMetrics(SM_CYSCREEN);
@@ -1278,6 +1286,7 @@ void GameCore::SendLoginData()
 		STRINGCOPY(sPacket.szVideoName, GRAPHICENGINE->GetVideoName().c_str());
 	}
 
+	SOCKETGAME->BeginWorldLogin(sPacket);
 	SENDPACKETL(&sPacket);
 }
 

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CPartyHandler.h"
+#include "AutoPlay.h"
 
 CPartyHandler::CPartyHandler()
 {
@@ -61,13 +62,16 @@ void CPartyHandler::HandlePacket( PacketUpdateParty * psPacket )
 
 void CPartyHandler::HandlePacket( PacketRequestParty * psPacket )
 {
-	if( psPacket )
-	{
-		if( psPacket->eState == PARTYSTATE_Success || psPacket->eState == PARTYSTATE_RequestInvite )
-			pcPartyWindow->ShowPartyNotification( psPacket->szCharacterName, psPacket->eState == PARTYSTATE_Success ? 1 : 2 );
+	if ( !psPacket || (psPacket->eState != PARTYSTATE_Success && psPacket->eState != PARTYSTATE_RequestInvite) )
+		return;
 
-		CopyMemory( &sPacketRequestParty, psPacket, sizeof(PacketRequestParty) );
-	}
+	// Recommendations ask a leader to invite someone else. Keep those manual.
+	const bool invitation = psPacket->eState == PARTYSTATE_Success;
+	CopyMemory( &sPacketRequestParty, psPacket, sizeof(PacketRequestParty) );
+	if ( invitation && psPacket->iID && AutoPlay::AutoAcceptParty() )
+		JoinPartyRequest();
+	else
+		pcPartyWindow->ShowPartyNotification( psPacket->szCharacterName, invitation ? 1 : 2 );
 }
 
 void CPartyHandler::HandlePacket( PacketUpdatePartyData * psPacket )

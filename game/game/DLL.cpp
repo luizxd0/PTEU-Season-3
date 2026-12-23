@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DLL.h"
+#include "AutoPlay.h"
 #include <ShellAPI.h>
 
 
@@ -2274,7 +2275,7 @@ signed int CustomCheckRecvTrnsItemQue()
 			 lItemType != EItemType::ITEMTYPE_StaminaPotion )
 		{
 			// Check Space
-			if ( !CHARACTERGAME->CheckInventorySpace( temp ) )
+			if ( !CHARACTERGAME->CheckInventorySpace( temp ) && !AutoPlay::CanFitOtherPage( temp ) )
 			{
 				//No inventory space.
 				//Do we have space in equipment slot?
@@ -2314,6 +2315,15 @@ signed int CustomCheckRecvTrnsItemQue()
 	}
 
 	return TRUE;
+}
+
+// The client has already validated the item and tried equipment/belt slots.
+// Keep its normal bag placement and only handle overflow for Auto Play drops.
+static BOOL __fastcall PlaceBagItem(CGameInventory* inventory, void*, ItemData* item)
+{
+	auto place = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, ItemData*)>(0x004BB7B0);
+	if (place(inventory, item)) return TRUE;
+	return inventory == CGameInventory::GetInstance() && AutoPlay::PlaceOnOtherPage(item);
 }
 
 void PatchBytes(DWORD p_Address, std::vector<BYTE> bytes)
@@ -2455,6 +2465,10 @@ BOOL APIENTRY DllMain( HMODULE hModule, DWORD  ul_reason_for_call, LPVOID lpRese
 		PatchCallsToFunction_SavePlayBuff2 ();
 		PatchCallsToFunction_MakePlayBuffFromRecvData ();
 		PatchCallToFunction(0x00453263, (DWORD)CustomCheckRecvTrnsItemQue);
+		// Normal items and the two potion overflow paths call the same bag routine.
+		PatchCallToFunction(0x004BB3AA, (DWORD)PlaceBagItem);
+		PatchCallToFunction(0x004B9F29, (DWORD)PlaceBagItem);
+		PatchCallToFunction(0x004BA00C, (DWORD)PlaceBagItem);
 
 		//Patch SetTransItem to give us more control
 		PatchCallToThisFunction(0x0062D482, (DWORD)CustomSetTransItem);

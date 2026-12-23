@@ -17051,10 +17051,10 @@ Se quiser cancelar uma missão em andamento, clique com o botão direito na bolh
 Você terá que cancelar a missão atual comigo antes de aceitar outra.',N'Bom trabalho, aventureiro! Aqui está a sua recompensa.',2,1,0,50,150,0,0,0,N'11',N'1059',N'',4,N'',N'',0,219,219,0,N'',0,0,0,0,0,0,N'Kill 35 Avelisk-S [H]',NULL,0,0),
 (5022,N'Morion Rank Up 2 - Part 2',N'Bring the Royal Jelly to Molly',N'Leve a Royal Jelly à Molly, a Vovozinha, em Phillai. Ela confirmará que a mistura está pronta e mandará você de volta ao Raymon.',N'Entregue a Royal Jelly à Molly, a Vovozinha.',N'Molly aceitou a Royal Jelly! Volte ao Raymon.',0,0,0,20,150,0,0,0,N'-1',NULL,N'qt104',1,N'5021',NULL,71,71,71,5023,N'5,6,7,8,10',0,0,0,0,0,0,N'Morion Rank Up 2 - Part 2',NULL,0,0),
 (5023,N'Morion Rank Up 2 - Part 3',N'Complete the promotion',N'Raymon está pronto para te promover. Fale com ele para se tornar um Morion Tier 2.',N'Fale com Raymon para ser promovido ao Tier 2.',N'Parabéns! Agora você é Tier 2.',0,0,0,20,150,0,0,0,N'-1',NULL,NULL,1,N'5022',NULL,87,87,87,0,N'5,6,7,8,10',0,0,0,0,0,0,N'Morion Rank Up 2 - Part 3',NULL,0,0),
-(5060,N'Tempskron Rank Up 4',N'Pass the Master Trial',N'Para subir ao Tier 4, você deve provar sua força. Cace 50 monstros antes que o limite de 30 minutos acabe.',N'Cace 50 monstros antes que o tempo acabe.',N'Você passou no teste. Agora você é Tier 4.',0,0,0,60,150,1800,1,0,N'-1',N'0',NULL,1,N'5041',NULL,109,109,109,0,N'1,2,3,4,9',0,0,0,0,0,0,N'Tempskron Rank Up 4',NULL,0,0);
+(5060,N'Tier 4 - Master duel',N'Hand in a Royal Amulet and accept the duel to enter the arena.',N'I will take us to the arena when you accept. Defeat me to earn Tier 4. Each new attempt costs another Royal Amulet.',N'Defeat your own master in the arena. Return another Royal Amulet if you need a new attempt.',N'You have proven your worth. Your training is complete. You can now learn four new skills using energy points. Press OK to complete your rank up and return to town.',0,1,0,60,150,0,0,0,N'32',N'1197',NULL,1,N'5041',NULL,109,109,109,0,N'1,2,3,4,9',0,0,0,0,0,0,N'Tier 4 - Master duel',NULL,0,0);
 GO
 INSERT INTO dbo.[QuestList] ([ID],[Name],[ShortDescription],[Description],[ProgressText],[ConclusionText],[Party],[Multiple],[PVP],[MinLevel],[MaxLevel],[MaxDuration],[DurationType],[WaitTime],[MapID],[MonsterID],[RequiredItems],[QuestType],[RequiredQuestIDs],[InclusionQuestIDs],[NPCID],[ProgressNPCID],[ConclusionNPCID],[AutoStartQuestID],[ClassRestriction],[AreaType],[MinX],[MaxX],[MinZ],[MaxZ],[Radius],[QuestBookName],[QuestBookGroupID],[QuestBookGroupRank],[MainQuestID]) VALUES
-(5070,N'Morion Rank Up 4',N'Pass the Master Trial',N'Para subir ao Tier 4, você deve provar sua força. Cace 50 monstros antes que o limite de 30 minutos acabe.',N'Cace 50 monstros antes que o tempo acabe.',N'Você passou no teste. Agora você é Tier 4.',0,0,0,60,150,1800,1,0,N'-1',N'0',NULL,1,N'5051',NULL,87,87,87,0,N'5,6,7,8,10',0,0,0,0,0,0,N'Morion Rank Up 4',NULL,0,0);
+(5070,N'Tier 4 - Master duel',N'Hand in a Royal Amulet and accept the duel to enter the arena.',N'I will take us to the arena when you accept. Defeat me to earn Tier 4. Each new attempt costs another Royal Amulet.',N'Defeat your own master in the arena. Return another Royal Amulet if you need a new attempt.',N'You have proven your worth. Your training is complete. You can now learn four new skills using energy points. Press OK to complete your rank up and return to town.',0,1,0,60,150,0,0,0,N'32',N'1196',NULL,1,N'5051',NULL,87,87,87,0,N'5,6,7,8,10',0,0,0,0,0,0,N'Tier 4 - Master duel',NULL,0,0);
 GO
 SET IDENTITY_INSERT dbo.[QuestRewardList] ON;
 INSERT INTO dbo.[QuestRewardList] ([ID],[QuestID],[Name],[MonsterQuantities],[RequiredDropQuantities],[EXPReward],[EXPPotBonus],[EXPLevelDifference],[ItemRewardSelect],[ItemsReward],[ItemsRewardQuantities],[ExtraRewardType],[ExtraRewardValues],[TimeMultiplier],[ASMQuestBit]) VALUES
@@ -17257,8 +17257,8 @@ INSERT INTO dbo.[QuestRewardList] ([ID],[QuestID],[Name],[MonsterQuantities],[Re
 (590,5021,N'Morion Rank Up 2 - Part 1',N'9',NULL,0,0,0,0,NULL,NULL,NULL,NULL,NULL,0),
 (591,5022,N'Morion Rank Up 2 - Part 2',NULL,N'1',0,0,0,0,NULL,NULL,NULL,NULL,NULL,0),
 (592,5023,N'Morion Rank Up 2 - Part 3',NULL,NULL,0,0,0,0,NULL,NULL,N'12',N'1',NULL,0),
-(593,5060,N'Tempskron Rank Up 4',N'50',NULL,0,0,0,0,NULL,NULL,N'12',N'3',NULL,0),
-(594,5070,N'Morion Rank Up 4',N'50',NULL,0,0,0,0,NULL,NULL,N'12',N'3',NULL,0),
+(593,5060,N'Tier 4 - Master duel',N'1',NULL,0,0,0,0,NULL,NULL,N'12',N'3',NULL,0),
+(594,5070,N'Tier 4 - Master duel',N'1',NULL,0,0,0,0,NULL,NULL,N'12',N'3',NULL,0),
 (595,2001,N'Primeiros Passos',N'10',N'',1000,0,0,0,N'',N'',N'1',N'1500',0,0);
 GO
 INSERT INTO dbo.[QuestRewardList] ([ID],[QuestID],[Name],[MonsterQuantities],[RequiredDropQuantities],[EXPReward],[EXPPotBonus],[EXPLevelDifference],[ItemRewardSelect],[ItemsReward],[ItemsRewardQuantities],[ExtraRewardType],[ExtraRewardValues],[TimeMultiplier],[ASMQuestBit]) VALUES
@@ -17267,6 +17267,38 @@ INSERT INTO dbo.[QuestRewardList] ([ID],[QuestID],[Name],[MonsterQuantities],[Re
 (598,2004,N'O Desafio do Hobgoblin',N'10',N'',10000,0,0,0,N'',N'',N'1',N'12000',0,0);
 GO
 SET IDENTITY_INSERT dbo.[QuestRewardList] OFF;
+GO
+
+-- The installed classic client has two possible targets per hunt for each five-level band.
+DECLARE @targets TABLE(slot int,firstMonster int,secondMonster int);
+INSERT @targets VALUES (0,7,26),(1,16,27),(2,3,28),(3,17,29),(4,18,30),(5,19,31),
+                       (6,20,32),(7,21,33),(8,22,34),(9,23,35),(10,24,36),(11,25,37);
+DECLARE @stages TABLE (stage int,id int,npc int,classes varchar(32),prior int,
+   nextID int,monster int,quantity int,name varchar(64),instructions varchar(512));
+INSERT @stages
+SELECT h.stage,k.id,q.NPCID,q.ClassRestriction,CONVERT(int,q.RequiredQuestIDs),
+    CASE h.stage WHEN 1 THEN k.id+1 ELSE q.ID+3 END,h.monster,k.quantity,
+    CONCAT('Tier 4 - ',CASE h.stage WHEN 1 THEN 'First hunt' ELSE 'Second hunt' END),
+    CONCAT('Defeat ',k.quantity,' ',m.Name,' and report to your Skill Master within 70 minutes.')
+FROM dbo.QuestList q CROSS JOIN @targets t
+CROSS APPLY (VALUES(1,t.firstMonster),(2,t.secondMonster)) h(stage,monster)
+CROSS APPLY (VALUES(14600+(q.ID-5060)/10*24+t.slot*2+h.stage-1,CASE WHEN t.slot<8 THEN 25 ELSE 15 END)) k(id,quantity)
+JOIN dbo.MonsterList m ON m.MonsterID=h.monster WHERE q.ID IN (5060,5070);
+IF @@ROWCOUNT<>48 THROW 51005,'Unexpected hunt targets',1;
+INSERT @stages SELECT 3,ID+3,NPCID,ClassRestriction,CONVERT(int,RequiredQuestIDs),ID,NULL,1,'Tier 4 - Royal Amulet',
+    'Ask your Skill Master which monster carries the Royal Amulet. Bring the amulet back for one arena attempt.'
+FROM dbo.QuestList WHERE ID IN (5060,5070);
+
+INSERT dbo.QuestList (ID,Name,ShortDescription,Description,ProgressText,ConclusionText,Party,Multiple,PVP,MinLevel,MaxLevel,MaxDuration,DurationType,WaitTime,MapID,MonsterID,RequiredItems,QuestType,RequiredQuestIDs,NPCID,ProgressNPCID,ConclusionNPCID,AutoStartQuestID,ClassRestriction,AreaType,QuestBookName,MainQuestID,QuestBookGroupRank)
+SELECT id,name,instructions,instructions,instructions,
+  CASE stage WHEN 1 THEN 'Your first hunt is complete. Speak to me for the second hunt.' WHEN 2 THEN 'Your second hunt is complete. Bring me a Royal Amulet for the arena.' ELSE 'Your Royal Amulet pays for one attempt. Confirm when you are ready to fight.' END,
+  0,CASE WHEN stage=3 THEN 1 ELSE 0 END,0,60,150,CASE WHEN stage<3 THEN 4200 ELSE 0 END,CASE WHEN stage<3 THEN 1 ELSE 0 END,0,'-1',
+  CONVERT(varchar(8),monster),CASE WHEN stage=3 THEN 'qt113' END,CASE WHEN stage=3 THEN 7 ELSE 1 END,prior,npc,npc,npc,
+  nextID,classes,0,name,0,stage
+FROM @stages;
+
+INSERT dbo.QuestRewardList(QuestID,Name,MonsterQuantities,RequiredDropQuantities,EXPReward,EXPPotBonus,EXPLevelDifference,ItemRewardSelect,ASMQuestBit)
+SELECT id,name,CASE WHEN stage<3 THEN CONVERT(varchar(4),quantity) END,CASE WHEN stage=3 THEN '1' END,0,0,0,0,0 FROM @stages;
 GO
 SET IDENTITY_INSERT dbo.[QuestSwapList] ON;
 INSERT INTO dbo.[QuestSwapList] ([ID],[QuestRace1],[QuestRace2],[QuestRace3]) VALUES

@@ -1,0 +1,49 @@
+#pragma once
+
+class ItemData;
+class Point3D;
+class CMouse;
+class CKeyboard;
+struct Skill;
+
+struct AutoPlayTimePacket;
+
+namespace AutoPlay
+{
+    bool Running();
+    void ReceiveTime(const AutoPlayTimePacket& reply);
+    bool AutoAcceptParty();
+    bool CanFitOtherPage(ItemData* item);
+    bool PlaceOnOtherPage(ItemData* item);
+
+    // Only native ground pickup dispatch can route items to the other bag.
+    class PickupScope
+    {
+        bool previous;
+        int inventoryOpen;
+    public:
+        explicit PickupScope(bool pickup);
+        ~PickupScope();
+    };
+    void Update();
+    void LeaveWorld();
+    void Render();
+    void RenderWorldRanges(int x, int y, int z, int pitch, int yaw, int roll);
+    void RenderMapRanges(const Point3D& center, int x, int y, int scale);
+    bool OnMouseClick(CMouse* mouse);
+    void BeginManualWalk();
+    void EndManualWalk();
+    void OnMouseMove(CMouse* mouse);
+    bool OnKeyPress(CKeyboard* keyboard);
+
+    // The legacy engine reads the bound skill during its simulation step.
+    // Restore the player's binding before returning to input and rendering.
+    class FrameSkill
+    {
+        Skill* original = nullptr;
+        Skill* selected = nullptr;
+    public:
+        FrameSkill();
+        ~FrameSkill();
+    };
+}

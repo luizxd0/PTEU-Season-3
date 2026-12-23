@@ -57,6 +57,9 @@ int finishStatus(Player* p,int id){
         return action(p,id,"status")==2 ? 3 : 1;
     return status;
 }
+// Reserve a paid attempt only once. The NPC path remains available after a
+// failed spawn or an interrupted connection.
+int enterDuel(QuestService* self,Player* p,int id,int& automatic);
 int master(QuestService* self,Player* p,int npc,int& automatic){
     if(!validPlayer(p)||automatic!=-1||(npc!=109&&npc!=87))return 0;
     int id=quest(p),town=id==verkanQuest?3:21;
@@ -76,6 +79,9 @@ int master(QuestService* self,Player* p,int npc,int& automatic){
         }
         return 0;
     }
+    return enterDuel(self,p,id,automatic);
+}
+int enterDuel(QuestService* self,Player* p,int id,int& automatic){
     int state=action(p,id,"enter");
     if(state<0){chat(p,"The arena is temporarily unavailable. Speak to me again.");return 1;}
     if(state==2){
@@ -87,13 +93,38 @@ int master(QuestService* self,Player* p,int npc,int& automatic){
         automatic=id+3;
         return 0;
     }
-    if(!spawnMaster(p)){
+    if((id==raymonQuest && !prepareRaymon()) || !spawnMaster(p)){
         action(p,id,"refund");
         chat(p,"The arena could not open. Your entry is available for another attempt.");
         return 1;
     }
     warp(p,22497,9605,arena);
     return 1;
+}
+// Only the login server's incremental acceptance can start a new duel.
+// Full login snapshots and later progress updates must never spend an entry.
+void accepted(QuestService* self,Player* p,int id){
+    if(!validPlayer(p)||!id||id!=quest(p)||rank(p)!=2||!active(p,id))return;
+    if(mapID(p)!=(id==verkanQuest?3:21)||active(p,id+3))return;
+    int automatic=-1;
+    if(!enterDuel(self,p,id,automatic)&&automatic==id+3)
+        showDialog(self,p,id+3,1);
+}
+// On a retry the duel is already active. Only a confirmed amulet hand-in
+// (never a cancellation) can spend the replacement amulet and reopen it.
+void amuletFinished(Player* p,int amulet){
+    if(!validPlayer(p)||rank(p)!=2)return;
+    int id=quest(p);
+    if(!id||amulet!=id+3||!active(p,amulet)||!active(p,id))return;
+    if(mapID(p)!=(id==verkanQuest?3:21))return;
+    int automatic=-1;
+    enterDuel(questService(),p,id,automatic);
+}
+void removed(Player* p,int id){
+    if(!validPlayer(p)||!id||id!=quest(p)||mapID(p)!=arena)return;
+    // A cancellation also needs an exit, but grants no reward.
+    if(id==verkanQuest)warp(p,2592,-18566,3);
+    else warp(p,2287,74131,21);
 }
 // A concession and a lethal hit can both fire for the same private duel.
 // Recording the win before requesting completion also permits a town retry.
@@ -102,14 +133,13 @@ void concede(Player* p,Monster* unit){
     if(!id||!unit||mapID(p)!=arena||!active(p,id)||!playerID(p))return;
     if(monsterID(unit)!=(id==verkanQuest?1197:1196) ||
        !ownedBy(unit,p,playerID(p))||otherKiller(unit,p))return;
+    if(action(p,id,"status")==2)return;
     int result=action(p,id,"win");
     if(result!=2){
         if(result<0)chat(p,"The arena could not record the result. Please contact a GM.");
         return;
     }
-    if(id==verkanQuest)warp(p,2592,-18566,3);
-    else warp(p,2287,74131,21);
-    chat(p,"Your master has conceded. Speak to your Skill Master to claim Tier 4.");
+    showDialog(questService(),p,id,3);
 }
 bool surrender(Player* p,const unsigned* command){
     // Outgoing host command only. The object serial identifies this exact spawn.

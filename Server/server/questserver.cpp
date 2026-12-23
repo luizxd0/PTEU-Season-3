@@ -2764,7 +2764,8 @@ void QuestServer::HandlePacket( User * pcUser, PacketSyncFinishedQuestData * psP
 		return;
 	}
 
-	//DEBUGSTATUS( "PacketSyncFinishedQuestData: quest id %d", psPacket->iQuestID );
+	if ( psPacket->iQuestID == Tier4Trial::verkanQuest + 3 || psPacket->iQuestID == Tier4Trial::raymonQuest + 3 )
+		Tier4Trial::amuletFinished( pcUser, psPacket->iQuestID );
 
 	auto it = pcUser->mFinishedQuestData->find( psPacket->iQuestID );
 
@@ -3279,7 +3280,12 @@ void QuestServer::HandlePacket( User * pcUser, PacketNetQuestUpdateDataPart * ps
 		return;
 	}
 
+	const int id = psPacket->sData.iID;
+	const bool newDuel = ( id == Tier4Trial::verkanQuest || id == Tier4Trial::raymonQuest ) &&
+		!GetActiveQuestData( pcUser, id );
 	HandlePacket( pcUser, &psPacket->sData );
+	if ( newDuel )
+		Tier4Trial::accepted( this, pcUser, id );
 
 	if ( psPacket->bUpdateNPCQuestIcon )
 	{
@@ -3309,6 +3315,8 @@ void QuestServer::HandleQuestCancelOrFinish( User * pcUser, int iQuestID, BOOL b
 			ZeroMemory( ps, sizeof( PacketQuestUpdateData ) );
 
 			UpdateNPCQuestIconForUser( pcUser, iQuestID );
+			if ( iQuestID == Tier4Trial::verkanQuest || iQuestID == Tier4Trial::raymonQuest )
+				Tier4Trial::removed( pcUser, iQuestID );
 			return;
 		}
 	}

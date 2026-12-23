@@ -1,4 +1,5 @@
 #include "TrialServer.h"
+#include "RaymonArena.h"
 #include "../../../shared/RoyalAmulet.h"
 namespace Tier4Trial {
 using Player = User;
@@ -25,7 +26,9 @@ static bool learnedSkills(Player* p){
     return true;
 }
 static void chat(Player* p,const char* text){CHATSERVER->SendChat(p,CHATCOLOR_White,text);}
+static QuestService* questService(){return QUESTSERVER;}
 static void showDialog(QuestService* service,Player* p,int id,int type){service->SendNpcQuestMessage(p,id,type);}
+static bool prepareRaymon(){return RaymonArena::Prepare();}
 static bool spawnMaster(Player* p){return QUESTSERVER->OpenMonsterQuestArea(p,SIN_QUEST_CODE_CHANGEJOB4)!=FALSE;}
 static void warp(Player* p,int x,int z,int map){CHARACTERSERVER->SetPositionWarp(p->pcUserData,x*256,z*256,map);}
 static void giveAmulet(Player* p,unsigned id){

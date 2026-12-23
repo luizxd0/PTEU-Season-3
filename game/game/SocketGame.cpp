@@ -1,11 +1,43 @@
 #include "stdafx.h"
 #include "SocketGame.h"
+#include "AutoPlay.h"
+#include "LoginProtocol.h"
+#include <mutex>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #pragma comment (lib, "Ws2_32.lib")
 
-std::string SocketGame::m_WorldLoginToken;
-std::string SocketGame::m_WorldLoginTokenPass;
+namespace
+{
+    static_assert(sizeof(PacketWorldLoginToken) == 76, "World grant packet layout");
+    static_assert(sizeof(PacketWorldLoginAuth) == 140, "World login packet layout");
+
+    // Packet processing runs on the window thread, connection setup can run
+    // on the login thread. Do not hold the lock while sending on a socket.
+    std::mutex worldMutex;
+    LoginProtocol::WorldLogin worldLogin;
+
+    bool SendWorldLogin(SocketData* sd)
+    {
+        PacketWorldLoginAuth auth{};
+        auth.iLength = sizeof auth;
+        auth.iHeader = PKTHDR_WorldLoginAuth;
+        {
+            std::lock_guard<std::mutex> lock(worldMutex);
+            if (!worldLogin.Take(auth.Token, auth.TokenPass))
+                return false;
+        }
+        const bool queued = sd->SendPacket(&auth) != FALSE;
+        SecureZeroMemory(&auth, sizeof auth);
+        return queued;
+    }
+}
+
+void SocketGame::BeginWorldLogin(const PacketLoginUser& login)
+{
+    std::lock_guard<std::mutex> lock(worldMutex);
+    worldLogin.Begin(login.szUserID, login.szMacAddr, login.szPassword);
+}
 
 SocketGame * SocketGame::pcInstance;
 
@@ -247,7 +279,15 @@ void SocketGame::HandlePacket(SocketData * sd, PacketReceiving * p)
 	Packet * psPacket = (Packet*)p->baPacket;
 	int len = psPacket->iLength;
 
-	if ( len <= MAX_PKTSIZ)
+	if (psPacket->iHeader == PKTHDR_WorldLoginToken)
+	{
+		if (sd == SOCKETL && len == sizeof(PacketWorldLoginToken))
+		{
+			std::lock_guard<std::mutex> lock(worldMutex);
+			worldLogin.Receive(static_cast<PacketWorldLoginToken*>(psPacket)->TokenPass);
+		}
+	}
+	else if ( len <= MAX_PKTSIZ)
 	{
 		PACKETHANDLER->AnalyzePacket( sd, psPacket );
 		/* TEMPORARILY */
@@ -263,16 +303,9 @@ void SocketGame::HandlePacket(SocketData * sd, PacketReceiving * p)
 		}
 		else
 		{
-			__asm
-			{
-				PUSHAD;
-				MOV EAX, packettemp;
-				PUSH EAX;
-				MOV EAX, 0x00632A50;
-				CALL EAX;
-				ADD ESP, 4;
-				POPAD;
-			}
+			AutoPlay::PickupScope pickup(psPacket->iHeader == PKTHDR_GetItem || psPacket->iHeader == PKTHDR_NewItem);
+			auto dispatch = reinterpret_cast<int(__cdecl*)(char*)>(0x00632A50);
+			dispatch(packettemp);
 		}
 		PACKETHANDLER->OnPostProcessedPacket( sd, psPacket );
 	}
@@ -427,6 +460,10 @@ void SocketGame::ConnectServerG(const char * pszIP, int iPort)
 
 void SocketGame::CloseServerL()
 {
+	{
+		std::lock_guard<std::mutex> lock(worldMutex);
+		worldLogin.Reset();
+	}
 	if (SOCKETL != NULL)
 	{
 		SOCKETL->Close();
@@ -489,6 +526,13 @@ SocketData * SocketGame::Connect(const char * pszIP, int iPort)
 				SocketGame::GetInstance()->SetSocketL(sd);
 			else
 			{
+				// Authenticate before publishing the socket to the game loop.
+				if (!SendWorldLogin(sd))
+				{
+					sd->Close();
+					sd->UnInit();
+					return NULL;
+				}
 				SocketGame::GetInstance()->SetSocketG(sd);
 			}
 		}

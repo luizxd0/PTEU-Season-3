@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "RecvPacket.h"
+#include "AutoPlay.h"
+#include "../../shared/AutoPlayTime.h"
 #include "CDamageInfo.h"
 #include "Logger.h"
 
@@ -125,6 +127,11 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
 
 	switch ( psPacket->iHeader )
 	{
+        case AutoPlayTimePacket::Opcode:
+            if (pcSocketData == SOCKETG && psPacket->iLength == sizeof(AutoPlayTimePacket))
+                AutoPlay::ReceiveTime(*reinterpret_cast<const AutoPlayTimePacket*>(psPacket));
+            psPacket->iHeader = 0;
+            break;
 		case PKTHDR_TitleBoxMessage:
 		{
 			PacketChatBoxMessage * l_Packet = reinterpret_cast<PacketChatBoxMessage*>(psPacket);

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CMiniMapHandler.h"
+#include "AutoPlay.h"
 
 CMiniMapHandler::CMiniMapHandler()
 {
@@ -402,6 +403,10 @@ void CMiniMapHandler::RenderMap( Point3D sUserPosition )
 		DrawMinimap(GetMiniMapData(0), iMiniMapDeltaX + iShiftX, iMiniMapDeltaY + iShiftY, iMinimapSizeDraw);
 
 
+
+		// Use the marker scale and pan before the target is masked and rotated.
+		const int half = iMiniMapSize / 2;
+		AutoPlay::RenderMapRanges(sUserPosition, half + iMiniMapDeltaX, half + iMiniMapDeltaY, iMinimapSize / half);
 
 		int iMapID = CHARACTERGAME->GetStageID();
 		BOOL bShowNPCs = SETTINGSHANDLER->GetModel()->GetSettings().bShowNPCs;

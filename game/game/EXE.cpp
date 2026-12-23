@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "EXE.h"
+#include "AutoPlay.h"
 #include "QuestWindow.h"
 
 std::vector<EXERenderCacheData*> EXERenderCache::vRender;
@@ -1067,6 +1068,7 @@ void WINAPI Render( int iX, int iY, int iZ, int iAX, int iAY, int iAZ )
 
 	Render3DEngine( iX, iY, iZ, iAX, iAY, iAZ );
 
+	AutoPlay::RenderWorldRanges( iX, iY, iZ, iAX, iAY, iAZ );
 	RenderModel2D( iX, iY, iZ, iAX, iAY, iAZ );
 
 	//Run Mode

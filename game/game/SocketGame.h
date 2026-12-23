@@ -52,9 +52,6 @@ private:
 	MinMax								sPingLogin;
 	MinMax								sPingGame;
 
-	static std::string m_WorldLoginToken;
-	static std::string m_WorldLoginTokenPass;
-
 public:
 	bool AskedPlayDataEx;
 
@@ -62,8 +59,7 @@ public:
 	static SocketGame				* GetInstance() { return pcInstance; }
 	static void						  DeleteInstance() { delete pcInstance; }
 
-	static void SetWorldLoginToken(char * p_Data)		{ m_WorldLoginToken		= p_Data; }
-	static void SetWorldLoginTokenPass(char * p_Data)	{ m_WorldLoginTokenPass = p_Data; }
+	void BeginWorldLogin(const struct PacketLoginUser& login);
 
 	SocketGame();
 	virtual							 ~SocketGame();

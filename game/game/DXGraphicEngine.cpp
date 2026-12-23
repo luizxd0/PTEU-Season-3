@@ -541,6 +541,19 @@ void DXGraphicEngine::StateSetup()
 }
 
 
+void DXGraphicEngine::DrawPolyline( const D3DXVECTOR2 * points, int count, float width, DWORD color )
+{
+	if ( !pRectangleUI || count < 2 ) return;
+	pRectangleUI->SetWidth( width );
+	pRectangleUI->SetAntialias( TRUE );
+	pRectangleUI->SetGLLines( FALSE );
+	if ( SUCCEEDED(pRectangleUI->Begin()) )
+	{
+		pRectangleUI->Draw( points, count, color );
+		pRectangleUI->End();
+	}
+}
+
 void DXGraphicEngine::DrawRectangle2D( Rectangle2D rRect, DWORD dwColor )
 {
 	D3DXVECTOR2 vLine[ 2 ];

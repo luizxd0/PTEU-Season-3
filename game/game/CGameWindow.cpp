@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CGameWindow.h"
+#include "AutoPlay.h"
 
 CGameWindow * CGameWindow::pcInstance;
 
@@ -163,8 +164,8 @@ BOOL CGameWindow::Run()
 		Loop();
 
 		//Render Lock if Window Inactive
-		if ( (!IsActive()) )
-			Sleep( iWindowInactiveFrameSleepTime );
+		if ( !IsActive() || MINIMIZED_GAME )
+			Sleep( AutoPlay::Running() ? 20 : iWindowInactiveFrameSleepTime );
 	}
 
 	bRunning = FALSE;
@@ -216,7 +217,8 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 
 
 		case WM_KILLFOCUS:
-			SetFocus( hWnd );
+			if ( !AutoPlay::Running() )
+				SetFocus( hWnd );
 			return TRUE;
 
 		case WM_MOUSEMOVE:
@@ -287,6 +289,12 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 			break;
 
 		case WM_LBUTTONDBLCLK:
+			if ( AutoPlay::Running() && GetForegroundWindow() == hWnd )
+			{
+				if ( MOUSEHANDLER->OnMouseClickHandler( WM_LBUTTONDOWN ) )
+					return 0;
+				AutoPlay::BeginManualWalk();
+			}
 			bUseOld = TRUE;
 			break;
 
@@ -297,10 +305,13 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 			if ( MOUSEHANDLER->OnMouseClickHandler( uMsg ) )
 				return 0;
 
+			// Only clicks passed through by both the UI and HUD reach the world.
+			AutoPlay::BeginManualWalk();
 			bUseOld = TRUE;
 			break;
 
 		case WM_LBUTTONUP:
+			AutoPlay::EndManualWalk();
 			if ( GetForegroundWindow() != hWnd )
 				return 0;
 			if ( MOUSEHANDLER->OnMouseClickHandler( uMsg ) )
@@ -339,6 +350,9 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 		case WM_KEYDOWN:
 			if ( GetForegroundWindow() == hWnd )
 			{
+				// F8 toggles Auto Play once per physical press.
+				if ( wParam == VK_F8 && (lParam & (1L << 30)) && Game::GetGameMode() == GAMEMODE_InGame )
+					return 0;
 				if ( KEYBOARDHANDLER->OnKeyPress( wParam, TRUE ) )
 					return 0;
 			}
@@ -457,7 +471,7 @@ NAKED bool CGameWindow::ResetCheck()
 
 void CGameWindow::Render()
 {
-	if ( bRender == FALSE )
+	if ( bRender == FALSE || (MINIMIZED_GAME && AutoPlay::Running()) )
 		return;
 
 	if ( GRAPHICENGINE->CheckDevice() == FALSE )
