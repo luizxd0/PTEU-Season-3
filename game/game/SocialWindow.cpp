@@ -13,6 +13,7 @@ enum Tab { Friends, Party, Recent, Clan };
 constexpr int Rows = FriendRequests::Rows;
 constexpr int Width = 648, Height = 466;
 constexpr DWORD coral = 0xFFFFB6A0;
+constexpr DWORD offlineRed = 0xFFFF6068;
 bool open = false, capture = false;
 Tab tab = Friends;
 int page = 0;
@@ -74,7 +75,7 @@ bool Action(bool click, Rectangle2D r, const char* text, DWORD color = pale)
 
 void Contacts(int x, int y, bool click)
 {
-    struct Contact { const char* name; bool online; };
+    struct Contact { const char* name; bool online; int slot; };
     Contact list[max(MAX_FRIENDS, MAX_CLANMEMBERS)]{};
     const int limit = tab == Clan ? MAX_CLANMEMBERS : tab == Recent ? MAX_RECENT_PLAYERS : MAX_FRIENDS;
     int count = 0, online = 0;
@@ -86,7 +87,7 @@ void Contacts(int x, int y, bool click)
         if (!*name || strnlen(name, capacity) == capacity) continue;
         const bool active = tab == Clan ? MANAGEWINDOW->baClanMemberStatus[i] :
             tab == Friends && MANAGEWINDOW->baFriendStatus[i];
-        list[count++] = {name, active};
+        list[count++] = {name, active, i};
         if (active) ++online;
     }
     const int pages = max(1, (count + Rows - 1) / Rows);
@@ -123,7 +124,7 @@ void Contacts(int x, int y, bool click)
         if (!click)
         {
             Fill({x+14,top,Width-28,40}, row % 2 ? 0xFF192F40 : 0xFF152838);
-            const DWORD status = person.online ? mint : muted;
+            const DWORD status = person.online ? mint : offlineRed;
             const int job = FriendClient::Job(person.name);
             if (job) Portrait(job, x+21, top+3);
             else
@@ -136,6 +137,7 @@ void Contacts(int x, int y, bool click)
                 Label({x+235,top,102,40}, GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)job)), muted);
             if (tab != Recent)
             {
+                if (tab == Friends) MANAGEWINDOW->RefreshFriendStatus(person.slot);
                 Fill({x+238,top+17,7,7}, status);
                 Label({x+253,top,80,40}, person.online ? "Online" : "Offline", status);
             }

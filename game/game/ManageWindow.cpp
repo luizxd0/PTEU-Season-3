@@ -10,6 +10,13 @@ char * CManageWindow::pszaClanMembers = (char *)0x03AFACA0, * CManageWindow::psz
 bool CManageWindow::baClanMemberStatus[MAX_CLANMEMBERS], CManageWindow::baFriendStatus[MAX_FRIENDS];
 DWORD CManageWindow::dwMemberStatusTimer = 0;
 
+namespace
+{
+	// Visible rows and the periodic roster scan share one request per slot.
+	constexpr DWORD FriendStatusIntervalMs = 2000;
+	DWORD lastFriendCheck[MAX_FRIENDS] = {};
+}
+
 void CManageWindow::Init()
 {
 	iImageClanFriendOff = (int)LOADBMPPT( "game\\images\\UI\\hud\\offline.bmp" );
@@ -41,6 +48,29 @@ int CManageWindow::FindFriend(const char * name) const
 	return -1;
 }
 
+void CManageWindow::RefreshFriendStatus(int index)
+{
+	if (index < 0 || index >= MAX_FRIENDS)
+		return;
+
+	const DWORD now = TICKCOUNT;
+	if (lastFriendCheck[index] && now - lastFriendCheck[index] < FriendStatusIntervalMs)
+		return;
+
+	const char * name = FriendName(index);
+	if (!*name || strnlen(name, 32) == 32 || !SOCKETL || !SOCKETL->bConnected)
+		return;
+
+	PacketUserOnline packet{};
+	packet.iLength = sizeof(packet);
+	packet.iHeader = PKTHDR_UserOnline;
+	packet.iType = 1;
+	packet.iID = index;
+	STRINGCOPY(packet.szName, name);
+	lastFriendCheck[index] = now;
+	SENDPACKETL(&packet, TRUE);
+}
+
 int CManageWindow::SaveAcceptedFriend(const char * name)
 {
 	if (!name || !*name || strnlen(name, 32) == 32 || !_stricmp(name, UNITDATA->GetName()))
@@ -55,13 +85,8 @@ int CManageWindow::SaveAcceptedFriend(const char * name)
 	if (index >= 0)
 	{
 		baFriendStatus[index] = false;
-		PacketUserOnline packet{};
-		packet.iLength = sizeof(packet);
-		packet.iHeader = PKTHDR_UserOnline;
-		packet.iType = 1;
-		packet.iID = index;
-		STRINGCOPY(packet.szName, name);
-		SENDPACKETL(&packet, TRUE);
+		lastFriendCheck[index] = 0;
+		RefreshFriendStatus(index);
 	}
 	return index;
 }
@@ -76,8 +101,12 @@ void CManageWindow::RemoveFriend(const char * name)
 	CALLT_WITH_ARG2(0x005A32F0, (DWORD)this, MANAGEWINDOWSUBPAGE_Friends, index);
 	CALLT_WITH_ARG1(0x005A3010, (DWORD)this, MANAGEWINDOWSUBPAGE_Friends);
 	for (int i = index; i + 1 < MAX_FRIENDS; ++i)
+	{
 		baFriendStatus[i] = baFriendStatus[i + 1];
+		lastFriendCheck[i] = lastFriendCheck[i + 1];
+	}
 	baFriendStatus[MAX_FRIENDS - 1] = false;
+	lastFriendCheck[MAX_FRIENDS - 1] = 0;
 }
 
 void CManageWindow::RenderClanMemberStatus()
@@ -212,20 +241,7 @@ void CManageWindow::Tick()
 			SENDPACKETL( &sPacket, TRUE );
 		}
 		for ( int i = 0; i < MAX_FRIENDS; i++ )
-		{
-			char * pszFriend = pszaFriends + (i * 32);
-
-			if( pszFriend[0] == 0 )
-				continue;
-
-			PacketUserOnline sPacket;
-			sPacket.iLength = sizeof( PacketUserOnline );
-			sPacket.iHeader = PKTHDR_UserOnline;
-			sPacket.iType = 1;
-			sPacket.iID = i;
-			STRINGCOPY( sPacket.szName, pszFriend );
-			SENDPACKETL( &sPacket, TRUE );
-		}
+			RefreshFriendStatus(i);
 		CManageWindow::dwMemberStatusTimer = TICKCOUNT + TIMER_STATUSWAIT;
 	}
 }

@@ -39,6 +39,7 @@ public:
 	int FindFriend(const char * name) const;
 	int SaveAcceptedFriend(const char * name);
 	void RemoveFriend(const char * name);
+	void RefreshFriendStatus(int index);
 
 	static int *			piHorScroll;
 	char											szUnknown01[0x0210];
