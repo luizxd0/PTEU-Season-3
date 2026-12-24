@@ -99,9 +99,7 @@ struct SimpleQuestData
 
 	char szQuestName[64];
 	char szQuestBookName[40];
-	char szQuestBookStartText[64];
-	char szQuestBookTipText[64];
-	char szQuestBookEndText[64];
+	char szQuestBookDescription[192];
 	char szQuestBookGroupName[32];
 	int iQuestBookGroupRank;
 
@@ -154,6 +152,7 @@ public:
 	BOOL										SQLFinishQuest( User * pcUser, int iQuestID );
 
 	int											GetAutoStartQuestID( User * pcUser, int iQuestID );
+	void										StartMorionReturn( User * pcUser, bool atRaymon );
 	std::vector<int>							SQLGetActiveQuestsID( User * pcUser );
 	BOOL										AccountHasFinishedQuest ( char * szAccountName, enum EQuestID eQuestID );
 	BOOL										CheckAndAutoFinishOtherQuests( User * pcUser, int iFinishedQuestID );

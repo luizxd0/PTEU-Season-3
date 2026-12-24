@@ -36,24 +36,19 @@ void CWizardTrance::LoadParticle()
 	iParticleID = PARTICLE->Load( "game\\scripts\\particles\\MG5OrbMastery.part" );
 }
 
-bool CWizardTrance::OnCastAnimationStart( Skill * psSkill, UnitData * pcUnitData )
+bool CWizardTrance::HasRequiredEquipment() const
 {
 	int iIndex1 = INVENTORYITEMSLOT[ITEMSLOT_RightHand - 1].iItemIndex;
 	int iIndex2 = INVENTORYITEMSLOT[ITEMSLOT_LeftHand - 1].iItemIndex;
 
-	BOOL bCanUse = FALSE;
+	return iIndex1 > 0 && iIndex2 > 0 &&
+		INVENTORYITEMS[iIndex1 - 1].sItem.sItemID.ToItemType() == ITEMTYPE_Wand &&
+		INVENTORYITEMS[iIndex2 - 1].sItem.sItemID.ToItemType() == ITEMTYPE_Orb;
+}
 
-	if ( iIndex1 > 0 && iIndex2 > 0 )
-	{
-		ItemData * psItemData1 = &INVENTORYITEMS[iIndex1 - 1];
-		ItemData * psItemData2 = &INVENTORYITEMS[iIndex2 - 1];
-
-		if ( (psItemData1 && psItemData1->sItem.sItemID.ToItemType() == ITEMTYPE_Wand) && (psItemData2 && psItemData2->sItem.sItemID.ToItemType() == ITEMTYPE_Orb) )
-			bCanUse = TRUE;
-	}
-
-
-	if( bCanUse && USESKILL( psSkill ) )
+bool CWizardTrance::OnCastAnimationStart( Skill * psSkill, UnitData * pcUnitData )
+{
+	if( HasRequiredEquipment() && USESKILL( psSkill ) )
 	{
 		//Update Skill Data
 		UNITDATA->sActiveSkill.cSkillTinyID = SKILLPLAYID_T33;

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "UIImageBox.h"
 
 namespace UI
@@ -125,6 +126,13 @@ void ImageBox::Render( int iX, int iY, int iWidth, int iHeight, int iSourceX, in
 			iRenderHeight = GetWidth();
 		}
 
+		if (clanIcon)
+		{
+			auto badge = ClanClient::Badge(clanIcon);
+			if (badge)
+				UI::ImageRender::Render(badge->sTexture.pcD3DTexture, iRenderX, iRenderY, 32, 32, 0, 0, dwColor, iRenderWidth / 32.0f);
+			return;
+		}
 		if ( psTexture )
 			UI::ImageRender::Render( psTexture, iRenderX, iRenderY, iRenderWidth, iRenderHeight, iSourceX, iSourceY, dwColor, fScale );
 		else

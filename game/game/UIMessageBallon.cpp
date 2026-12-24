@@ -144,7 +144,7 @@ void MessageBalloon::Init()
 	pTextClanName->SetMaxTextWidth( 200 );
 	pTextClanName->SetNoClip( TRUE );
 	pTextClanName->SetMultiLine( TRUE );
-	pTextClanName->SetFont ( "Noto Sans", 16, 0, FALSE, FALSE, -1 );
+	pTextClanName->SetFont( "Tahoma", 13, 0, FALSE, FALSE, D3DCOLOR_XRGB(150, 255, 210) );
 
 	pTextPetName = std::make_shared<Text>( Rectangle2D( rRect ), FALSE, -1 );
 	pTextPetName->SetMaxTextWidth( 200 );
@@ -288,6 +288,59 @@ void MessageBalloon::DisplayBox ( BOOL bDisplay )
 	bDisableMessageBox = TRUE;
 }
 
+// The classic plate has a 16px mark on the clan row only. The player
+// name and any title are centered independently of the mark.
+static void DrawClanPlate(int x, int bottom, EXESurfaceOld* badge, Text& clan, Text& player,
+                          Text* title, bool frame, int& width, int& height)
+{
+    constexpr int mark = 16, gap = 4, padding = 6;
+    static const int font = FONTHANDLER->CreateFont("Tahoma", 13, 0, FALSE, FALSE, -1);
+    const auto& name = player.GetText();
+    const int nameWidth = FONTHANDLER->GetWidthText(font, name.c_str(), int(name.size()));
+    const int rowWidth = mark + gap + clan.GetTextWidth();
+    const int titleHeight = title ? title->GetHeightFont() : 0;
+    width = (std::max)(rowWidth, nameWidth);
+    if (title) width = (std::max)(width, title->GetTextWidth());
+    width += padding * 2;
+    height = titleHeight + 36;
+    const int left = x - width / 2;
+    const int top = bottom - height;
+    const int row = top + titleHeight + 3;
+
+    // The world pass can leave depth testing enabled. Keep every part of the
+    // plate on the same UI layer, then restore the caller's state.
+    auto device = GRAPHICENGINE->GetDevice();
+    DWORD depth = D3DZB_TRUE, write = TRUE;
+    device->GetRenderState(D3DRS_ZENABLE, &depth);
+    device->GetRenderState(D3DRS_ZWRITEENABLE, &write);
+    device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+    device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    if (frame)
+    {
+        constexpr DWORD edge = 0xE3947846;
+        GRAPHICENGINE->DrawRectangle2D(Rectangle2D(left, top, width, height), 0xB9100E0C);
+        GRAPHICENGINE->DrawRectangle2D(Rectangle2D(left, top, width, 1), edge);
+        GRAPHICENGINE->DrawRectangle2D(Rectangle2D(left, bottom - 1, width, 1), edge);
+        GRAPHICENGINE->DrawRectangle2D(Rectangle2D(left, top, 1, height), edge);
+        GRAPHICENGINE->DrawRectangle2D(Rectangle2D(left + width - 1, top, 1, height), edge);
+    }
+    if (title)
+        title->Render(x - title->GetTextWidth() / 2, top + 1, RESOLUTION_WIDTH, RESOLUTION_HEIGHT, 0, 0);
+
+    const int iconX = x - rowWidth / 2;
+    const auto& texture = badge->sTexture;
+    ImageRender::Render(texture.pcD3DTexture, iconX, row, texture.iWidth, texture.iHeight,
+                        0, 0, -1, float(mark) / texture.iWidth);
+    clan.Render(iconX + mark + gap, row + 1, RESOLUTION_WIDTH, RESOLUTION_HEIGHT, 0, 0);
+    const DWORD color = player.GetColor();
+    // Center on the visible name, excluding the trailing space added by DXFont.
+    RECT line = { x - nameWidth / 2, row + mark, left + width, bottom };
+    FONTHANDLER->Draw(font, line, name, DT_LEFT | DT_NOCLIP,
+                      color == 0xFFFFFFFF ? 0xFFFFF2D2 : color);
+    device->SetRenderState(D3DRS_ZWRITEENABLE, write);
+    device->SetRenderState(D3DRS_ZENABLE, depth);
+}
+
 void MessageBalloon::Render ( int iX, int iY, int iWidth, int iHeight, int iSourceX, int iSourceY )
 {
 	if ( bDisableMessageBox )
@@ -310,162 +363,81 @@ void MessageBalloon::Render ( int iX, int iY, int iWidth, int iHeight, int iSour
 	int iMessageBalloonBoxWidth = pTextMessage->GetTextWidth ();
 	int iMessageBalloonBoxHeight = pTextMessage->GetHeightText ();
 
-	int iClanNameOffset = 0;
-
-	int iLREdgeSpacing = 2;
-	int iClanNameSpacing = 6;
-
-	//if ( bShowClanIcon && !bIsMessage )
-	//	iMessageBalloonBoxWidth += 40;
-
-	//if (bIsMessage && !bShowClanIcon)
-	//	iMessageBalloonBoxWidth += iLREdgeSpacing *2;
-
-	if ( bClanName && bHasTitle )
+	if (bClanName && bShowClanIcon && !bIsMessage)
 	{
-		int iLowerWidth = 0;
-		int iClanWidth = 32;
-
-		if ( pTextClanName->GetTextWidth () > pTextMessage->GetTextWidth () )
-		{
-			iLowerWidth = iLREdgeSpacing + iClanWidth + iClanNameSpacing + pTextClanName->GetTextWidth () + iLREdgeSpacing;
-		}
-		else
-		{
-			iLowerWidth = iLREdgeSpacing + iClanWidth + iClanNameSpacing + pTextMessage->GetTextWidth () + iLREdgeSpacing;
-		}
-
-		if ( iLowerWidth > pTextTitle->GetTextWidth () )
-		{
-			iMessageBalloonBoxWidth = iLowerWidth;
-		}
-		else
-		{
-			iMessageBalloonBoxWidth = iLREdgeSpacing + pTextTitle->GetTextWidth () + iLREdgeSpacing;
-		}
-
-
-		iClanNameOffset = ( iMessageBalloonBoxWidth - iLowerWidth ) / 2;
-
-
-		iMessageBalloonBoxHeight += pTextClanName->GetHeightFont () + 2;
-
+		DrawClanPlate(iRenderX, iRenderY - 16, psTextureClanIcon, *pTextClanName, *pTextMessage,
+		              bHasTitle ? pTextTitle.get() : nullptr, eSkinID != SKINID_Transparent,
+		              iMessageBalloonBoxWidth, iMessageBalloonBoxHeight);
 	}
-
-	//New Width and Height
-	if ( bClanName && !bHasTitle )
-	{
-		int iClanWidth = 32;
-		if ( pTextClanName->GetTextWidth () > pTextMessage->GetTextWidth () )
-		{
-			iMessageBalloonBoxWidth = iLREdgeSpacing + iClanWidth + iClanNameSpacing + pTextClanName->GetTextWidth () + iLREdgeSpacing;
-		}
-		else
-		{
-			iMessageBalloonBoxWidth = iLREdgeSpacing + iClanWidth + iClanNameSpacing + pTextMessage->GetTextWidth () + iLREdgeSpacing;
-		}
-
-		iMessageBalloonBoxHeight += pTextClanName->GetHeightFont () + 2;
-
-	}
-
-	if ( !bClanName && !bHasTitle )
-	{
-		iMessageBalloonBoxWidth = iLREdgeSpacing + pTextMessage->GetTextWidth () + iLREdgeSpacing;
-	}
-
-
-	if ( bPetName && !bHasTitle )
-	{
-		if ( iMessageBalloonBoxWidth < pTextPetName->GetTextWidth () )
-			iMessageBalloonBoxWidth = pTextPetName->GetTextWidth () + iLREdgeSpacing * 2;
-
-		iMessageBalloonBoxHeight += pTextPetName->GetHeightFont () + 2;
-	}
-
-
-
-	if ( bHasTitle )
-	{
-		int iTitleWidth = iLREdgeSpacing + pTextTitle->GetTextWidth () + iLREdgeSpacing;
-
-		if ( iMessageBalloonBoxWidth < iTitleWidth )
-		{
-			iMessageBalloonBoxWidth = iTitleWidth;
-		}
-
-		iMessageBalloonBoxHeight += pTextPetName->GetHeightFont () + 2;
-	}
-
-	if ( iMessageBalloonBoxWidth < 20 )
-	{
-		iMessageBalloonBoxWidth = 20;
-		iXBase += 10 - ( pTextMessage->GetTextWidth () >> 1 );
-	}
-
-
-
-
-	//Render Box
-	if ( eSkinID != SKINID_Transparent )
-		DrawMessageBalloonBox ( iRenderX - iMessageBalloonBoxWidth / 2 - iLREdgeSpacing * 2, iRenderY - 4 - iMessageBalloonBoxHeight - 18, iMessageBalloonBoxWidth - iLREdgeSpacing * 2, iMessageBalloonBoxHeight );
-
-	//Title Render
-	if ( bHasTitle )
-	{
-
-		//ps->pText->Render(iX - (iMessageBalloonBoxWidth >> 1) + ((iMessageBalloonBoxWidth >> 1) - (ps->pText->GetTextWidth() >> 1)), iY - iMessageBalloonBoxHeight - 18, iWidth, iHeight, iSourceX, iSourceY);
-
-		pTextTitle->Render ( iX - iMessageBalloonBoxWidth / 2 + ( ( iMessageBalloonBoxWidth - pTextTitle->GetTextWidth () + iLREdgeSpacing + iLREdgeSpacing ) / 2 ), iY - iMessageBalloonBoxHeight - 18, iWidth, iHeight, iSourceX, iSourceY );
-
-
-		//ps->pText->Render(iX - (iMessageBalloonBoxWidth >> 1), iY - iMessageBalloonBoxHeight - 18, iWidth, iHeight, iSourceX, iSourceY);
-
-		//ps->pText->Render(iX - (iMessageBalloonBoxWidth >> 1) + ((iMessageBalloonBoxWidth >> 1) - (ps->pText->GetTextWidth() >> 1)), iY - iMessageBalloonBoxHeight - 18 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
-
-		//if (iMessageBalloonBoxWidth > ps->pText->GetTextWidth())
-		//	iXBase = (iMessageBalloonBoxWidth >> 1) - (ps->pText->GetTextWidth() >> 1);
-
-		iYBase += pTextTitle->GetHeightFont ();
-	}
-
-
-	//Clan Icon
-	if ( bShowClanIcon )
-	{
-		int iClanWidth = psTextureClanIcon->sTexture.iWidth;
-		int iClanHeight = psTextureClanIcon->sTexture.iHeight;
-
-		UI::ImageRender::Render ( psTextureClanIcon->sTexture.pcD3DTexture, iX - iMessageBalloonBoxWidth / 2 + (bIsMessage ? iLREdgeSpacing : (4 + iClanNameOffset)) , iY - iMessageBalloonBoxHeight - 17 + iYBase, iClanWidth, iClanHeight, 0, 0, -1, bIsMessage ? 0.5f : 1.0f );
-
-		pTextClanName->Render(iX - iMessageBalloonBoxWidth / 2 + iLREdgeSpacing + psTextureClanIcon->sTexture.iWidth + iClanNameOffset + iClanNameSpacing, iY - iMessageBalloonBoxHeight - 18 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
-
-		if ( !bIsMessage )
-			iYBase += pTextClanName->GetHeightFont ();
-	}
-
-
-	if ( bPetName )
-	{
-		if ( iMessageBalloonBoxWidth > pTextPetName->GetTextWidth () )
-			pTextPetName->Render ( iX - ( iMessageBalloonBoxWidth >> 1 ) + ( ( iMessageBalloonBoxWidth >> 1 ) - ( pTextPetName->GetTextWidth () >> 1 ) ), iY - iMessageBalloonBoxHeight - 2, iWidth, iHeight, iSourceX, iSourceY );
-		else
-			pTextPetName->Render ( iX - ( iMessageBalloonBoxWidth >> 1 ), iY - iMessageBalloonBoxHeight - 2, iWidth, iHeight, iSourceX, iSourceY );
-
-		if ( iMessageBalloonBoxWidth > pTextMessage->GetTextWidth () )
-			iXBase = ( iMessageBalloonBoxWidth >> 1 ) - ( pTextMessage->GetTextWidth () >> 1 );
-	}
-
-
-	if ( bShowClanIcon & !bIsMessage )
-		pTextMessage->Render(iX - iMessageBalloonBoxWidth / 2 + iLREdgeSpacing + psTextureClanIcon->sTexture.iWidth + iClanNameOffset + iClanNameSpacing, iY - iMessageBalloonBoxHeight - 19 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
-	else if ( bShowClanIcon & bIsMessage )
-		pTextMessage->Render(iX - iMessageBalloonBoxWidth / 2 + iLREdgeSpacing , iY - iMessageBalloonBoxHeight - 19 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
 	else
-		pTextMessage->Render(iX - iMessageBalloonBoxWidth / 2 + ((iMessageBalloonBoxWidth - pTextMessage->GetTextWidth() + iLREdgeSpacing + iLREdgeSpacing) / 2), iY - iMessageBalloonBoxHeight - 19 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
+	{
+		const int iLREdgeSpacing = 2;
+		const int iconSpace = bShowClanIcon && !bIsMessage ? 20 : 0;
+		if (!bHasTitle) iMessageBalloonBoxWidth += iLREdgeSpacing * 2;
+		iMessageBalloonBoxWidth += iconSpace;
 
+		if ( bPetName && !bHasTitle )
+		{
+			if ( iMessageBalloonBoxWidth < pTextPetName->GetTextWidth () )
+				iMessageBalloonBoxWidth = pTextPetName->GetTextWidth () + iLREdgeSpacing * 2;
 
-	iYBase += pTextMessage->GetHeightFont();
+			iMessageBalloonBoxHeight += pTextPetName->GetHeightFont () + 2;
+		}
+
+		if ( bHasTitle )
+		{
+			int iTitleWidth = iLREdgeSpacing + pTextTitle->GetTextWidth () + iLREdgeSpacing;
+
+			if ( iMessageBalloonBoxWidth < iTitleWidth )
+			{
+				iMessageBalloonBoxWidth = iTitleWidth;
+			}
+
+			iMessageBalloonBoxHeight += pTextPetName->GetHeightFont () + 2;
+		}
+
+		if ( iMessageBalloonBoxWidth < 20 )
+		{
+			iMessageBalloonBoxWidth = 20;
+			iXBase += 10 - ( pTextMessage->GetTextWidth () >> 1 );
+		}
+
+		//Render Box
+		if ( eSkinID != SKINID_Transparent )
+			DrawMessageBalloonBox ( iRenderX - iMessageBalloonBoxWidth / 2 - iLREdgeSpacing * 2, iRenderY - 4 - iMessageBalloonBoxHeight - 18, iMessageBalloonBoxWidth - iLREdgeSpacing * 2, iMessageBalloonBoxHeight );
+
+		//Title Render
+		if ( bHasTitle )
+		{
+			pTextTitle->Render ( iX - iMessageBalloonBoxWidth / 2 + ( ( iMessageBalloonBoxWidth - pTextTitle->GetTextWidth () + iLREdgeSpacing + iLREdgeSpacing ) / 2 ), iY - iMessageBalloonBoxHeight - 18, iWidth, iHeight, iSourceX, iSourceY );
+
+			iYBase += pTextTitle->GetHeightFont ();
+		}
+
+		if (bShowClanIcon)
+		{
+			const auto& texture = psTextureClanIcon->sTexture;
+			ImageRender::Render(texture.pcD3DTexture, iX - iMessageBalloonBoxWidth / 2 + iLREdgeSpacing,
+			                    iY - iMessageBalloonBoxHeight - 17 + iYBase, texture.iWidth, texture.iHeight,
+			                    0, 0, -1, 16.0f / texture.iWidth);
+		}
+
+		if ( bPetName )
+		{
+			if ( iMessageBalloonBoxWidth > pTextPetName->GetTextWidth () )
+				pTextPetName->Render ( iX - ( iMessageBalloonBoxWidth >> 1 ) + ( ( iMessageBalloonBoxWidth >> 1 ) - ( pTextPetName->GetTextWidth () >> 1 ) ), iY - iMessageBalloonBoxHeight - 2, iWidth, iHeight, iSourceX, iSourceY );
+			else
+				pTextPetName->Render ( iX - ( iMessageBalloonBoxWidth >> 1 ), iY - iMessageBalloonBoxHeight - 2, iWidth, iHeight, iSourceX, iSourceY );
+
+			if ( iMessageBalloonBoxWidth > pTextMessage->GetTextWidth () )
+				iXBase = ( iMessageBalloonBoxWidth >> 1 ) - ( pTextMessage->GetTextWidth () >> 1 );
+		}
+
+		if (bShowClanIcon)
+			pTextMessage->Render(iX - iMessageBalloonBoxWidth / 2 + iLREdgeSpacing + iconSpace, iY - iMessageBalloonBoxHeight - 19 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
+		else
+			pTextMessage->Render(iX - iMessageBalloonBoxWidth / 2 + ((iMessageBalloonBoxWidth - pTextMessage->GetTextWidth() + iLREdgeSpacing + iLREdgeSpacing) / 2), iY - iMessageBalloonBoxHeight - 19 + iYBase, iWidth, iHeight, iSourceX, iSourceY);
+	}
 
 	UI::Image * pcImage = nullptr;
 

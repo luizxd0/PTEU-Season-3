@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "netserver.h"
+#include "ClanServer.h"
 #include "UserServer.h"
 #include "userdataserver.h"
 #include "Logger.h"
@@ -898,6 +899,17 @@ void NetServer::OnReceiveFromGameServer( UserData * pcUserDataServer, void * pPa
 			break;
 
 
+		case PKTHDR_NetResumeMorionPromotion:
+		{
+			auto* command = static_cast<PacketCommand*>(pPacket);
+			if (command->iLength != sizeof(*command)) break;
+			auto* data = USERSERVER->GetUserdata(command->p1);
+			auto* user = data ? USERDATATOUSER(data) : nullptr;
+			if (user && user->iCharacterID == command->p2)
+				QUESTSERVER->StartMorionReturn(user, true);
+			break;
+		}
+
 		case PKTHDR_NetLoadQuestData:
 			pcUserData = USERSERVER->GetUserdata( ((PacketCommand*)pPacket)->p1 );
 			pcUser = USERDATATOUSER( pcUserData );
@@ -1421,12 +1433,11 @@ void NetServer::OnReceiveClient( UserData * pcUserDataServer, void * pPacket )
 
 		case PKTHDR_NetPlayerWorldToken:
 		{
-			std::string l_Token = ((PacketNetPlayerWorldToken*)pPacket)->Token;
-			std::string l_TokenPass = ((PacketNetPlayerWorldToken*)pPacket)->TokenPass;
-
-			m_PlayerWorldLoginTokenMutex.lock();
-			m_PlayerWorldLoginToken[l_Token] = l_TokenPass;
-			m_PlayerWorldLoginTokenMutex.unlock();
+			auto grant = static_cast<PacketNetPlayerWorldToken*>(pPacket);
+			if (grant->iLength != sizeof(*grant) || strnlen(grant->Token, 65) != 64 ||
+				strnlen(grant->TokenPass, 65) != 64) break;
+			std::lock_guard<std::mutex> lock(m_PlayerWorldLoginTokenMutex);
+			m_PlayerWorldLoginToken[grant->Token] = {grant->TokenPass, GetTickCount64() + 120000};
 			break;
 		}
 		case PKTHDR_NetPlayerInventory:
@@ -1567,6 +1578,15 @@ void NetServer::OnReceivePacket( User * pcUser, void * pPacket )
 		return;
 	}
 
+	// Only authenticated server connections may submit a paid creation or its result.
+	if (iPacketID == PKTHDR_NetClanCreate)
+	{
+		auto* request = static_cast<ClanServer::CreatePacket*>(pPacket);
+		if (request->iLength == sizeof(*request))
+			ClanServer::HandleCreate(pcUserData->pcSocketData, *request);
+		return;
+	}
+
 	UserData * pcUserD = pcUserData;
 
 	if ( LOGIN_SERVER )
@@ -1577,7 +1597,7 @@ void NetServer::OnReceivePacket( User * pcUser, void * pPacket )
 
 void NetServer::AddWorldConnectAllowance(const std::string & p_TokenHash, const std::string & p_TokenPassHash)
 {
-	PacketNetPlayerWorldToken l_Packet;
+	PacketNetPlayerWorldToken l_Packet{};
 	l_Packet.iLength				= sizeof(PacketNetPlayerWorldToken);
 	l_Packet.iHeader				= PKTHDR_NetPlayerWorldToken;
 	STRINGCOPY(l_Packet.Token,		p_TokenHash.c_str());
@@ -1595,7 +1615,7 @@ bool NetServer::UsePlayerWorldLoginToken(const std::string & p_TokenHash, const 
 	if (l_It == m_PlayerWorldLoginToken.end())
 		return false;
 
-	if (l_It->second == p_TokenPassHash)
+	if (l_It->second.expires > GetTickCount64() && l_It->second.pass == p_TokenPassHash)
 	{
 		m_PlayerWorldLoginToken.erase(l_It);
 		return true;
@@ -1623,6 +1643,13 @@ void NetServer::Tick()
 
 		if ( wTimeMinute != ps->wMinute )
 		{
+			{
+				std::lock_guard<std::mutex> lock(m_PlayerWorldLoginTokenMutex);
+				const auto now = GetTickCount64();
+				for (auto it = m_PlayerWorldLoginToken.begin(); it != m_PlayerWorldLoginToken.end(); )
+					if (it->second.expires <= now) it = m_PlayerWorldLoginToken.erase(it);
+					else ++it;
+			}
 			PacketNetUsersOnline s;
 			s.iLength = sizeof( PacketNetUsersOnline );
 			s.iHeader = PKTHDR_NetUsersOnline;

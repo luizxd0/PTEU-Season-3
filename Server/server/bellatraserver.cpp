@@ -19,51 +19,6 @@ BellatraServer::~BellatraServer()
 {
 }
 
-//Temp fix for now. In the future we'd want to have one clan database
-//for both ASP (ideally PHP) and server code
-void BellatraServer::SyncOldClanTablesWithNew()
-{
-	SQLConnection* pcDB = SQLCONNECTION(DATABASEID_ClanDB_2);
-	if (pcDB->Open())
-	{
-		std::string query = std::string(
-			"UPDATE [UserDB].[dbo].[CharacterInfo]"
-			" SET ClanID = CL.ID"
-			" FROM[ClanDB].[dbo].[UL] UL"
-			" INNER JOIN[ClanDB].[dbo].[ClanList] AS CL"
-			" ON UL.ClanName = CL.ClanName"
-			" INNER JOIN[UserDB].[dbo].[CharacterInfo] AS CI"
-			" ON CI.Name = UL.ChName collate SQL_Latin1_General_CP1_CI_AS"
-			" WHERE CL.ID <> CI.ClanID OR ClanID = 0");
-
-		pcDB->Prepare(query.c_str()) && pcDB->Execute();
-		pcDB->Clear();
-
-		query = std::string(
-			"UPDATE [ClanDB].[dbo].[ClanList]"
-			" SET ClanLeader = t1.ClanZang"
-			" FROM[ClanDB].[dbo].[ClanList] t2"
-			" INNER JOIN[ClanDB].[dbo].[CL] t1"
-			" ON t1.ClanName = t2.ClanName"
-			" WHERE t2.ClanLeader <> t1.ClanZang");
-
-		pcDB->Prepare(query.c_str()) && pcDB->Execute();
-		pcDB->Clear();
-
-		query = std::string(
-			"UPDATE[ClanDB].[dbo].[ClanList]"
-			" SET IconID = CL_OLD.MIconCnt"
-			" FROM[ClanDB].[dbo].[ClanList] AS CL"
-			" INNER JOIN[ClanDB].[dbo].[CL] AS CL_OLD"
-			" ON CL_OLD.ClanName = CL.ClanName"
-			" WHERE IconID <> CL_OLD.MIconCnt OR IconID = 0");
-
-		pcDB->Prepare(query.c_str()) && pcDB->Execute();
-		pcDB->Close();
-	}
-
-}
-
 void BellatraServer::UpdateCrownClanIDs()
 {
 	iGoldCrownClanId = 0;
@@ -593,7 +548,7 @@ BOOL BellatraServer::PHGoldClanRecv( User * pcUser, struct PacketClanGoldReceive
 	BOOL bUpdate = FALSE;
 	if ( pcDB->Open() )
 	{
-		if ( pcDB->Prepare( "SELECT BellatraGold FROM ClanList WHERE ClanLeader=?" ) )
+		if ( pcDB->Prepare( "SELECT c.BellatraGold FROM ClanList c JOIN UserDB.dbo.CharacterInfo m ON c.ID=m.ClanID AND c.ClanLeader=m.Name WHERE m.Name=?" ) )
 		{
 			pcDB->BindParameterInput( 1, PARAMTYPE_String, CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ) );
 			if ( pcDB->Execute() && pcDB->Fetch() )
@@ -604,7 +559,7 @@ BOOL BellatraServer::PHGoldClanRecv( User * pcUser, struct PacketClanGoldReceive
 
 		pcDB->Clear();
 
-		if (pcDB->Prepare("SELECT ClanMoney FROM CL WHERE ClanZang=?"))
+		if (pcDB->Prepare("SELECT l.ClanMoney FROM CL l JOIN ClanList c ON l.MIconCnt=c.IconID AND l.ClanName=c.ClanName JOIN UserDB.dbo.CharacterInfo m ON c.ID=m.ClanID AND c.ClanLeader=m.Name WHERE m.Name=?"))
 		{
 			pcDB->BindParameterInput(1, PARAMTYPE_String, CHARACTERSERVER->GetCharacterName(pcUser->pcUserData));
 			if (pcDB->Execute() && pcDB->Fetch())
@@ -658,7 +613,7 @@ BOOL BellatraServer::PHGoldClanRecv( User * pcUser, struct PacketClanGoldReceive
 	{
 		if ( pcDB->Open() )
 		{
-			if ( pcDB->Prepare( "UPDATE ClanList SET BellatraGold=? WHERE ClanLeader=?" ) )
+			if ( pcDB->Prepare( "UPDATE c SET BellatraGold=? FROM ClanList c JOIN UserDB.dbo.CharacterInfo m ON c.ID=m.ClanID AND c.ClanLeader=m.Name WHERE m.Name=?" ) )
 			{
 				pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iNewGoldValue);
 				pcDB->BindParameterInput( 2, PARAMTYPE_String, CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ) );
@@ -667,7 +622,7 @@ BOOL BellatraServer::PHGoldClanRecv( User * pcUser, struct PacketClanGoldReceive
 
 			pcDB->Clear();
 
-			if (pcDB->Prepare("UPDATE CL SET ClanMoney=? WHERE ClanZang=?"))
+			if (pcDB->Prepare("UPDATE l SET ClanMoney=? FROM CL l JOIN ClanList c ON l.MIconCnt=c.IconID AND l.ClanName=c.ClanName JOIN UserDB.dbo.CharacterInfo m ON c.ID=m.ClanID AND c.ClanLeader=m.Name WHERE m.Name=?"))
 			{
 				pcDB->BindParameterInput(1, PARAMTYPE_Integer, &iNewGoldValue);
 				pcDB->BindParameterInput(2, PARAMTYPE_String, CHARACTERSERVER->GetCharacterName(pcUser->pcUserData));
@@ -1819,7 +1774,6 @@ BOOL BellatraServer::UpdateServer( Map * pcStage, MonsterMapSpawnHandle * psMons
 			int numOfOriginalUsersInLeadingRoom = GetOriginalUserRoomCount(GetRankRoomID(0));
 
 			DoWeeklyResetIfRequired();
-			SyncOldClanTablesWithNew();
 
 			auto clanIds = std::vector<int>();
 			auto individualScores = std::vector<int>();
@@ -2166,7 +2120,6 @@ BOOL BellatraServer::UpdateServer( Map * pcStage, MonsterMapSpawnHandle * psMons
 				}
 			}
 
-			SyncOldClanTablesWithNew();
 			CheckAndUpdateClanTopScore();
 			UpdateCrownClanIDs();
 			SendFullCrownDataToAllUsers();

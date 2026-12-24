@@ -53,7 +53,8 @@ public:
 	BOOL											GetType() { return bType; }
 
 	int												GetValue();
-	const char										* GetText();
+	std::string GetText();
+	void SetTextMode(int limit);
 
 	void											SetNumberType( int iMin, int iMax, BOOL bCanSelect = FALSE );
 	void											SetTitle( char * pszText );

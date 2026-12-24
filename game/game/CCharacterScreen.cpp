@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "CCharacterScreen.h"
 
 
@@ -53,6 +54,49 @@ namespace
             y = panel.Y( 66 ) - 4;
         }
         return reinterpret_cast<decltype(&DrawNickname)>( 0x00409C30 )( dc, x, y, name, length );
+    }
+
+    // Game.exe's character panel (005877E0) draws its own clan row, including
+    // the label, icon and text, when the selected slot's flag is 1.
+    struct CharacterSlot
+    {
+        char character[32];
+        BYTE appearance[0x264 - 32];
+        char clan[256];
+        BYTE showClan;
+        BYTE padding[3];
+        EXESurfaceOld* emblem;
+        BYTE stats[0x20];
+    };
+    static_assert(sizeof(CharacterSlot) == 0x38C && offsetof(CharacterSlot, emblem) == 0x368,
+                  "Character panel layout");
+    static_assert(offsetof(EXESurfaceOld, sTexture) + offsetof(EXETextureHandle, iWidth) == 0x88,
+                  "Native surface layout");
+
+    BOOL __fastcall DrawSelectionPanel( DWORD screen, void* )
+    {
+        auto draw = reinterpret_cast<BOOL(__thiscall*)(DWORD)>( 0x005877E0 );
+        const unsigned index = *reinterpret_cast<const unsigned*>(screen + 0x35940);
+        if ( index >= 6 ) return draw(screen);
+
+        auto& slot = reinterpret_cast<CharacterSlot*>(0x038FF358)[index];
+        const char* clan = nullptr;
+        auto icon = memchr(slot.character, 0, sizeof(slot.character)) ? ClanClient::SelectionBadge(slot.character, &clan) : nullptr;
+
+        // Only lend the texture during this draw. The native cleanup code must
+        // never release a surface owned by the login cache.
+        char previous[sizeof(slot.clan)];
+        memcpy(previous, slot.clan, sizeof(previous));
+        const BYTE flag = slot.showClan;
+        auto surface = slot.emblem;
+        slot.showClan = icon ? 1 : 0;
+        slot.emblem = icon;
+        if (icon) STRINGCOPY(slot.clan, clan);
+        const BOOL result = draw(screen);
+        slot.emblem = surface;
+        slot.showClan = flag;
+        memcpy(slot.clan, previous, sizeof(previous));
+        return result;
     }
 
     template<typename T>
@@ -111,6 +155,7 @@ CCharacterScreen::~CCharacterScreen()
 
 BOOL CCharacterScreen::Init()
 {
+	RedirectCall( 0x0058A8AF, 0x005877E0, &DrawSelectionPanel );
 	RedirectCall( 0x0058ABF8, 0x0040A3A0, &DrawLowerPanel );
 	RedirectCall( 0x0058B264, 0x00409C30, &DrawNickname );
 	CALLT( 0x005882F0, GetThis() );
@@ -124,19 +169,12 @@ BOOL CCharacterScreen::Init()
 		cReader.WriteString ( "Game", "LastAccount", (char *)0x39033E8 );
 	}
 
-	//Get server name
-	char szServerName[64] = { 0 };
-	STRINGFORMAT ( szServerName, "%s", (char *)( 0x038FEF40 + ( ( *(int *)0x4B06960 - 1 ) * 0x68 ) ) );
-
-	DEBUG ( "CWorldScreen::Init(). SERVER NAME = %s", szServerName );
-
-	Game::DeleteClanTag ( szServerName );
-
 	return TRUE;
 }
 
 void CCharacterScreen::Shutdown()
 {
+	ClanClient::ClearSelection();
 }
 
 void CCharacterScreen::Render3D()

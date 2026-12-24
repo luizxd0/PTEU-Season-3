@@ -117,10 +117,20 @@ int InputBox::GetValue()
 	return atoi( pInput->GetText().c_str() );
 }
 
-const char * InputBox::GetText()
+std::string InputBox::GetText()
 {
 	UI::InputField_ptr pInput = pWindow1->GetElement<UI::InputField>( INPUTID_Value );
-	return pInput->GetText().c_str();
+	return pInput->GetText();
+}
+
+void InputBox::SetTextMode(int limit)
+{
+    auto field = pWindow1->GetElement<UI::InputField>(INPUTID_Value);
+    field->SetIsNumber(FALSE, 0, 0);
+    field->SetMaxLength(limit);
+    field->ClearInput();
+    field->SetSelect(TRUE);
+    field->SetSelected(TRUE);
 }
 
 void InputBox::SetNumberType( int iMin, int iMax, BOOL bCanSelect )
@@ -168,6 +178,8 @@ void InputBox::Hide()
 
 	UI::InputField_ptr pInput = pWindow1->GetElement<UI::InputField>( INPUTID_Value );
 	pInput->SetIsNumber( FALSE, 0, 0 );
+	pInput->SetMaxLength(128);
+	pInput->SetSelected(FALSE);
 
 	vInputBox.clear();
 

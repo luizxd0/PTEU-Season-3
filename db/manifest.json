@@ -36,7 +36,7 @@
                      "UL":  0
                  },
         "procedures":  [
-
+                           "ChangeClan"
                        ]
     },
     {
@@ -104,8 +104,8 @@
                      "PetSystem":  0,
                      "PetSystemSkin":  4,
                      "QuestEventList":  0,
-                     "QuestList":  251,
-                     "QuestRewardList":  253,
+                     "QuestList":  253,
+                     "QuestRewardList":  255,
                      "QuestSwapList":  14,
                      "QuestWindowList":  19,
                      "RarityChance":  10,

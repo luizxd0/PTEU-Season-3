@@ -9,6 +9,7 @@ private:
 
 	void						AddTimer( int iTime, int iLevel );
 public:
+	bool HasRequiredEquipment() const;
 	//Constructor
 								CWizardTrance();
 	virtual					   ~CWizardTrance();

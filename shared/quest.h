@@ -165,6 +165,8 @@ enum EQuestID
 	QUESTID_Rankup_2_Morion_2				= 5021,
 	QUESTID_Rankup_2_Morion_3				= 5022,
 	QUESTID_Rankup_2_Morion_4				= 5023,
+	QUESTID_Rankup_2_Defrain				= 5024,
+	QUESTID_Rankup_2_HairSpray				= 5025,
 	QUESTID_Rankup_3_Tempskron_Vamp			= 5040,
 	QUESTID_Rankup_3_Tempskron				= 5041,
 	QUESTID_Rankup_3_Morion_Vamp			= 5050,
@@ -241,6 +243,7 @@ enum EQuestMonsterID
 	QUESTMONSTERID_MinigueSilver		= 1031, //Vamp
 
 	QUESTMONSTERID_BeeDog				= 1029, //Honey
+	QUESTMONSTERID_DevilishTree			= 1033, //Oil
 
 	//Tier 3 quest weapon maturation targets (wiki)
 	QUESTMONSTERID_Bargon			= 1,
@@ -352,9 +355,9 @@ struct PacketQuestDataResponse : Packet
 {
 	int			iQuestID;
 
-	char		szStartText[64];
-	char		szTipText[64];
-	char		szEndText[64];
+	// QuestList.ShortDescription is varchar(128). Keep the original 3 x 64
+	// byte footprint so objectives and rewards stay at their wire offsets.
+	char		szDescription[192];
 
 	BYTE		bNumOfReqMonsters;
 	USHORT		saReqMonstersCounts[QUESTDATA_MONSTERITEM_MAX];

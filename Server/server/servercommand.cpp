@@ -4471,7 +4471,6 @@ BOOL ServerCommand::OnGameMasterAdminCommand( User * pcUser, const char * pszBuf
 
 	if (iLen = COMMAND("/sod_update_crowns", pszBuff))
 	{
-		BELLATRASERVER->SyncOldClanTablesWithNew();
 		BELLATRASERVER->CheckAndUpdateClanTopScore();
 		BELLATRASERVER->UpdateCrownClanIDs();
 		BELLATRASERVER->SendFullCrownDataToAllUsers();
@@ -5800,18 +5799,6 @@ BOOL ServerCommand::OnPlayerCommand( User * pcUser, const char * pszBuff )
 	//on game server
 	if ( iLen = COMMAND( "/CLAN>", pszBuff ) )
 	{
-		//JLM - disable for now. seems to cause clan overlaps somehow..!
-		/*if ( pcUser->uNextClanIdCheckTime == 0 ||
-		pcUser->uNextClanIdCheckTime > TIME )
-		{
-		pcUser->uNextClanIdCheckTime = TIME + 120; //Check every 2 minutes
-
-		//update clan id if needed
-		pcUserData->sCharacterData.iClanID = CHARACTERSERVER->SQLGetCharacterLongClanID ( CHARACTERSERVER->GetCharacterName ( pcUserData ) );
-		pcUserData->iClanID = CHARACTERSERVER->GetClanCode ( pcUserData->sCharacterData.iClanID );
-		}*/
-
-
 		if ( pcUser->pcUserData->iClanID != 0 )
 		{
 			BOOL bFound = FALSE;

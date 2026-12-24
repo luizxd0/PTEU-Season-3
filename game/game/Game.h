@@ -53,7 +53,6 @@ public:
 
 	static void					CreateLoaderThread();
 
-	static void					DeleteClanTag(std::string serverName);
 
 	static void					SetHardwareID( const char * pszHardwareID );
 	static char					* GetHardwareID() { return szHardwareID; }

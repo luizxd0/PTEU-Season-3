@@ -168,7 +168,6 @@ private:
 	//Dice Roll Ranking
 	void										BuildDiceRollRankingWindow1();
 
-	std::map<int, DWORD>						ClanIconRedownloadCheck;
 
 private:
 	int											iFontID = -1;
@@ -182,8 +181,6 @@ private:
 	BOOL										bRenderTarget;
 	int											iTargetID;
 	UnitData								  * pcLastUnitDataTarget = NULL;
-	BOOL										bLoadClan16 = FALSE;
-	BOOL										bLoadClan32 = FALSE;
 
 	CChatBox								  * pcChatBox = NULL;
 	CPartyHandler							  * pcPartyHandler = NULL;

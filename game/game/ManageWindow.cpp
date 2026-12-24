@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "FriendClient.h"
 #include "ManageWindow.h"
 
@@ -173,73 +174,12 @@ void CManageWindow::PHUserStatus( struct PacketUserOnline * psPacket )
 }
 
 
-void CManageWindow::UpdateClanIcons()
-{
-	if ( Game::GetGameMode() != GAMEMODE_InGame )
-		return;
-
-	char szServerName[64] = { 0 };
-	STRINGFORMAT ( szServerName, "%s", (char *)( 0x038FEF40 + ( ( *(int *)0x4B06960 - 1 ) * 0x68 ) ) );
-
-
-	char szPath[MAX_PATH];
-	char szClanID[32];
-
-	ClanInfo * psClanInfo = (ClanInfo*)0x03AA4608;
-
-	for ( int i = 0; i < 500; i++ )
-	{
-		ClanInfo * ps = &psClanInfo[i];
-
-		if ( ps->iStatus == 2 )
-		{
-			if ( ps->psTexture16 == NULL )
-			{
-				STRINGFORMAT( szClanID, "10_%06d", ps->sHeader.dwClanTextureNum - 1000000000 );
-				STRINGFORMAT( szPath, "save\\clanDATA\\%s\\%s_16.bmp", szServerName, szClanID );
-				ps->psTexture16 = LOADBMPPT( szPath );
-				if ( ps->psTexture16 == NULL )
-					ps->iStatus = 0;
-			}
-			if ( ps->psTexture32 == NULL )
-			{
-				STRINGFORMAT( szClanID, "10_%06d", ps->sHeader.dwClanTextureNum - 1000000000 );
-				STRINGFORMAT( szPath, "save\\clanDATA\\%s\\%s.bmp", szServerName, szClanID );
-				ps->psTexture32 = LOADBMPPT( szPath );
-				if ( ps->psTexture32 == NULL )
-					ps->iStatus = 0;
-			}
-		}
-	}
-
-	if ( UNITDATA && READDWORD( 0x03B18BC4 ) == 0 && READDWORD( 0x03B18BC0 ) != 0 && UNITDATA->sCharacterData.iClanID != 0 )
-	{
-		STRINGFORMAT( szClanID, "10_%06d", UNITDATA->sCharacterData.iClanID - 1000000000 );
-		STRINGFORMAT( szPath, "save\\clanDATA\\%s\\%s.bmp", szServerName, szClanID );
-		WRITEDWORD( 0x03B18BC4, (DWORD)LOADBMPPT( szPath ) );
-	}
-}
-
 void CManageWindow::Tick()
 {
+	ClanClient::Sync();
 	FriendClient::Sync();
 	if ( Game::GetGameMode() == GAMEMODE_InGame && TICKCOUNT > CManageWindow::dwMemberStatusTimer )
 	{
-		for ( int i = 0; i < MAX_CLANMEMBERS; i++ )
-		{
-			char * pszClanMember = pszaClanMembers + (i * 30);
-
-			if( pszClanMember[0] == 0 )
-				continue;
-
-			PacketUserOnline sPacket;
-			sPacket.iLength = sizeof( PacketUserOnline );
-			sPacket.iHeader = PKTHDR_UserOnline;
-			sPacket.iType = 0;
-			sPacket.iID = i;
-			STRINGCOPY( sPacket.szName, pszClanMember );
-			SENDPACKETL( &sPacket, TRUE );
-		}
 		for ( int i = 0; i < MAX_FRIENDS; i++ )
 			RefreshFriendStatus(i);
 		CManageWindow::dwMemberStatusTimer = TICKCOUNT + TIMER_STATUSWAIT;

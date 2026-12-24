@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "itemserver.h"
+#include "../../shared/MorionPromotion.h"
 #include "Logger.h"
 #include "Utilities.h"
 
@@ -2729,6 +2730,84 @@ int ItemServer::DecodeCompress ( BYTE * lpSrcData, BYTE * lpDestData, int dCount
 }
 
 
+namespace MorionPromotion
+{
+	static const Recipe* Active(User* user)
+	{
+		for (const auto& recipe : Recipes)
+			if (QUESTSERVER->GetActiveQuestData(user, recipe.delivery)) return &recipe;
+		return nullptr;
+	}
+
+	static int Count(User* user, EItemID id)
+	{
+		int count = 0;
+		for (const auto& slot : user->pcUserData->sIntentoryItems)
+			if (slot.iItemID == id) ++count;
+		return count;
+	}
+
+	static bool CanGive(User* user, int id)
+	{
+		const auto* recipe = Active(user);
+		if (!recipe || Count(user, recipe->product)) return false;
+		const bool hasBottle = Count(user, ITEMID_QuestEmptyBottle) > 0;
+		if (id == ITEMID_QuestEmptyBottle) return !hasBottle;
+		return hasBottle && id == recipe->ingredient && Count(user, recipe->ingredient) < recipe->amount;
+	}
+
+	// Only the login server owns the inventory. Validate the whole recipe
+	// before changing any slots. Never run an equipment aging roll here.
+	static bool Craft(User* user, PacketAgingItem& packet, const Recipe& recipe)
+	{
+		UserData* data = user->pcUserData;
+		if (!Matches(recipe, packet) || Count(user, recipe.product) ||
+			!ITEMSERVER->HasItemInInventory(data, &packet.sItem)) return false;
+
+		for (int i = 0; i < 12; ++i)
+			if (packet.SheltomCode[i] && !ITEMSERVER->HasItemInInventory(data, recipe.ingredient,
+					packet.Head[i], packet.CheckSum[i])) return false;
+
+		auto definition = ITEMSERVER->FindItemDefByCode(recipe.product);
+		if (!definition) return false;
+		Item product{};
+		ITEMSERVER->CreateItem(&product, definition, EItemSource::QuestReward);
+		if (product.sItemID.ToItemID() != recipe.product) return false;
+		ITEMSERVER->ReformItem(&product);
+
+		// Restore the inventory index if any engine operation fails.
+		DropItemData before[_countof(data->sIntentoryItems)];
+		CopyMemory(before, data->sIntentoryItems, sizeof(before));
+		bool ok = ITEMSERVER->DeleteItemInventory(data, &packet.sItem.sItem) != FALSE;
+		for (int i = 0; ok && i < 12; ++i)
+			if (packet.SheltomCode[i])
+				ok = ITEMSERVER->DeleteItemInventory(data, recipe.ingredient, packet.Head[i], packet.CheckSum[i]) != FALSE;
+		if (!ok || !ITEMSERVER->AddItemInventory(data, &product))
+		{
+			CopyMemory(data->sIntentoryItems, before, sizeof(before));
+			return false;
+		}
+
+		packet.sItem.sItem = product;
+		packet.sItem.sBaseItemID = product.sItemID;
+		return true;
+	}
+
+	static void AgeBottle(User* user, PacketAgingItem& packet)
+	{
+		const auto* recipe = Active(user);
+		const bool crafted = recipe && Craft(user, packet, *recipe);
+		packet.Result = crafted ? 3 : Retry;
+		SENDPACKET(user, &packet, TRUE);
+		if (crafted)
+			CHATSERVER->SendChat(user, CHATCOLOR_White, recipe->handIn);
+		else if (recipe)
+			CHATSERVER->SendTitleBox(user, "Use the Empty Bottle with exactly %d %s. Try again.", recipe->amount, recipe->ingredientName);
+		else
+			CHATSERVER->SendTitleBox(user, "Ask Raymon about your level 20 trial first.");
+	}
+}
+
 //int rsRecvAgingItem(rsPLAYINFO *lpPlayInfo, sCRAFTITEM_SERVER *pCraftItem_Server)
 BOOL ItemServer::OnAgingItem( User * pcUser, PacketAgingItem * psPacket )
 {
@@ -2749,6 +2828,12 @@ BOOL ItemServer::OnAgingItem( User * pcUser, PacketAgingItem * psPacket )
 		return FALSE;
 
 	ItemData * psItem	= &psPacket->sItem;
+
+	if (psItem->sItem.sItemID.ToItemID() == ITEMID_QuestEmptyBottle)
+	{
+		MorionPromotion::AgeBottle(pcUser, *psPacket);
+		return TRUE;
+	}
 
 	DWORD * pdwSheltom	= psPacket->SheltomCode;
 
@@ -3168,10 +3253,15 @@ void ItemServer::SendItemData( User * pcUser, int iItemID, EItemSource eItemSour
 	}
 	else
 	{
+		const bool promotionItem = eItemSource == EItemSource::QuestKill &&
+			(iItemID == ITEMID_QuestEmptyBottle || iItemID == ITEMID_QuestHoneyQuest || iItemID == ITEMID_QuestOil);
+		if (promotionItem && !MorionPromotion::CanGive(pcUser, iItemID)) return;
+
 		Item sItem;
 		ITEMSERVER->CreateItem( &sItem, psItemDef, eItemSource );
+		if (promotionItem && !ITEMSERVER->AddItemInventory(pcUser->pcUserData, &sItem)) return;
 		ITEMSERVER->SendItemData( pcUser, &sItem, TRUE );
-		ITEMSERVER->AddItemInventory( pcUser->pcUserData, &sItem );
+		if (!promotionItem) ITEMSERVER->AddItemInventory( pcUser->pcUserData, &sItem );
 
 		if ( eItemSource == EItemSource::QuestKill )
 		{

@@ -80,7 +80,7 @@ public:
 	//DADOS PACOTE TOP BLESS
 	char							szNameClan[32];
 	char							szClanLeader[32];
-	char							iClanBlessIconID[32];
+	int iClanBlessIconID = 0;
 
 	//DADOS PACOTE TOP PVP
 	char							szPVPCharName[10][32];

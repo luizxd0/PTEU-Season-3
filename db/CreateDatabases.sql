@@ -10,14 +10,6 @@ IF DB_ID(N'ServerDB') IS NOT NULL THROW 51000, 'ServerDB already exists. Use a f
 IF DB_ID(N'SkillDBNew') IS NOT NULL THROW 51000, 'SkillDBNew already exists. Use a fresh SQL Server instance.', 1;
 IF DB_ID(N'UserDB') IS NOT NULL THROW 51000, 'UserDB already exists. Use a fresh SQL Server instance.', 1;
 GO
-CREATE DATABASE [ClanDB] COLLATE Latin1_General_CI_AS;
-GO
-USE [ClanDB];
-GO
-:r .\db\ClanDB.sql
-GO
-USE [master];
-GO
 CREATE DATABASE [EventDB] COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
 USE [EventDB];
@@ -71,6 +63,15 @@ GO
 USE [UserDB];
 GO
 :r .\db\UserDB.sql
+GO
+USE [master];
+GO
+-- ChangeClan reads UserDB.dbo.CharacterInfo.
+CREATE DATABASE [ClanDB] COLLATE Latin1_General_CI_AS;
+GO
+USE [ClanDB];
+GO
+:r .\db\ClanDB.sql
 GO
 USE [master];
 GO

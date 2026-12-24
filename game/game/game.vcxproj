@@ -363,6 +363,7 @@
     <ClInclude Include="ManageWindow.h" />
     <ClInclude Include="HudPanel.h" />
     <ClInclude Include="SocialWindow.h" />
+    <ClInclude Include="ClanClient.h" />
     <ClInclude Include="FriendClient.h" />
     <ClInclude Include="ManufactureHandler.h" />
     <ClInclude Include="MapGame.h" />
@@ -704,6 +705,7 @@
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="ManageWindow.cpp" />
     <ClCompile Include="SocialWindow.cpp" />
+    <ClCompile Include="ClanClient.cpp" />
     <ClCompile Include="FriendClient.cpp" />
     <ClCompile Include="ManufactureHandler.cpp" />
     <ClCompile Include="MapGame.cpp" />

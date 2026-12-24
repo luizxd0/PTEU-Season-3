@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanServer.h"
 #include "characterserver.h"
 #include <math.h>
 #include "Logger.h"
@@ -2345,7 +2346,7 @@ void CharacterServer::OnCharacterSyncData( UserData * pcUserData )
 	NETSERVER->OnGetGameMaster( pcUserData );
 
 	USERSERVER->UpdateCharacterIDFromSQL( pcUser );
-
+	ClanServer::Load(pcUser);
 
 	NETSERVER->LoadQuestData( pcUser );
 	NETSERVER->LoadPVPData( pcUser );
@@ -2431,7 +2432,7 @@ void CharacterServer::OnCharacterSyncData( UserData * pcUserData )
 
 	if ( iClanID > 0 )
 	{
-		char szClanMessage[128];
+		char szClanMessage[128] = {};
 		if ( pcDB->Open() )
 		{
 			if ( pcDB->Prepare( "SELECT LoginMessage FROM ClanList WHERE ID=?" ) )
@@ -2657,9 +2658,9 @@ void CharacterServer::OnCharacterUpdateLevelClan( User * pcUser, PacketUpdateCla
 		else if ( psPacket->dwCodeOP == 1 )
 		{
 			pcUser->pcUserData->sCharacterData.iLevel		= psPacket->dwLevel;
-			pcUser->pcUserData->sCharacterData.iClanID		= psPacket->dwClanCode;
+			// Membership comes from ClanServer. The legacy level packet cannot change it.
 			pcUser->pcUserData->sCharacterData.cNewLoad		= (BYTE)psPacket->dwUpdateInfo;
-			pcUser->pcUserData->iClanID						= GetClanCode( pcUser->pcUserData->sCharacterData.iClanID );
+			psPacket->dwClanCode = pcUser->pcUserData->sCharacterData.iClanID;
 
 			BLESSCASTLESERVER->SendTopClansSync( pcUser );
 
@@ -2724,7 +2725,7 @@ BOOL CharacterServer::IsCharacterLeader( User * pcUser )
 	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_ClanDB );
 	if ( pcDB->Open() )
 	{
-		if ( pcDB->Prepare( "SELECT ID FROM ClanList WHERE ClanLeader=?" ) )
+		if ( pcDB->Prepare( "SELECT c.ID FROM ClanList c JOIN UserDB.dbo.CharacterInfo m ON m.ClanID=c.ID AND m.Name=c.ClanLeader WHERE m.Name=?" ) )
 		{
 			pcDB->BindParameterInput( 1, PARAMTYPE_String, GetCharacterName( pcUser->pcUserData ) );
 			if ( pcDB->Execute() && pcDB->Fetch() )

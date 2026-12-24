@@ -1,6 +1,40 @@
 #include "stdafx.h"
+#include "ClanServer.h"
 #include "accountserver.h"
-#include "picosha2.h"
+#include "../../shared/LoginDigest.h"
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
+
+namespace
+{
+    // The client consumes the grant before publishing its game socket.
+    // Register it with the game server before the client sees the server list.
+    bool IssueWorldLogin(SocketData* socket, const AccountLogin& login)
+    {
+        static_assert(sizeof(PacketWorldLoginToken) == 76, "World grant layout");
+        BYTE random[32];
+        if (BCryptGenRandom(nullptr, random, sizeof(random), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+            return false;
+
+        PacketWorldLoginToken grant{};
+        grant.iHeader = PKTHDR_WorldLoginToken;
+        grant.iLength = sizeof(grant);
+        constexpr char hex[] = "0123456789ABCDEF";
+        for (size_t i = 0; i < sizeof(random); ++i)
+        {
+            grant.TokenPass[2*i] = hex[random[i] >> 4];
+            grant.TokenPass[2*i+1] = hex[random[i] & 15];
+        }
+        char token[65];
+        LoginProtocol::WriteWorldToken(token, login.szAccountName, login.szMacAddress, login.szPassword);
+        NETSERVER->AddWorldConnectAllowance(token, grant.TokenPass);
+        const bool queued = socket->SendPacket(&grant, TRUE) != FALSE;
+        SecureZeroMemory(random, sizeof(random));
+        SecureZeroMemory(token, sizeof(token));
+        SecureZeroMemory(&grant, sizeof(grant));
+        return queued;
+    }
+}
 
 
 //#define _LOGIN_TEST
@@ -1179,6 +1213,12 @@ void AccountServer::ProcessAccountLogin( AccountLogin & al )
 			}
 		}
 
+		if (iCode == ACCOUNTLOGIN_Success && !IssueWorldLogin(pcSocketData, al))
+		{
+			LOGERROR("Could not issue world login grant");
+			iCode = ACCOUNTLOGIN_TryAgain;
+		}
+
 		if ( iCode == ACCOUNTLOGIN_Success )
 		{
 			INFO ( "Account '%s' logged in", pszAccountName );
@@ -1473,6 +1513,7 @@ BOOL AccountServer::OnLoginSuccess( UserData * pcUserData )
 	}
 	sPacketUserInfoLogin.CharCount = iCount;
 	SENDPACKET( USERDATATOUSER(pcUserData), &sPacketUserInfoLogin );
+	ClanServer::SendSelection( USERDATATOUSER(pcUserData), sPacketUserInfoLogin );
 
 	AccountLogin al;
 	STRINGCOPY( al.szAccountName, pcUserData->szAccountName );
@@ -1569,6 +1610,9 @@ void AccountServer::DeleteCharacter( UserData * pcUserData, PacketDeleteCharacte
 		// Mismatch UserID and not SQL Inject code?
 		if ( STRINGCOMPARE( pcUserData->szAccountName, psPacket->szUserID ) )
 		{
+			// Do not orphan a clan or leave stale membership counts.
+			if (CHARACTERSERVER->SQLGetCharacterClanID(psPacket->szCharname) != 0) return;
+
 			// Old Character
 			char szFilePath[ 128 ] = { 0 };
 			STRINGFORMAT( szFilePath, "Data\\CharacterDelete\\%s.chr", psPacket->szCharname );

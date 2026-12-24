@@ -456,6 +456,9 @@
     <ClInclude Include="CPartyHandler.h">
       <Filter>Header Files\Server\Handler\Party</Filter>
     </ClInclude>
+    <ClInclude Include="ClanServer.h">
+      <Filter>Header Files\Server\Handler\Party</Filter>
+    </ClInclude>
     <ClInclude Include="FriendRequestServer.h">
       <Filter>Header Files\Server\Handler\Party</Filter>
     </ClInclude>
@@ -778,6 +781,9 @@
       <Filter>Source Files\Server\Handler\Mix</Filter>
     </ClCompile>
     <ClCompile Include="CPartyHandler.cpp">
+      <Filter>Source Files\Server\Handler\Party</Filter>
+    </ClCompile>
+    <ClCompile Include="ClanServer.cpp">
       <Filter>Source Files\Server\Handler\Party</Filter>
     </ClCompile>
     <ClCompile Include="FriendRequestServer.cpp">

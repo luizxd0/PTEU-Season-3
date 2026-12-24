@@ -220,6 +220,8 @@ enum EItemID
 
 	ITEMID_QuestVamp									= 0x07010600,
 	ITEMID_QuestHoneyQuest								= 0x09020100,
+	ITEMID_QuestOil										= 0x09020200,
+	ITEMID_QuestHairGrowthSpray							= 0x07010500,
 	ITEMID_QuestRecommendationLetter					= 0x07010C00,
 	ITEMID_QuestEmptyBottle								= 0x09010100,
 	ITEMID_QuestRoyalJelly								= 0x07010400,

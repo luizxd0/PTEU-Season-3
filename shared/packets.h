@@ -366,6 +366,8 @@ enum PacketsHeader
 	PKTHDR_NetRemoveFinishedQuestData				= 0x7F000071, //game server to login server or vice versa
 	PKTHDR_NetSendItemData							= 0x7F000072, //game server to login server
 	PKTHDR_NetMimicEvent							= 0x7F000073, //game server to login server
+	PKTHDR_NetClanCreate							= 0x7F000074, // authenticated game/login request and reply
+	PKTHDR_NetResumeMorionPromotion					= 0x7F000075, // Raymon clicked after a cancelled return
 
     PKTHDR_Connected                                = 0x48470080,
 

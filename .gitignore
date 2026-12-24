@@ -35,12 +35,18 @@ __pycache__/
 *.ipch
 *.pch
 /.local/
+# Publish only the fresh-install scripts and their manifest.
 /db/*
-!/db/*.sql
+!/db/CreateDatabases.sql
+!/db/ClanDB.sql
+!/db/EventDB.sql
+!/db/GameDB.sql
+!/db/ItemDB.sql
+!/db/LogDB.sql
+!/db/ServerDB.sql
+!/db/SkillDBNew.sql
+!/db/UserDB.sql
 !/db/manifest.json
-!/db/migrations/
-/db/migrations/*
-!/db/migrations/*.sql
 *.mdf
 *.ldf
 *.ndf

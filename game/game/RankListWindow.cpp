@@ -442,15 +442,10 @@ void CRankListWindow::OnRankTopBlessButtonClick()
 			
 			if (pWindowPlayer)
 			{
-				char szClanIDIMG[MAX_PATH];
-				char szClanID[32];
-				STRINGFORMAT(szClanID, "10_%s", iClanBlessIconID);
-				STRINGFORMAT(szClanIDIMG, "save\\clanDATA\\BETA\\%s_16.bmp", iClanBlessIconID);
-
 				if (szNameClan != 0 && szClanLeader != 0)
 				{
 					pTextCharacterNick->SetText(szNameClan); // clan name
-					pImgClass->SetImage(UI::ImageLoader::LoadImage(szClanIDIMG)); // clan img
+					pImgClass->SetClanIcon(iClanBlessIconID); // clan img
 					pTextNumber->SetText(szClanLeader); // clan leader
 				}
 				
@@ -669,7 +664,7 @@ CRankListWindow::CRankListWindow()
 	//DADOS TOP BLESS
 	ZeroMemory(szNameClan, sizeof(szNameClan));
 	ZeroMemory(szClanLeader, sizeof(szClanLeader));
-	ZeroMemory(iClanBlessIconID, sizeof(iClanBlessIconID));
+	iClanBlessIconID = 0;
 
 	//DADOS TOP PVP
 	ZeroMemory(szPVPCharName, sizeof(szPVPCharName));
@@ -736,9 +731,7 @@ void CRankListWindow::HandlePacket(PacketRankingListBlessedCastle* psPacket)
 	//DADOS TOP BLESS
 	CopyMemory(szNameClan, psPacket->szNameClan, sizeof(szNameClan));
 	CopyMemory(szClanLeader, psPacket->szClanLeader, sizeof(szClanLeader));
-	char szClanID[32];
-	STRINGFORMAT(szClanID, "%06d", psPacket->iClanBlessIconID);
-	CopyMemory(iClanBlessIconID, szClanID, sizeof(iClanBlessIconID));
+	iClanBlessIconID = psPacket->iClanBlessIconID;
 }
 
 void CRankListWindow::HandlePacket(PacketRankingListByClass* psPacket)

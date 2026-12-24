@@ -83,7 +83,9 @@ const ESkillID singles[] = {
 const ESkillID buffs[] = {
     SKILLID_Vague, SKILLID_ConcentrationSA, SKILLID_PhysicalAbsorb, SKILLID_Maximize,
     SKILLID_ForceofNature, SKILLID_Windy, SKILLID_HolyBody, SKILLID_DrasticSpirit,
-    SKILLID_EnergyShield, SKILLID_HolyReflection, SKILLID_Inpes, SKILLID_AdventMigal
+    SKILLID_Zenith, SKILLID_EnchantWeapon, SKILLID_EnergyShield, SKILLID_SpiritElemental,
+    SKILLID_DancingSword, SKILLID_FireElemental, SKILLID_WizardTrance,
+    SKILLID_HolyReflection, SKILLID_Inpes, SKILLID_AdventMigal
 };
 const int MaxBuffSlots = _countof(buffs);
 
@@ -593,6 +595,8 @@ int CountHits(Skill& skill, UnitData& target)
 bool Ready(Skill* skill)
 {
     if (!skill || !skill->UseSkillFlag) return false;
+    if (skill->iID == SKILLID_WizardTrance && !WIZARDTRANCEHANDLER->HasRequiredEquipment())
+        return false;
     const auto& info = skill->sSkillInfo;
     int level = skill->iLevel - 1;
     if (info.dwUseManaPointer && CHARACTERGAME->GetCurrentMP() < ((int*)info.dwUseManaPointer)[level])
@@ -665,6 +669,7 @@ bool Rebuff(DWORD now)
     {
         Skill* buff = config.SelectedBuff(slot);
         if (!buff || SKILLMANAGERHANDLER->IsActiveBuff(buff->iID) ||
+            TIMERSKILLHANDLER->FindSkillTimer(buff->iID) ||
             (session.lastBuffAttempt[slot] && now - session.lastBuffAttempt[slot] < 8000) || !Ready(buff))
             continue;
         Release();
@@ -1319,7 +1324,7 @@ void BuffControls(Rectangle2D r, bool click)
     const int x = r.iX + 370, y = r.iY + 117, rowHeight = 32, rowStep = 33;
     int row = 0, available = 0, enabled = 0;
     for (auto& skill : USESKILLS.saUseSkill) if (EligibleBuff(skill)) ++available;
-    for (int i = 0; i < MaxBuffSlots; ++i) if (config.buffSkills[i]) ++enabled;
+    for (int i = 0; i < MaxBuffSlots; ++i) if (config.SelectedBuff(i)) ++enabled;
     if (!click)
         Label({x, r.iY + 101, 332, 14}, FormatString("%d enabled   /   %d learned", enabled, available), muted);
 

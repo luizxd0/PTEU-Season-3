@@ -903,11 +903,6 @@ void GameCore::Update( float fTime )
 				pcSkillManagerHandler->StunEffect( UNITDATA, 5 );
 		}
 
-		if ( ( iTimes % 2 ) == 0 )
-		{
-			CManageWindow::UpdateClanIcons ();
-		}
-
 		EXEVertexCache::Update();
 
 		pcMessageBalloon->Update( static_cast<float>( f1SECO ) );

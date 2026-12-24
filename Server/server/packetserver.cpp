@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanServer.h"
 #include "FriendRequestServer.h"
 #include "packetserver.h"
 #include "PartyFinderServer.h"
@@ -108,26 +109,26 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 	if (pcUserData->pcSocketData->GetSocketDataContext()->InterServerAuthed)
 		l_IsBeforeAuthPacket = true;
 
-	//if (!pcUser->PlayerAuthed && !l_IsBeforeAuthPacket)
-	//{
-	//	std::string charName = CHARACTERSERVER->GetCharacterName( pcUserData );
-	//
-	//	if ( charName.empty() )
-	//		charName = pcUserData->pcSocketData->szIP;
-	//
-	//	//INFO ( "PKTHDR_WorldLoginAuth OK: %s", charName.c_str() );
-	//	LOGSERVER->OnLogEx( USERDATATOUSER(pcUserData), ACCLOGID_CharacterLoad, "[%s][%s] Packet spoofing", (GAME_SERVER ? "GS" : "LS"), charName.c_str() );
-	//
-	//	LOGERROR( "[PLAYER] Packet spoofing %s", pcUserData->pcSocketData->szIP );
-	//
-	//	if ( pcUserData->iGameLevel != EGameLevel::GAMELEVEL_Four )
-	//	{
-	//		NETSERVER->DisconnectUser( pcUserData );
-	//
-	//		SENDPACKETBLANK( USERDATATOUSER( pcUserData ), PKTHDR_Disconnect );
-	//		WNDPROC_SOCKETCLOSE( SOCKETSERVER->GetHWND(), pcUserData->pcSocketData );
-	//	}
-	//}
+	if (GAME_SERVER && psPacket->iHeader == PKTHDR_WorldLoginAuth)
+	{
+		static_assert(sizeof(PacketWorldLoginAuth) == 140, "World login layout");
+		auto auth = static_cast<PacketWorldLoginAuth*>(psPacket);
+		if (!pcUser->PlayerAuthed && auth->iLength == sizeof(*auth) &&
+			strnlen(auth->Token, 65) == 64 && strnlen(auth->TokenPass, 65) == 64 &&
+			NETSERVER->UsePlayerWorldLoginToken(auth->Token, auth->TokenPass))
+		{
+			pcUser->PlayerAuthed = true;
+			INFO("World login accepted");
+		}
+		else
+		{
+			WARN("Invalid or expired world login grant");
+			WNDPROC_SOCKETCLOSE(SOCKETSERVER->GetHWND(), pcUserData->pcSocketData);
+		}
+		return TRUE;
+	}
+	if (GAME_SERVER && !pcUser->PlayerAuthed && !l_IsBeforeAuthPacket)
+		return TRUE;
 
 	/// Disabled packets
 	switch (psPacket->iHeader)
@@ -144,6 +145,15 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 
 	switch ( psPacket->iHeader )
 	{
+        case NativeClans::CommandCode:
+        case NativeClans::EmblemCode:
+        case NativeClans::RosterCode:
+            if (!GAME_SERVER || !pcUser || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0) return TRUE;
+            if (psPacket->iHeader == NativeClans::CommandCode && psPacket->iLength == sizeof(NativeClans::Command))
+                ClanServer::Handle(pcUser, *reinterpret_cast<NativeClans::Command*>(psPacket));
+            if (psPacket->iHeader == NativeClans::EmblemCode && psPacket->iLength == sizeof(NativeClans::Emblem))
+                ClanServer::Upload(pcUser, *reinterpret_cast<NativeClans::Emblem*>(psPacket));
+            return TRUE;
         case FriendRequests::Opcode:
         case FriendRequests::ProfileOpcode:
             if (!GAME_SERVER || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0) return TRUE;
@@ -633,6 +643,7 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 			break;
 
 		case PKTHDR_UpdateLevelClan:
+			if (psPacket->iLength != sizeof(PacketUpdateClanLevel)) return TRUE;
 			CHARACTERSERVER->OnCharacterUpdateLevelClan( pcUser, (PacketUpdateClanLevel*)psPacket );
 			break;
 

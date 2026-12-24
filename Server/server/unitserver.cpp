@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "tier4/TrialServer.h"
 #include "unitserver.h"
+#include "ClanServer.h"
 #include "unitdataserver.h"
 #include "Logger.h"
 
@@ -489,7 +490,7 @@ BOOL UnitServer::OnUnitNpcClick( User * pcUser, UnitData * pcUnitData )
 	{
 		DEBUG ( "pcUnitData->sUnitInfo.iClanController" );
 
-		SENDPACKETBLANK ( pcUser, PKTHDR_OpenClanMenu );
+		ClanServer::OpenNpc(pcUser, pcUnitData);
 	}
 
 	//Blessed Castle Info NPC
@@ -1065,7 +1066,11 @@ BOOL UnitServer::HandleKill( UnitData * pcUnitData, UserData * pcUserData, int i
 					bIsBoss ? EItemSource::BossKill : EItemSource::MonsterKill,
 					EVENTSERVER->IsEventMimicMonster(pcUnitData) ? nullptr : pcUser );
 
-				if ( (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_Quest) || (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_MorionT2Quest) )
+				// Promotion ingredients go through the solo quest roll and login inventory checks below.
+				if (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_MorionT2Quest)
+					continue;
+
+				if (sLootItem.sItem.sItemID.ToItemType() == ITEMTYPE_Quest)
 				{
 					ITEMSERVER->SendItemData( pcUserData, &sLootItem.sItem );
 					break;
@@ -1114,7 +1119,11 @@ BOOL UnitServer::HandleKill( UnitData * pcUnitData, UserData * pcUserData, int i
 
 			if (LOOTSERVER->GetRandomItemForMonster(pcUnitData, pcUser, &sItemLoot.sItem))
 			{
-				if ( ( sItemLoot.sItem.sItemID.ToItemType() == ITEMTYPE_Quest ) || ( sItemLoot.sItem.sItemID.ToItemType() == ITEMTYPE_MorionT2Quest ) )
+				// Promotion ingredients go through the solo quest roll and login inventory checks below.
+				if (sItemLoot.sItem.sItemID.ToItemType() == ITEMTYPE_MorionT2Quest)
+					continue;
+
+				if (sItemLoot.sItem.sItemID.ToItemType() == ITEMTYPE_Quest)
 				{
 					DEBUGSTATUS( "Sending quest item: %s", sItemLoot.sItem.szItemName );
 					ITEMSERVER->SendItemData( pcUserData, &sItemLoot.sItem, TRUE );

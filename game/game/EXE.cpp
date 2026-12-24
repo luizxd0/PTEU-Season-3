@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "EXE.h"
 #include "AutoPlay.h"
 #include "QuestWindow.h"
@@ -1397,6 +1398,15 @@ BOOL RenderGameState()
 	}
 
 
+	// Resolve expired chat and emotes before choosing between a nameplate and
+	// a speech balloon. Clearing them later left a frame with neither.
+	if (UNITDATA->szMessage[0] && (UNITDATA->dwMessageEndTime < TICKCOUNT ||
+		(UNITDATA->szMessage[0] == 'e' && UNITDATA->szMessage[1] >= '0' &&
+		 UNITDATA->szMessage[1] <= '9' && !UNITDATA->szMessage[2])))
+		UNITDATA->szMessage[0] = 0;
+
+	// Legacy character updates can overwrite iClanID between roster syncs.
+	const int localIcon = ClanClient::Loaded() ? ClanClient::Members().icon : UNITDATA->sCharacterData.iClanID;
 	if (SETTINGSHANDLER->GetModel()->GetSettings().bShowNameAboveHead)
 	{
 		UnitData* pcUnitData = UNITDATA;
@@ -1416,6 +1426,12 @@ BOOL RenderGameState()
 			MESSAGEBALLOON->SetColor(D3DCOLOR_XRGB(255, 255, 255));
 			MESSAGEBALLOON->AddCharTitleText(pcUnit->szTitle, pcUnit->sTitleRarity);
 			MESSAGEBALLOON->SetMessage(pcUnitData->GetName());
+			char* clan = nullptr;
+			if (auto icon = ClanClient::Badge(localIcon, &clan))
+			{
+				MESSAGEBALLOON->SetClanIconTexture(icon);
+				MESSAGEBALLOON->SetClanName(FormatString("[%s]", clan));
+			}
 			MESSAGEBALLOON->Render(pcUnitData->sRenderPoint.iX, pcUnitData->rRenderRectangle.top + iY - 10, RESOLUTION_WIDTH, RESOLUTION_HEIGHT, 0, 0);
 		}
 
@@ -1507,7 +1523,7 @@ BOOL RenderGameState()
 				if ( UNITDATA_FOCUSED == pc || UNITDATA_HOVER == pc ||
 					(pc->sCharacterData.iType == CHARACTERTYPE_NPC && pc->sRenderPoint.iZ < (64 * 64 * 256)) ||
 					(pc->GetCurrentHealth() > 0 && pc->sCharacterData.iType == CHARACTERTYPE_Monster && pc->sCharacterData.iMonsterType == MONSTERTYPE_Summon) ||
-					(pc->sCharacterData.iClanID && pc->sCharacterData.iClanID == UNITDATA->sCharacterData.iClanID) ||
+					(pc->sCharacterData.iClanID && pc->sCharacterData.iClanID == localIcon) ||
 					pc->iBellatraCrown || pc->PartyFlag )
 				{
 					CHARACTERMESSAGE[CHARACTERMESSAGE_COUNT++] = pc;
@@ -1536,22 +1552,8 @@ BOOL RenderGameState()
 		DAMAGEINFOHANDLER->RenderUnitDamageInfo ( UNIT );
 	}
 
-	if ( UNITDATA->szMessage[0] )
-	{
-		if ( UNITDATA->dwMessageEndTime < TICKCOUNT )
-			UNITDATA->szMessage[0] = 0;
-		else if( (lstrlenA(UNITDATA->szMessage) == 2 && UNITDATA->szMessage[0] == 'e') && isdigit(UNITDATA->szMessage[1]) )
-			UNITDATA->szMessage[0] = 0;
-		else
-			CHARACTERMESSAGE[CHARACTERMESSAGE_COUNT++] = UNITDATA;
-	}
-	else
-	{
-		if ( UNITDATA->iPersonalShop )
-		{
-			CHARACTERMESSAGE[CHARACTERMESSAGE_COUNT++] = UNITDATA;
-		}
-	}
+	if (UNITDATA->szMessage[0] || UNITDATA->iPersonalShop)
+		CHARACTERMESSAGE[CHARACTERMESSAGE_COUNT++] = UNITDATA;
 
 	if ( CHARACTERMESSAGE_COUNT > 0 )
 	{
@@ -1647,34 +1649,12 @@ BOOL RenderGameState()
 				bSelected = TRUE;
 		}
 
-		EXESurfaceOld * psTextureClanIcon = NULL;
-		char * pszClanName = NULL;
-		DWORD dwClanBit = 0;
-
-		ClanInfo * psClanInfo = (ClanInfo*)0x03AA4608;
-
-		if ( pc->sCharacterData.iClanID )
-		{
-			if ( pc == UNITDATA )
-			{
-				psTextureClanIcon = (EXESurfaceOld*)READDWORD( 0x03B18BC4 );
-				pszClanName = (char*)0x03B17984;
-			}
-			else if ( pc->iClanInfoIndex >= 0 )
-			{
-				psTextureClanIcon = psClanInfo[pc->iClanInfoIndex].psTexture32;
-				pszClanName = psClanInfo[pc->iClanInfoIndex].sHeader.szClanName;
-			}
-		}
+		char* pszClanName = nullptr;
+		const int icon = pc == UNITDATA ? localIcon : pc->sCharacterData.iClanID;
+		auto psTextureClanIcon = pc->IsPlayer() ? ClanClient::Badge(icon, &pszClanName) : nullptr;
 
 		if ( ((pc->szMessage[0] || pc->iPersonalShop) && (pc->sRenderPoint.iZ < (64 * 32 * 256)) || pc == UNITDATA) )
 		{
-			if ( pszClanName && pc != UNITDATA_FOCUSED && pc != UNITDATA_HOVER )
-			{
-				if ( UNITDATA->sCharacterData.iClanID == 0 || pc->sCharacterData.iClanID != UNITDATA->sCharacterData.iClanID )
-					pszClanName = NULL;
-			}
-
 			if ( pc->szMessage[0] )
 			{
 				//Draw Box...
@@ -4210,18 +4190,6 @@ BOOL ClientUnitDataUpdate( UnitData * pcUnitData )
 
 	if ( pcUnitData->bNoDeath )
 		pcUnitData->bNoDeath--;
-
-	if ( pcUnitData->sCharacterData.iClanID )
-	{
-		if (pcUnitData->iClanInfoIndex < 0)
-		{
-			if (pcUnitData->dwClanUpdateTime && ((pcUnitData->dwClanUpdateTime + (60 * 1000)) < TICKCOUNT))
-			{
-				pcUnitData->iClanInfoIndex = CALL_WITH_ARG1(0x0065B900, pcUnitData->sCharacterData.iClanID);
-				pcUnitData->dwClanUpdateTime = TICKCOUNT;
-			}
-		}
-	}
 
 	//pcUnitData->iLoopCounter++;
 	//pcUnitData->iFrameCounter++;

@@ -132,9 +132,6 @@ BOOL Game::Initialize()
 	DX::Sound_ptr pSound = std::make_shared<DX::Sound>();
 	pSound->CreateDevices();
 
-	DeleteClanTag("Babel");
-	DeleteClanTag("Seasonal");
-
 	DX::Graphic::ResolutionChange( TRUE, iScreenWidth, iScreenHeight ); 
 
 	// Initialize the windows api.
@@ -228,7 +225,9 @@ BOOL Game::Initialize()
 
 HINTERNET WINAPI Game::InternetOpenUrlClan( HINTERNET hInternet, LPCTSTR lpszUrl, LPCTSTR lpszHeaders, DWORD dwHeadersLength, DWORD dwFlags, DWORD_PTR dwContext )
 {
-	return InternetOpenUrlA( hInternet, lpszUrl, "Accept: */*\r\n\r\n", lstrlenA( "Accept: */*\r\n\r\n" ), INTERNET_FLAG_DONT_CACHE, NULL );
+	// Clan traffic uses the game socket. Fail old executable callbacks locally.
+	SetLastError(ERROR_INTERNET_DISCONNECTED);
+	return nullptr;
 }
 
 void Game::OnSetRGBATimer()
@@ -450,42 +449,6 @@ void Game::ShutdownWindow()
 	// Remove the application instance.
 	UnregisterClassA( lpAppName, hInst );
 	hInst = NULL;
-}
-
-void Game::DeleteClanTag(std::string serverName)
-{
-	WIN32_FIND_DATA sFindData;
-	char szFileName[256] = { 0 };
-	HANDLE hFile = NULL;
-	STRINGCOPY( szFileName, FormatString("save\\clanDATA\\%s\\*.bmp", serverName.c_str()));
-
-	char szPath[512] = { 0 };
-
-	if ( hFile = FindFirstFileA( szFileName, &sFindData ) )
-	{
-		do
-		{
-			STRINGFORMAT( szPath, "save\\clanDATA\\%s\\%s", serverName.c_str (), sFindData.cFileName );
-			DeleteFileA( szPath );
-		}
-		while ( FindNextFileA( hFile, &sFindData ) );
-
-		FindClose( hFile );
-	}
-
-	STRINGCOPY( szFileName, FormatString("save\\clanDATA\\%s\\*.rep", serverName.c_str ()) );
-
-	if ( hFile = FindFirstFileA( szFileName, &sFindData ) )
-	{
-		do
-		{
-			STRINGFORMAT( szPath, "save\\clanDATA\\%s\\%s", serverName.c_str (), sFindData.cFileName );
-			DeleteFileA( szPath );
-		}
-		while ( FindNextFileA( hFile, &sFindData ) );
-
-		FindClose( hFile );
-	}
 }
 
 void Game::SetHardwareID( const char * pszHardwareID )

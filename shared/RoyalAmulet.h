@@ -53,7 +53,6 @@ namespace RoyalAmulet
         book.bNumOfReqMonsters = 1;
         book.saReqMonstersCounts[0] = 0;
         strcpy_s(book.szaReqMonsterNames[0], forLevel(level).name);
-        book.szStartText[0] = 0;
-        strcpy_s(book.szTipText, "Bring one Royal Amulet to your Skill Master.");
+        describe(book.szDescription, sizeof(book.szDescription), level);
     }
 }

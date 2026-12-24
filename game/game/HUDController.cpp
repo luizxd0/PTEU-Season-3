@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "SocialWindow.h"
 #include "HUDController.h"
 
@@ -49,7 +50,7 @@ void HUDController::OnSelectTargetMenu()
 		else if( iMenuID == 4 )	//Request Raid
 			PARTYHANDLER->ProcessPacket( &PacketRequestRaid( TARGET_UNITDATA->sCharacterData.iID ) );
 		else if( iMenuID == 5 )	//Invite Clan
-			CALL_WITH_ARG1( 0x0065CFA0, (DWORD)TARGET_UNITDATA );
+			ClanClient::Invite(TARGET_UNITDATA->GetName());
 	}
 }
 
@@ -227,115 +228,22 @@ BOOL HUDController::UpdateTargetInfo( UnitData * pcUnitData )
 		bSameTarget = TRUE;
 
 
-	ClanInfo * psClanInfo = (ClanInfo*)0x03AA4608;
-
-	if ( bSameTarget == FALSE )
+	int icon = pcUnitData->IsPlayer() ? pcUnitData->sCharacterData.iClanID : 0;
+	char* clanName = nullptr;
+	ClanClient::Badge(icon, &clanName);
+	auto info = pWindowTarget->GetElement<UI::Window>(WINDOWID_TargetInfo);
+	if (info)
 	{
-		bLoadClan16 = FALSE;
-		bLoadClan32 = FALSE;
+		if (clanName) info->Show();
+		else info->Hide();
+		info->GetElement<UI::Text>(TEXTID_TargetInfo)->SetText(clanName ? clanName : "");
+		info->GetElement<UI::ImageBox>(IMAGEID_ClanIcon)->SetClanIcon(icon);
 	}
-
-	//Force reload of 16x16 clan icon
-	if (pcUnitData->sCharacterData.iClanID &&
-		pcUnitData->iClanInfoIndex > 0 &&
-		psClanInfo[pcUnitData->iClanInfoIndex].psTexture16 == NULL)
+	auto details = pWindowTarget->GetElement<UI::Window>(WINDOWID_CharacterInfo);
+	if (details)
 	{
-		bLoadClan16 = FALSE;
-	}
-
-	//Clan Name and Icon
-	auto pWindowTargetInfo = pWindowTarget->GetElement<UI::Window>( WINDOWID_TargetInfo );
-	if ( pcUnitData->sCharacterData.iClanID && pcUnitData->iClanInfoIndex > 0 && pWindowTargetInfo && (bLoadClan16 == FALSE) )
-	{
-		pWindowTargetInfo->Show();
-
-		//Clan Name
-		auto pTextTargetInfo = pWindowTargetInfo->GetElement<UI::Text>( TEXTID_TargetInfo );
-		if ( pTextTargetInfo )
-			pTextTargetInfo->SetText( psClanInfo[pcUnitData->iClanInfoIndex].sHeader.szClanName );
-
-		//Clan Icon
-		auto pImageClanIcon = pWindowTargetInfo->GetElement<UI::ImageBox>( IMAGEID_ClanIcon );
-		if ( pImageClanIcon )
-		{
-			if ( psClanInfo[pcUnitData->iClanInfoIndex].psTexture16 )
-			{
-				if ( FILEEXIST( psClanInfo[pcUnitData->iClanInfoIndex].psTexture16->sTexture.szName ) )
-				{
-					if ( pImageClanIcon->GetImage() )
-						UI::ImageLoader::DeleteImage( pImageClanIcon->GetImage() );
-
-					pImageClanIcon->SetImage( UI::ImageLoader::LoadImage( psClanInfo[pcUnitData->iClanInfoIndex].psTexture16->sTexture.szName ) );
-
-					bLoadClan16 = TRUE;
-				}
-			}
-			else
-			{
-				//Status = 1 = downloading
-				//Check if it's stuck here. If so, put status to 3 (error)
-				//To force redownload
-				if (psClanInfo[pcUnitData->iClanInfoIndex].iStatus == 1)
-				{
-					auto it = ClanIconRedownloadCheck.find(pcUnitData->iClanInfoIndex);
-
-					if (it == ClanIconRedownloadCheck.end())
-					{
-						ClanIconRedownloadCheck.insert(std::make_pair(pcUnitData->iClanInfoIndex, TICKCOUNT));
-					}
-
-					else
-					{
-						DWORD dwLastTick = it->second;
-
-						//Downloading status (1) for > 1 seconds...?
-						//Likely something went wrong. Restart download
-						if ((TICKCOUNT - dwLastTick) > (2 * 1000))
-						{
-							it->second = TICKCOUNT;
-
-							psClanInfo[pcUnitData->iClanInfoIndex].sHeader.szClanTexture[0] = { 0 }; //clear ClanMark_Num so that it will invalidate the clan info
-
-							//then force update
-							pcUnitData->iClanInfoIndex = CALL_WITH_ARG1(0x0065B900, pcUnitData->sCharacterData.iClanID);
-							pcUnitData->dwClanUpdateTime = TICKCOUNT;
-
-							//DEBUG("psClanInfo setting status to 3 for clan: %d", pcUnitData->sCharacterData.iClanID);
-						}
-					}
-				}
-			}
-		}
-	}
-	else if (pWindowTargetInfo)
-	{
-		pWindowTargetInfo->Hide();
-	}
-
-	//Clan Info
-	auto pCharacterInfoWindow = pWindowTarget->GetElement<UI::Window>( WINDOWID_CharacterInfo );
-	if ( pCharacterInfoWindow && (bLoadClan32 == FALSE) )
-	{
-		auto pImageClanIcon = pCharacterInfoWindow->GetElement<UI::ImageBox>( IMAGEID_ClanIcon );
-		if ( pImageClanIcon )
-		{
-			if ( psClanInfo[pcUnitData->iClanInfoIndex].psTexture32 )
-			{
-				if ( FILEEXIST( psClanInfo[pcUnitData->iClanInfoIndex].psTexture32->sTexture.szName ) )
-				{
-					if ( pImageClanIcon->GetImage() )
-						UI::ImageLoader::DeleteImage( pImageClanIcon->GetImage() );
-
-					pImageClanIcon->SetImage( UI::ImageLoader::LoadImage( psClanInfo[pcUnitData->iClanInfoIndex].psTexture32->sTexture.szName ) );
-
-					bLoadClan32 = TRUE;
-				}
-			}
-		}
-
-		auto pTextClanInfo = pCharacterInfoWindow->GetElement<UI::Text>( TEXTID_ClanInfo );
-		if ( pTextClanInfo )
-			pTextClanInfo->SetText( trim( std::string( psClanInfo[pcUnitData->iClanInfoIndex].sHeader.szClanText ) ) );
+		details->GetElement<UI::ImageBox>(IMAGEID_ClanIcon)->SetClanIcon(icon);
+		details->GetElement<UI::Text>(TEXTID_ClanInfo)->SetText(clanName ? clanName : "");
 	}
 
 	//Same Target? So don't update it
@@ -395,7 +303,7 @@ BOOL HUDController::UpdateTargetInfo( UnitData * pcUnitData )
 				pDropdownMenu->AddOption( pDropdownMenu->MakeOption( "Raid", Rectangle2D( 13, 5, 77, 18 ), FALSE, -1, D3DCOLOR_XRGB( 230, 180, 150 ) ), FALSE, 4 );
 		}
 		//It's a Clan Leader? So show the option to invite for clan
-		if ( (READDWORD( 0x3B17830 ) == 101 || READDWORD( 0x3B17830 ) == 104) && !pcUnitData->sCharacterData.iClanID )
+		if ( ClanClient::Leader() && pcUnitData->IsPlayer() && !pcUnitData->sCharacterData.iClanID )
 			pDropdownMenu->AddOption( pDropdownMenu->MakeOption( "Clan", Rectangle2D( 13, 5, 77, 18 ), FALSE, -1, D3DCOLOR_XRGB( 230, 180, 150 ) ), FALSE, 5 );
 	}
 

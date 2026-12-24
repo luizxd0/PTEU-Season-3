@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "BlessCastleHandler.h"
 
 typedef BOOL( __cdecl *tfnWarpField ) (int iFieldID, int * piX, int * piZ);
@@ -283,12 +284,12 @@ void CBlessCastleHandler::Render()
 						auto pClanIcon = pWindowRanking->GetElement<UI::ImageBox>( IMAGEID_ClanIcon1 + i );
 						auto pClanName = pWindowRanking->GetElement<UI::Text>( TEXTID_ClanName1 + i );
 						auto pClanValue = pWindowRanking->GetElement<UI::Text>( TEXTID_ClanValue1 + i );
-						if( pClanIcon && pClanName && pClanValue && psClanData->szClanName[0] != 0 )
+						if (pClanIcon && pClanName && pClanValue)
 						{
-							/*if( psClanData->psTexture )
-								pClanIcon->SetTexture( psClanData->psTexture->iReferenceCount ? psClanData->psTexture->sTexture.pcD3DTexture : NULL );*/
-
-							pClanName->SetText( psClanData->szClanName );
+							char* name = nullptr;
+							ClanClient::Badge(psClanData->iClanID, &name);
+							pClanIcon->SetClanIcon(psClanData->iClanID);
+							pClanName->SetText(name ? name : psClanData->szClanName);
 							pClanName->SetColor( dwTextColor );
 
 							pClanValue->SetTextEx( "%d", psClanData->iScore );

@@ -116,7 +116,6 @@ public:
 	virtual ~BellatraServer();
 
 	void										SendFullCrownDataToAllUsers();
-	void										SyncOldClanTablesWithNew();
 	void										UpdateCrownClanIDs();
 
 	void										SetSoloCrownHumorMode(BOOL b) { bUseSoloCrownHumor = b; }

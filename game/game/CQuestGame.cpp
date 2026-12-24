@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../shared/MorionPromotion.h"
 #include "CQuestGame.h"
 #include "../../shared/RoyalAmulet.h"
 
@@ -209,6 +210,25 @@ int CQuestGame::OnRenderTimer( Skill * psSkillData )
 
 			if ( pc->GetItemsReq( 0 ) > 0 )
 			{
+				// Only show the ingredient counter until the player has made the product.
+				const auto* recipe = MorionPromotion::Delivery(pc->GetID());
+				if (recipe)
+				{
+					auto& description = psSkillData->sSkillInfo.szDescription;
+					if (ITEMHANDLER->GetItemAmountByCode(recipe->product))
+						STRINGCOPY(description, recipe->handIn);
+					else
+					{
+						STRINGCOPY(description, recipe->ingredient == ITEMID_QuestHoneyQuest
+							? "Collect 9 Honey from BeeDogs in Forest of Spirits. Age the Empty Bottle with all 9 at Moriph to make Royal Jelly for Molly."
+							: "Collect 7 Oil from Devilish Trees in Forest of Spirits. Age the Empty Bottle with all 7 at Moriph to make Hair Growth Spray for Defrain.");
+						SKILLMANAGERHANDLER->AddSkillInfo(1, "%s:\r", recipe->ingredientName);
+						SKILLMANAGERHANDLER->AddSkillInfo(2, "%d/%d\r",
+							ITEMHANDLER->GetItemAmountByCode(recipe->ingredient), recipe->amount);
+						++iLineCount;
+					}
+					continue;
+				}
 				if ( RoyalAmulet::isQuest( pc->GetID() ) )
 				{
 					const int level = UNITDATA->sCharacterData.iLevel;
@@ -360,6 +380,9 @@ BOOL CQuestGame::Tick1s()
 
 void CQuestGame::HandlePacket( PacketQuestNPCOpen * psPacket )
 {
+	if (psPacket->iType == 2 && MorionPromotion::Delivery(psPacket->iID))
+		CancelFinishQuest();
+
 	if ( RoyalAmulet::isQuest( psPacket->iID ) && ( psPacket->iType == 1 || psPacket->iType == 2 ) )
 		RoyalAmulet::describe( psPacket->szMessage, sizeof( psPacket->szMessage ), UNITDATA->sCharacterData.iLevel );
 
@@ -449,7 +472,6 @@ void CQuestGame::HandlePacket( PacketQuestStartData * psPacket )
 		QUESTBOOKHANDLER->SetCurrentViewingQuestID( psPacket->iID );
 
 	QUESTBOOKHANDLER->BuildQuestList(); //force rebuild
-	QUESTBOOKHANDLER->RebuildCurrentQuestDataView();
 }
 
 void CQuestGame::HandlePacket( PacketQuestNPCItemList * psPacket )
@@ -591,7 +613,7 @@ void CQuestGame::HandlePacket( PacketDynamicQuestOpen * psPacket )
 
 void CQuestGame::ProcessPacket( PacketQuestNPCAccept * psPacket )
 {
-	if ( dwAcceptQuestTime > TICKCOUNT )
+	if ( dwAcceptQuestTime > TICKCOUNT && !MorionPromotion::Delivery(psPacket->iID) )
 		return;
 
 	psPacket->iLength = sizeof( PacketQuestNPCAccept );

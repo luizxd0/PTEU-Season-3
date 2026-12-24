@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "questserver.h"
 #include "QuestWeaponRecord.h"
+#include "../../shared/MorionPromotion.h"
 #include "Logger.h"
 #include "tier4/TrialServer.inl"
 
@@ -520,9 +521,135 @@ const std::string QuestServer::GetQuestWaitMessage( EQuestType eQuestType )
 	return "";
 }
 
+namespace MorionPromotion
+{
+	static bool HasProduct(User* user, const Recipe& recipe)
+	{
+		for (const auto& item : user->pcUserData->sIntentoryItems)
+			if (item.iItemID == recipe.product) return true;
+		return false;
+	}
+
+	static bool Eligible(User* user, int id, BOOL explain)
+	{
+		if (!IsStep(id))
+			return true;
+		if (user->pcUserData->sCharacterData.iRank != CHARACTERRANK_Rank1 ||
+			user->GetQuestStatus(Promotion) != EQuestUserStatus::NotStarted)
+			return false;
+
+		for (const auto& route : Recipes)
+		{
+			const auto delivery = user->GetQuestStatus(route.delivery);
+			if (delivery == EQuestUserStatus::Done) return id == Promotion;
+			if (delivery != EQuestUserStatus::NotStarted) return false;
+			const auto intro = user->GetQuestStatus(route.introduction);
+			if (intro != EQuestUserStatus::NotStarted)
+				return intro == EQuestUserStatus::Done && id == route.delivery;
+		}
+
+		if (id == Promotion || Delivery(id)) return false;
+		// Only the login server has the character record when accepting.
+		if (LOGIN_SERVER)
+		{
+			auto record = reinterpret_cast<PacketCharacterRecordData*>(user->pcUserData->psCharacterFile);
+			if (!record || record->iLength < offsetof(PacketCharacterRecordData, baData))
+			{
+				if (explain) CHATSERVER->SendTitleBox(user, "Unable to check Tier 1 skills. Please reconnect.");
+				return false;
+			}
+			for (int i = 0; i < 4; ++i)
+				if (!record->sCharacterSaveData.sSkillInfo.baSkillPoints[i])
+				{
+					if (explain) CHATSERVER->SendTitleBox(user, "Learn all four Tier 1 skills before starting this trial.");
+					return false;
+				}
+		}
+		return true;
+	}
+
+	static bool OnTalk(QuestServer* server, User* user, int npc)
+	{
+		const auto& character = user->pcUserData->sCharacterData;
+		if ((npc != Raymon && npc != Recipes[0].npc && npc != Recipes[1].npc) ||
+			character.iRank != CHARACTERRANK_Rank1 || character.iLevel < 20 ||
+			GetCharacterRace(character.iClass) != CHARACTERRACE_Morion)
+			return false;
+
+		if (npc == Raymon)
+		{
+			if (user->GetQuestStatus(Promotion) == EQuestUserStatus::Completed)
+			{
+				server->SendNpcQuestMessage(user, Promotion, 3);
+				return true;
+			}
+			if (server->TryTakeAvaliableQuest(user, Promotion, npc))
+			{
+				// The return was cancelled or never registered. The login server must
+				// register it before sending Raymon's conclusion on the same socket.
+				NETSERVER->SendCommandToLoginServer(PKTHDR_NetResumeMorionPromotion, user->GetID(), user->iCharacterID);
+				return true;
+			}
+		}
+
+		for (const auto& route : Recipes)
+		{
+			auto intro = user->GetQuestStatus(route.introduction);
+			if (intro == EQuestUserStatus::NotStarted) continue;
+			auto delivery = user->GetQuestStatus(route.delivery);
+			if (delivery == EQuestUserStatus::Done) return false;
+			if (npc == Raymon)
+			{
+				if (delivery == EQuestUserStatus::Completed)
+					CHATSERVER->SendChat(user, CHATCOLOR_White, route.handIn);
+				else
+					CHATSERVER->SendChat(user, CHATCOLOR_White, route.directions);
+				return false;
+			}
+			if (npc != route.npc) return false;
+			if (intro == EQuestUserStatus::Completed)
+				server->SendNpcQuestMessage(user, route.introduction, 3);
+			else if (delivery == EQuestUserStatus::InProgress)
+			{
+				// Forward to the login server, which checks for an existing bottle or product.
+				ITEMSERVER->SendItemData(user, ITEMID_QuestEmptyBottle, EItemSource::QuestKill);
+				server->SendNpcQuestMessage(user, route.delivery, 2);
+			}
+			else if (delivery == EQuestUserStatus::Completed)
+				server->SendNpcQuestMessage(user, route.delivery, 3);
+			else if (server->TryTakeAvaliableQuest(user, route.delivery, npc))
+				server->SendNpcQuestMessage(user, route.delivery, 1);
+			else
+				return false;
+			return true;
+		}
+		if (npc != Raymon) return false;
+		const int id = Recipes[Dice::RandomI(0, 1)].introduction;
+		if (!server->TryTakeAvaliableQuest(user, id, npc)) return false;
+		server->SendNpcQuestMessage(user, id, 1);
+		return true;
+	}
+}
+
+// This is the last leg of the accepted trial. Start it through the normal
+// quest path, but only an interaction with Raymon should open the rank-up.
+void QuestServer::StartMorionReturn(User* user, bool atRaymon)
+{
+	if (!LOGIN_SERVER || !user || !user->IsValidAndInGame()) return;
+	const int id = MorionPromotion::Promotion;
+	if (MorionPromotion::Eligible(user, id, FALSE))
+	{
+		PacketQuestNPCAccept start(id);
+		HandlePacket(user, &start);
+	}
+	if (atRaymon && user->GetQuestStatus(id) == EQuestUserStatus::Completed)
+		SendNpcQuestMessage(user, id, 3);
+}
+
 BOOL QuestServer::TryTakeAvaliableQuest( User * pcUser, int iQuestID, int iNPCID, BOOL bSendMessage )
 {
-	if ( !Tier4Trial::eligible( pcUser, iQuestID, bSendMessage ) )
+	if ( !MorionPromotion::Eligible( pcUser, iQuestID, bSendMessage ) ||
+		 !Tier4Trial::eligible( pcUser, iQuestID, bSendMessage ) )
 		return FALSE;
 
 	auto it = mQuests.find( iQuestID );
@@ -1863,6 +1990,7 @@ BOOL QuestServer::SQLStartQuest( User * pcUser, int iQuestID )
 	{
 		if ( bInsert )
 		{
+			BOOL inserted = FALSE;
 			if ( pcDB->Prepare( "INSERT INTO CharacterQuest([QuestID],[QuestRewardID],[CharacterID],[AccountName],[CharacterName],[StartDate],[EndDate],[MonsterCount],[ItemCount],[TimeLeft],[Counter]) VALUES (?,?,?,?,?,GETDATE(),NULL,?,?,?,1)" ) )
 			{
 				pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iQuestID );
@@ -1874,10 +2002,13 @@ BOOL QuestServer::SQLStartQuest( User * pcUser, int iQuestID )
 				pcDB->BindParameterInput( 7, PARAMTYPE_String, szItemC, STRLEN( szItemC ) );
 				pcDB->BindParameterInput( 8, PARAMTYPE_Integer, &dwTime );
 
-				if ( !pcDB->Execute() )
-				{
-					WARN( "[SQLStartQuest] Failed to insert quest %d for %s (character id %d)", iQuestID, CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ), pcUser->iCharacterID );
-				}
+				inserted = pcDB->Execute();
+			}
+			if (!inserted)
+			{
+				WARN( "[SQLStartQuest] Failed to insert quest %d for %s (character id %d)", iQuestID, CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ), pcUser->iCharacterID );
+				pcDB->Close();
+				return FALSE;
 			}
 		}
 		else
@@ -1899,6 +2030,7 @@ BOOL QuestServer::SQLStartQuest( User * pcUser, int iQuestID )
 	else
 	{
 		WARN( "[SQLStartQuest] Failed to open UserDB connection for quest %d", iQuestID );
+		return FALSE;
 	}
 
 	return TRUE;
@@ -1939,6 +2071,8 @@ BOOL QuestServer::OnLoadUser( User * pcUser )
 	HandleFinishedWarpGateQuestUser( pcUser );
 	HandleFinishedRankupQuestUser( pcUser );
 	HandleLoadQuests( pcUser );
+	// Recover characters who dismissed the old offer after handing in their item.
+	StartMorionReturn(pcUser, false);
 
 	pcUser->bQuestLoaded = TRUE;
 
@@ -1974,7 +2108,7 @@ void QuestServer::LoadNPCQuests()
 	if (pcDB->Open())
 	{
 		//Other NPC quest givers
-		if (pcDB->Prepare("SELECT QL.ID,QL.NPCID,QL.ProgressNPCID,QL.ConclusionNPCID,QL.QuestType,QL.MinLevel,QL.MaxLevel,QL.MapID,QL.Multiple,QL.PVP,QL.AutoStartQuestID,QL.RequiredQuestIDs,QL.InclusionQuestIDs,QL.ClassRestriction,QL.MonsterID,QRL.MonsterQuantities,QL.RequiredItems,QRL.RequiredDropQuantities,QRL.ItemRewardSelect,QRL.ItemsReward,QRL.ItemsRewardQuantities,QRL.ExtraRewardType,QRL.ExtraRewardValues,QRL.EXPReward,QRL.EXPPotBonus,QRL.EXPLevelDifference,QL.Name FROM QuestList AS QL INNER JOIN QuestRewardList AS QRL ON QRL.QuestID = QL.ID") &&
+		if (pcDB->Prepare("SELECT QL.ID,QL.NPCID,QL.ProgressNPCID,QL.ConclusionNPCID,QL.QuestType,QL.MinLevel,QL.MaxLevel,QL.MapID,QL.Multiple,QL.PVP,QL.AutoStartQuestID,QL.RequiredQuestIDs,QL.InclusionQuestIDs,QL.ClassRestriction,QL.MonsterID,QRL.MonsterQuantities,QL.RequiredItems,QRL.RequiredDropQuantities,QRL.ItemRewardSelect,QRL.ItemsReward,QRL.ItemsRewardQuantities,QRL.ExtraRewardType,QRL.ExtraRewardValues,QRL.EXPReward,QRL.EXPPotBonus,QRL.EXPLevelDifference,QL.Name,QRL.ASMQuestBit,QL.ShortDescription FROM QuestList AS QL INNER JOIN QuestRewardList AS QRL ON QRL.QuestID = QL.ID") &&
 			pcDB->Execute())
 		{
 			char szRequiredQuestIDs[64] = { 0 };
@@ -1994,7 +2128,7 @@ void QuestServer::LoadNPCQuests()
 			int iProgressID;
 			int iCompleteID;
 			int iQuestType;
-			int iASMQuestBit;
+			int iASMQuestBit = 0;
 
 			while (pcDB->Fetch())
 			{
@@ -2027,6 +2161,8 @@ void QuestServer::LoadNPCQuests()
 				pcDB->GetData(25, PARAMTYPE_Integer, &lsQuestData.bEXPPotBonus);
 				pcDB->GetData(26, PARAMTYPE_Integer, &lsQuestData.iExpLEvelDiff);
 				pcDB->GetData(27, PARAMTYPE_String, lsQuestData.szQuestName, _countof(lsQuestData.szQuestName));
+				pcDB->GetData(28, PARAMTYPE_Integer, &iASMQuestBit);
+				pcDB->GetData(29, PARAMTYPE_String, lsQuestData.szQuestBookDescription, _countof(lsQuestData.szQuestBookDescription));
 
 				lsQuestData.iQuestID = iQuestID;
 				lsQuestData.iASMQuestBit = static_cast<EAsmQuestBit>(iASMQuestBit);
@@ -2646,6 +2782,9 @@ BOOL QuestServer::OnClickNPC( User * pcUser, int iNpcID, int iAutoStartQuestID)
 	}
 
 
+	if ( iAutoStartQuestID == -1 && MorionPromotion::OnTalk( this, pcUser, iNpcID ) )
+		return TRUE;
+
 	if ( Tier4Trial::master( this, pcUser, iNpcID, iAutoStartQuestID ) )
 		return TRUE;
 
@@ -2793,17 +2932,6 @@ void QuestServer::HandlePacket( User * pcUser, PacketSyncFinishedQuestData * psP
 /// <summary>
 /// Received on login server side
 /// </summary>
-static BOOL QuestHasItemInInventory( UserData * pcUserData, DWORD dwItemID )
-{
-	for ( int i = 0; i < 316; i++ )
-	{
-		if ( (DWORD)pcUserData->sIntentoryItems[i].iItemID == dwItemID )
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
 // Grant the weapon on Part 2 registration, including a restart or login
 // after legacy cancellation. The completed Vamp quest stays completed.
 static void QuestEnsureTier3Weapon( User * pcUser, int id )
@@ -2829,24 +2957,6 @@ static void QuestEnsureTier3Weapon( User * pcUser, int id )
 		ITEMSERVER->SendItemData( pcUser->pcUserData, &weapon, TRUE );
 		QUESTSERVER->HandleQuestMonsterNameRequest( pcUser, weapon.uQuestMonId );
 	}
-}
-
-//Rank Up 2 Morion needs the Empty Bottle (ma101) quest item while collecting
-//Honey, but nothing in the quest data hands it out; grant it when the quest
-//is taken (or while it is still active on login).
-static void QuestEnsureRankup2MorionBottle( User * pcUser )
-{
-	if ( pcUser == NULL || pcUser->pcUserData == NULL )
-		return;
-
-	if ( QuestHasItemInInventory( pcUser->pcUserData, ITEMID_QuestEmptyBottle ) )
-	{
-		INFO( "QuestEnsureRankup2MorionBottle: %s already has the Empty Bottle", CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ) );
-		return;
-	}
-
-	INFO( "QuestEnsureRankup2MorionBottle: granting Empty Bottle to %s", CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ) );
-	ITEMSERVER->SendItemData( pcUser, ITEMID_QuestEmptyBottle, EItemSource::QuestKill );
 }
 
 void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCAccept * psPacket )
@@ -2976,8 +3086,8 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCAccept * psPacket )
 			HandlePacket( pcUser, &updateData, TRUE ); //add to user's active quest list so we can get updated NPC quest icon
 			QuestEnsureTier3Weapon( pcUser, updateData.iID );
 
-			if ( psPacket->iID == QUESTID_Rankup_2_Morion_2 || psPacket->iID == QUESTID_Rankup_2_Morion_3 )
-				QuestEnsureRankup2MorionBottle( pcUser );
+			if ( MorionPromotion::Delivery( psPacket->iID ) )
+				ITEMSERVER->SendItemData( pcUser, ITEMID_QuestEmptyBottle, EItemSource::QuestKill );
 
 #ifdef DEV_MODE
 			CHATSERVER->SendChatEx( pcUser, EChatColor::CHATCOLOR_White, "Debug > Quest started: %d", updateData.iID );
@@ -3194,7 +3304,20 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestUpdateData * psPacket,
 
 		if ( ps->iID != 0 && (psPacket->iID == ps->iID ) )
 		{
-			//INFO( "Update active quest data: Quest id: %d", psPacket->iID  );
+			// Registration establishes the objective. Subsequent client updates cannot
+			// change the recipe or turn a material count into a completed hand-in.
+			if (LOGIN_SERVER && MorionPromotion::IsStep(ps->iID))
+			{
+				auto* recipe = MorionPromotion::Delivery(ps->iID);
+				psPacket->bFinishedOtherRequirements = TRUE;
+				psPacket->iMonsterCount = 0;
+				psPacket->iItemsCount = recipe ? 1 : 0;
+				if (recipe)
+				{
+					psPacket->saItemsReq[0] = 1;
+					psPacket->saItemsCollected[0] = MorionPromotion::HasProduct(pcUser, *recipe) ? 1 : 0;
+				}
+			}
 
 			BOOL bOldFinish = IsCompletedQuestRequirements( pcUser, ps );
 
@@ -3236,6 +3359,9 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestUpdateData * psPacket,
 
 	if ( bFound == FALSE )
 	{
+		// Only accept/load can register a step. Ignore stale updates after cancellation.
+		if (LOGIN_SERVER && !bUpdateNPCQuestIcon && MorionPromotion::IsStep(psPacket->iID)) return;
+
 		for ( int i = 0; i < MAX_QUESTPACKETDATA; i++ )
 		{
 			PacketQuestUpdateData * ps = pcUser->saPacketQuestData + i;
@@ -3362,6 +3488,16 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCFinish * psPacket )
 		if ( (questData->bItemRewardSelection == TRUE && psPacket->iItemIndex > 0) || (questData->bItemRewardSelection == FALSE) )
 		{
 			BOOL bCanFinish = TRUE;
+			if (const auto* route = MorionPromotion::Delivery(psPacket->iID))
+			{
+				// A completed counter alone cannot hand in a missing recipe.
+				if (!MorionPromotion::HasProduct(pcUser, *route))
+				{
+					CHATSERVER->SendTitleBox(pcUser, "Bring the finished item to complete this quest.");
+					SendNpcQuestMessage(pcUser, psPacket->iID, 2);
+					return;
+				}
+			}
 
 			//Items Reward?
 			if ( questData->sItemRewardsIDs.size() > 0 )
@@ -3594,7 +3730,9 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCFinish * psPacket )
 
 				//Auto Start
 				int iAutoStartQuestID = GetAutoStartQuestID( pcUser, psPacket->iID );
-				if ( iAutoStartQuestID != 0 )
+				if (MorionPromotion::Delivery(psPacket->iID) && iAutoStartQuestID == MorionPromotion::Promotion)
+					StartMorionReturn(pcUser, false);
+				else if ( iAutoStartQuestID != 0 )
 				{
 					int iAutoStartNpcID = QUESTSERVER->GetNpcQuestGiverIDForQuest( iAutoStartQuestID );
 					if ( iAutoStartNpcID > 0 )
@@ -4107,10 +4245,7 @@ void QuestServer::HandlePacket(User* pcUser, PacketQuestDataRequest* psPacket)
 	questDataResponse.iExpReward = questData.lExpReward;
 	questDataResponse.sMapID = questData.iMapID;
 
-	STRINGCOPY( questDataResponse.szStartText, questData.szQuestBookStartText );
-	STRINGCOPY( questDataResponse.szTipText,   questData.szQuestBookTipText );
-	STRINGCOPY( questDataResponse.szEndText,   questData.szQuestBookEndText );
-
+	STRINGCOPY( questDataResponse.szDescription, questData.szQuestBookDescription );
 
 	for ( UINT i = 0; i < questData.sItemRewardsIDs.size(); i++ )
 	{
@@ -4371,6 +4506,9 @@ void QuestServer::HandleLoadQuests( User * pcUser )
 								s.saItemsReq[iItemCounter] = numItemsRequired;
 								s.saItemsCollected[iItemCounter] = numItemsCollectedByUser;
 								updateData.saItemsReq[iItemCounter] = numItemsRequired;
+								if (const auto* recipe = MorionPromotion::Delivery(iQuestID))
+									s.saItemsCollected[iItemCounter] = updateData.saItemsCollected[iItemCounter] =
+										MorionPromotion::HasProduct(pcUser, *recipe) ? 1 : 0;
 
 								iItemCounter++;
 							}
@@ -4410,8 +4548,8 @@ void QuestServer::HandleLoadQuests( User * pcUser )
 				HandlePacket( pcUser, &updateData, TRUE ); //add to user's active quest list so we can get updated NPC quest icon
 				QuestEnsureTier3Weapon( pcUser, updateData.iID );
 
-				if ( iQuestID == QUESTID_Rankup_2_Morion_2 || iQuestID == QUESTID_Rankup_2_Morion_3 )
-					QuestEnsureRankup2MorionBottle( pcUser );
+				if ( MorionPromotion::Delivery( iQuestID ) )
+					ITEMSERVER->SendItemData( pcUser, ITEMID_QuestEmptyBottle, EItemSource::QuestKill );
 			}
 		}
 	}

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../shared/MorionPromotion.h"
 #include "CAgingWindow.h"
 
 
@@ -12,9 +13,35 @@ CAgingWindow::~CAgingWindow()
 }
 
 
+// The stock failure reply clears both the live and backup aging grids.
+// A rejected quest recipe leaves the live grid intact for another attempt.
+void CAgingWindow::RetryBottle()
+{
+	WRITEDWORD(0x036EFD1C, 0);
+	WRITEDWORD(0x036EFD20, 0);
+	WRITEDWORD(0x036EFC38, 0); // item move lock
+	WRITEDWORD(0x036EFD80, 0); // cancel delay
+	WRITEDWORD(0x037B7F0C, 0);
+	WRITEDWORD(0x037B7EF8, 0);
+	WRITEDWORD(0x037B7EF4, 0);
+	ZeroMemory(reinterpret_cast<void*>(0x03689A70), sizeof(PacketAgingItem));
+}
+
 //Note - this occured AFTER the packet is processed in EXE
 void CAgingWindow::HandlePostPacket ( PacketAgingItem * psPacket )
 {
+	// The original quest inventory rejects products without its legacy quest flag.
+	// Use the new quest inventory if the native success handler did not insert it.
+	if (psPacket->Result == 3 && psPacket->iLength >= offsetof(PacketAgingItem, SheltomCode))
+	{
+		auto& item = psPacket->sItem.sItem;
+		for (const auto& recipe : MorionPromotion::Recipes)
+			if (item.sItemID.ToItemID() == recipe.product &&
+				CQUESTGAME->GetQuestInstance()->IsActiveQuest(recipe.delivery) &&
+				!ITEMHANDLER->GetItemAmountByCode(recipe.product))
+				ITEMHANDLER->HandleQuestItem(&item);
+	}
+
 	switch ( psPacket->Result )
 	{
 		case 1: //-1
@@ -123,7 +150,20 @@ void CAgingWindow::Render()
 
 			iAging = (int)(*(short*)(0x03686EE4));
 			char szChanceFail[32] = { 0 };
-			STRINGFORMAT( szChanceFail, "Fail Chance: %d%%", dwCode == 0x080B0A00 ? iaAgingChanceFailStone[iAging] : iaAgingChanceFail[iAging] );
+			auto* slots = reinterpret_cast<ItemData*>(0x03686C08);
+			if (slots[0].sBaseItemID.ToItemID() == ITEMID_QuestEmptyBottle)
+			{
+				for (const auto& recipe : MorionPromotion::Recipes)
+				{
+					if (!CQUESTGAME->GetQuestInstance()->IsActiveQuest(recipe.delivery)) continue;
+					int count = 0;
+					for (int i = 1; i <= 12; ++i)
+						if (slots[i].bValid && slots[i].sBaseItemID.ToItemID() == recipe.ingredient) ++count;
+					STRINGFORMAT(szChanceFail, "%s: %d/%d", recipe.ingredientName, count, recipe.amount);
+				}
+			}
+			if (!szChanceFail[0])
+				STRINGFORMAT( szChanceFail, "Fail Chance: %d%%", dwCode == 0x080B0A00 ? iaAgingChanceFailStone[iAging] : iaAgingChanceFail[iAging] );
 			pTextFailChance->SetText( szChanceFail );
 		}
 		else

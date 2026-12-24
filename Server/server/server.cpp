@@ -1223,6 +1223,8 @@ void Server::PHServerList( SocketData * pcSocketData, int iTicket )
 		}
 
 		sPacketServerList.sHeader.iGameServers = j;
+		// Game.exe expects the original trailing directory entry during login.
+		// Keep its wire layout even though native clans use the game socket.
 		sPacketServerList.sHeader.iClanServerIndex = j;
 
 		StringCchCopyA( sPacketServerList.sServers[j].szName, _countof( sPacketServerList.sServers[j].szName ), "clan" );

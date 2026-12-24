@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "lootserver.h"
+#include "../../shared/MorionPromotion.h"
 #include "Logger.h"
 #include "Utilities.h"
 
@@ -747,13 +748,17 @@ BOOL LootServer::SendQuestDropItemToUser( UnitData * pcUnitData, User * pcUser )
 	switch ( pcUnitData->sCharacterData.iUniqueMonsterID )
 	{
 		case QUESTMONSTERID_BeeDog:
+		case QUESTMONSTERID_DevilishTree:
 		{
-			if ( Dice::RandomI( 1, 2 ) == 1 ) //1 in 2 chance
-			{
-				ITEMSERVER->SendItemData( pcUser, ITEMID_QuestHoneyQuest, EItemSource::QuestKill );
-			}
+			if (pcUser->GetMapID() != MAPID_ForestOfSpirits ||
+				(pcUser->bParty && pcUser->psParty && pcUser->psParty->iMembersCount > 1))
+				break;
+			for (const auto& recipe : MorionPromotion::Recipes)
+				if (pcUnitData->sCharacterData.iUniqueMonsterID == recipe.monster &&
+					QUESTSERVER->GetActiveQuestData(pcUser, recipe.delivery) && Dice::RandomI(1, 2) == 1)
+					ITEMSERVER->SendItemData(pcUser, recipe.ingredient, EItemSource::QuestKill);
+			break;
 		}
-		break;
 
 		case QUESTMONSTERID_MinigueSilver:
 		{

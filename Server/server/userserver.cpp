@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanServer.h"
 #include "FriendRequestServer.h"
 #include "userserver.h"
 #include "PartyFinderServer.h"
@@ -935,6 +936,7 @@ BOOL UserServer::OnLoadUser( User * pcUser )
 
 BOOL UserServer::OnUnLoadUser( User * pcUser )
 {
+    ClanServer::Disconnect(pcUser);
     FriendRequests::Disconnect(pcUser);
     PartyFinder::Disconnect(pcUser);
 	char * charName = CHARACTERSERVER->GetCharacterName( pcUser->pcUserData );

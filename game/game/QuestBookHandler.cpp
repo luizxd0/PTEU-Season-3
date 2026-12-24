@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../shared/MorionPromotion.h"
 #include "AutoPlay.h"
 #include "SocialWindow.h"
 #include "QuestBookHandler.h"
@@ -301,15 +302,9 @@ void QuestBookHandler::ReLoadASMQuests()
 
 void QuestBookHandler::ReLoadActiveAndFinishedQuest()
 {
-	vQuestEntries.erase(std::remove_if(
-		vQuestEntries.begin(), vQuestEntries.end(),
-		[](const QuestBookEntry& x)
-		{
-			return x.eQuestState == EQuestState::InProgress ||
-				   x.eQuestState == EQuestState::Completed ||
-				   x.eQuestState == EQuestState::Done;
-
-		}), vQuestEntries.end());
+	// Rebuild from the catalog so cancellation restores the available step and
+	// completing a prerequisite unlocks the next step without reopening the game.
+	vQuestEntries = vQuestCatalog;
 
 	//Get active quests
 	for ( auto const & quest : CQUESTGAME->GetQuestInstance()->GetData() )
@@ -380,7 +375,8 @@ void QuestBookHandler::HandlePacket(PacketQuestNamesResponse* psPacket)
 	if ( psPacket->bInitial )
 	{
 		bQuestNamesReceived = TRUE;
-		vQuestEntries.clear();
+		vQuestCatalog.clear();
+		mQuestDataResponse.clear();
 	}
 
 	int iCountUnlocked = 0;
@@ -408,16 +404,16 @@ void QuestBookHandler::HandlePacket(PacketQuestNamesResponse* psPacket)
 		StringCbCopy( entry.szQuestName, _countof( entry.szQuestName ), data->name );
 		StringCbCopy( entry.szGroupName, _countof( entry.szGroupName ), data->group );
 
-		auto iter = std::find_if(vQuestEntries.begin(), vQuestEntries.end(),
+		auto iter = std::find_if(vQuestCatalog.begin(), vQuestCatalog.end(),
 			[&]( const QuestBookEntry & ts ) { return ts.iQuestID == entry.iQuestID; } );
 
-		if ( iter != vQuestEntries.end() )
+		if ( iter != vQuestCatalog.end() )
 		{
-			iter->eQuestState = entry.eQuestState;
+			*iter = entry;
 		}
 		else
 		{
-			vQuestEntries.push_back ( entry );
+			vQuestCatalog.push_back ( entry );
 		}
 	}
 
@@ -443,7 +439,6 @@ void QuestBookHandler::BuildQuestList( )
 	questsList->Clear();
 
 	ReLoadActiveAndFinishedQuest();
-	RebuildCurrentQuestDataView();
 
 	BOOL bIgnore8000Quests = !QUESTGAMEHANDLER->IsFinishedQuest( 8000 ) && !QUESTGAMEHANDLER->IsActiveQuest( 8000 );
 	BOOL bIgnore9000Quests = !QUESTGAMEHANDLER->IsFinishedQuest( 9000 ) && !QUESTGAMEHANDLER->IsActiveQuest( 9000 );
@@ -474,10 +469,20 @@ void QuestBookHandler::BuildQuestList( )
 		}
 	}
 
+	// Both routes lead to a single promotion. Only show the assigned route.
+	auto* journal = CQUESTGAME->GetQuestInstance();
+	const MorionPromotion::Recipe* assigned = nullptr;
+	for (const auto& route : MorionPromotion::Recipes)
+		if (journal->IsActiveQuest(route.introduction) || journal->IsDoneQuest(route.introduction) ||
+			journal->IsActiveQuest(route.delivery) || journal->IsDoneQuest(route.delivery))
+			assigned = &route;
+
 	//check for any quests that has required quests id to be completed
 	//in order to use it
 	for ( auto & quest : vQuestEntries )
 	{
+		if (quest.iQuestID == MorionPromotion::Promotion)
+			quest.sRequiredQuestID = assigned ? assigned->delivery : MorionPromotion::Recipes[0].delivery;
 		if ( quest.sRequiredQuestID > 0 &&
 			 (quest.eQuestState == EQuestState::Avaliable ||
 			  quest.eQuestState == EQuestState::LevelReqNotMetWithin5))
@@ -535,6 +540,18 @@ void QuestBookHandler::BuildQuestList( )
 			}
 		}
 	}
+
+	const bool promoted = journal->IsDoneQuest(MorionPromotion::Promotion);
+	const auto hiddenRoute = [assigned, promoted](int id) {
+		if (!MorionPromotion::IsStep(id) || id == MorionPromotion::Promotion) return false;
+		if (!assigned) return promoted || id != MorionPromotion::Recipes[0].introduction;
+		return id != assigned->introduction && id != assigned->delivery;
+	};
+
+	if (hiddenRoute(iCurrentViewingQuestID))
+		iCurrentViewingQuestID = assigned ? assigned->introduction :
+			(promoted ? MorionPromotion::Promotion : MorionPromotion::Recipes[0].introduction);
+	RebuildCurrentQuestDataView();
 
 	//sort quest enteries
 	std::sort(vQuestEntries.begin(), vQuestEntries.end(), []( const QuestBookEntry& lhs, const QuestBookEntry& rhs )
@@ -603,7 +620,7 @@ void QuestBookHandler::BuildQuestList( )
 			bool bHasProgressOrCompleteQuests = false;
 			for ( auto const & quest : vQuestEntries )
 			{
-				if ( quest.sGroupNum != iCurrentGroupNum )
+				if ( quest.sGroupNum != iCurrentGroupNum || hiddenRoute(quest.iQuestID) )
 					continue;
 
 				if ( quest.eQuestState == EQuestState::InProgress ||
@@ -648,7 +665,7 @@ void QuestBookHandler::BuildQuestList( )
 
 			for ( auto const & quest : vQuestEntries )
 			{
-				if ( quest.sGroupNum != iCurrentGroupNum )
+				if ( quest.sGroupNum != iCurrentGroupNum || hiddenRoute(quest.iQuestID) )
 					continue;
 
 				//don't show the 8000 quest chain if 8000 quest isn't taken / finished yet
@@ -703,7 +720,7 @@ void QuestBookHandler::BuildQuestList( )
 
 					UI::Text_ptr mapText = std::make_shared<UI::Text>( Rectangle2D( 20, 0, GetQuestListRowWidth() - 40, iQuestListRowHeight ) );
 					mapText->SetFont( "Arial", 16, 0, FALSE, TRUE, -1 );
-					mapText->SetText( entry.szGroupName );
+					mapText->SetText( IsNull(entry.szGroupName) ? "Quests" : entry.szGroupName );
 
 					if ( bHasUsefulQuests )
 					{
@@ -881,7 +898,8 @@ void QuestBookHandler::BuildQuestList( )
 				else
 					questText->SetFont( "Arial", 16, 0, FALSE, FALSE, -1 );
 
-				questText->SetText( quest.szQuestName );
+				questText->SetText(!assigned && quest.iQuestID == MorionPromotion::Recipes[0].introduction
+					? "Tier 2 - Speak to Raymon" : quest.szQuestName);
 
 				if ( quest.eQuestState == EQuestState::RequiredQuestNotDone ||
 				     quest.eQuestState == EQuestState::OtherNpcQuestTaken ||
@@ -960,10 +978,10 @@ const std::string QuestBookHandler::GetQuestStateString( EQuestState eQuestStatu
 {
 	switch ( eQuestStatus )
 	{
-		case EQuestState::Completed:				return "Quest is completed!";
+		case EQuestState::Completed:				return "Ready to turn in";
 		case EQuestState::InProgress:				return "Quest is in progress";
-		case EQuestState::Expired:					return "Quest is now avaliable!";
-		case EQuestState::Avaliable:				return "Quest is avaliable!";
+		case EQuestState::Expired:					return "Available again";
+		case EQuestState::Avaliable:				return "Available";
 		case EQuestState::RequiredQuestNotDone:		return "Required quest not done";
 		case EQuestState::OtherNpcQuestTaken:		return "Undertaking another quest from this NPC";
 		case EQuestState::LevelReqNotMet:			return "Level requirement not met";
@@ -979,20 +997,16 @@ void QuestBookHandler::HandlePacket(PacketQuestDataResponse* psPacket)
 {
 	dwRequestTick = 0;
 
-	PacketQuestDataResponse copy;
-	ZeroMemory( &copy, sizeof( PacketQuestDataResponse ) );
-	CopyMemory( &copy, psPacket, psPacket->iLength );
-	mQuestDataResponse.emplace( std::make_pair( psPacket->iQuestID, copy ) );
-
-	iCurrentViewingQuestID = psPacket->iQuestID;
-
+	auto& copy = mQuestDataResponse[psPacket->iQuestID];
+	ZeroMemory(&copy, sizeof(copy));
+	CopyMemory(&copy, psPacket, psPacket->iLength);
+	// A late response must not change the selected quest.
 	BuildQuestList();
-	BuildQuestDataView( &mQuestDataResponse[iCurrentViewingQuestID] );
 }
 
 void QuestBookHandler::RebuildCurrentQuestDataView( )
 {
-	if ( iCurrentViewingQuestID == 0 )
+	if ( !IsWindowOpen() || iCurrentViewingQuestID == 0 )
 		return;
 
 	auto it = mQuestDataResponse.find( iCurrentViewingQuestID );
@@ -1003,6 +1017,64 @@ void QuestBookHandler::RebuildCurrentQuestDataView( )
 	}
 
 	BuildQuestDataView( &it->second );
+}
+
+// Re-evaluate on display. A cached quest packet can span acceptance, crafting and hand-in.
+static std::string PromotionDescription(int id, EQuestState state, bool preview)
+{
+	using namespace MorionPromotion;
+	if (preview)
+		return "Learn all four Tier 1 skills and speak to Raymon in Pillai. He assigns one recipe. Use 9 Honey for Molly's Royal Jelly or 7 Oil for Defrain's Hair Growth Spray.";
+
+	if (id == Promotion)
+	{
+		if (state == EQuestState::Done) return "Raymon promoted you to Tier 2. You can learn your new skills in Pillai.";
+		if (state == EQuestState::RequiredQuestNotDone || state == EQuestState::LevelReqNotMet)
+			return "Finish the recipe assigned by Raymon and deliver it to the NPC who gave you the bottle. Then return to Raymon in Pillai.";
+		return "Return to Raymon in Pillai to receive your Tier 2 promotion.";
+	}
+
+	for (const auto& recipe : Recipes)
+	{
+		if (id != recipe.introduction && id != recipe.delivery) continue;
+		const bool honey = recipe.ingredient == ITEMID_QuestHoneyQuest;
+		const char* npc = honey ? "Molly" : "Blacksmith Defrain";
+		const char* monsters = honey ? "BeeDogs" : "Devilish Trees";
+		const char* product = honey ? "Royal Jelly" : "Hair Growth Spray";
+
+		if (id == recipe.introduction)
+		{
+			if (state == EQuestState::Done)
+				return FormatString("%s explained how to make %s with an Empty Bottle and %d %s.",
+					npc, product, recipe.amount, recipe.ingredientName);
+			return FormatString("Speak to %s in Pillai and accept the request for %s. You will receive an Empty Bottle. The recipe uses exactly %d %s.",
+				npc, product, recipe.amount, recipe.ingredientName);
+		}
+
+		if (state == EQuestState::Done)
+			return FormatString("You delivered %s to %s. Raymon handles the Tier 2 promotion in Pillai.", product, npc);
+		const bool active = state == EQuestState::InProgress || state == EQuestState::Completed;
+		if (active && ITEMHANDLER->GetItemAmountByCode(recipe.product))
+			return FormatString("You made %s. Bring it to %s in Pillai, then return to Raymon.", product, npc);
+
+		std::string text;
+		const int count = active ? ITEMHANDLER->GetItemAmountByCode(recipe.ingredient) : 0;
+		if (!active)
+			text = FormatString("Accept the request from %s in Pillai to get an Empty Bottle.\n", npc);
+		else
+		{
+			if (!ITEMHANDLER->GetItemAmountByCode(ITEMID_QuestEmptyBottle))
+				text = FormatString("Ask %s in Pillai for a replacement Empty Bottle.\n", npc);
+			text += FormatString("%s (%d/%d)\n", recipe.ingredientName, count, recipe.amount);
+		}
+		if (count < recipe.amount)
+			text += FormatString("Hunt %s solo in Forest of Spirits until you have %d %s.\n", monsters, recipe.amount, recipe.ingredientName);
+		text += FormatString("At Arcane Moriph in Pillai, use Item Aging. Put the Empty Bottle in the equipment slot and all %d %s in the sheltom slots.\n"
+			"This makes %s. Bring it to %s.",
+			recipe.amount, recipe.ingredientName, product, npc);
+		return text;
+	}
+	return {};
 }
 
 void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
@@ -1043,11 +1115,15 @@ void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
 
 	UI::Text_ptr titleText = std::make_shared<UI::Text>( Rectangle2D( iColumn1PosX, iYPos, iMaxTitleWidth, 20 ) );
 	titleText->SetFont( "Arvo", 30, 0, FALSE, TRUE, iColorActive );
-	titleText->SetText( iter->szQuestName );
+	const bool preview = psPacket->iQuestID == MorionPromotion::Recipes[0].introduction &&
+		!CQUESTGAME->GetQuestInstance()->IsActiveQuest(psPacket->iQuestID) &&
+		!CQUESTGAME->GetQuestInstance()->IsDoneQuest(psPacket->iQuestID);
+	titleText->SetText(preview ? "Tier 2 - Speak to Raymon" : iter->szQuestName);
 	titleText->SetWordWrap( TRUE );
 	titleText->SetMultiLine( TRUE );
 	titleText->SetHorizontalAlign( EAlign::ALIGN_Left );
 	titleText->SetVerticalAlign( EAlign::ALIGN_Top );
+	titleText->SetHeight(titleText->GetHeightText());
 	rightBoxSubRegion->AddElement( titleText );
 
 	iYPos += titleText->GetHeightText();
@@ -1068,72 +1144,44 @@ void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
 	BOOL bIsDone = iter->eQuestState == EQuestState::Done;
 	BOOL bIsInProgress = iter->eQuestState == EQuestState::InProgress;
 	BOOL bIsCompleted = iter->eQuestState == EQuestState::Completed;
-	BOOL bIsStartPending = iter->eQuestState == EQuestState::Avaliable || iter->eQuestState == EQuestState::Expired;
 
+	QuestData* pcActiveQuest = CQUESTGAME->GetQuestInstance()->GetQuest(psPacket->iQuestID);
+	const auto* recipe = MorionPromotion::Delivery(psPacket->iQuestID);
+	std::string description = psPacket->szDescription;
+	if (MorionPromotion::IsStep(psPacket->iQuestID))
+		description = PromotionDescription(psPacket->iQuestID, iter->eQuestState, preview);
+	else if (description.empty() && pcActiveQuest)
+		description = pcActiveQuest->GetShortDescription();
 
-	if ( !bIsDone )
+	if (!description.empty())
 	{
+		auto heading = std::make_shared<UI::Text>(Rectangle2D(iColumn1PosX, iYPos, iMaxTitleWidth, 20));
+		heading->SetFont("Arvo", iFontSize_SubTitle, 0, FALSE, TRUE, iColorActive);
+		heading->SetText("Description");
+		heading->SetNoClip(TRUE);
+		heading->SetHorizontalAlign(EAlign::ALIGN_Left);
+		heading->SetVerticalAlign(EAlign::ALIGN_Top);
+		rightBoxSubRegion->AddElement(heading);
+		iYPos += heading->GetHeightText() + 10;
 
-		UI::Text_ptr descriptionText = std::make_shared<UI::Text>( Rectangle2D( iColumn1PosX, iYPos, iMaxTitleWidth, 20 ) );
-		descriptionText->SetFont( "Arvo", iFontSize_SubTitle, 0, FALSE, TRUE, iColorActive );
-		descriptionText->SetText( "Description" );
-		descriptionText->SetNoClip( TRUE );
-		descriptionText->SetHorizontalAlign( EAlign::ALIGN_Left );
-		descriptionText->SetVerticalAlign( EAlign::ALIGN_Top );
-		rightBoxSubRegion->AddElement( descriptionText );
+		auto icon = std::make_shared<UI::ImageBox>(Rectangle2D(iColumn1PosX, iYPos, 30, 29));
+		icon->SetImage(UI::ImageLoader::LoadImage("game\\images\\UI\\Quest\\icon_msg.png"));
+		rightBoxSubRegion->AddElement(icon);
 
-		iYPos += descriptionText->GetHeightText();
-		iYPos += 10;
+		auto body = std::make_shared<UI::Text>(Rectangle2D(iColumn2PosX, iYPos + 3, iMaxTextWidth, 20));
+		body->SetFont("Open Sans", iFontSize_Text, 0, FALSE, FALSE, bIsDone ? iColorInActive : iColorActive);
+		body->SetWordWrap(TRUE);
+		body->SetMultiLine(TRUE);
+		body->SetHorizontalAlign(EAlign::ALIGN_Left);
+		body->SetVerticalAlign(EAlign::ALIGN_Top);
+		body->SetText(description);
+		body->SetHeight(body->GetHeightText());
+		rightBoxSubRegion->AddElement(body);
+		iYPos += body->GetHeight() + 13;
 	}
-
-	QuestData * pcActiveQuest = CQUESTGAME->GetQuestInstance()->GetQuest( psPacket->iQuestID );
-
-	if ( !IsNull( psPacket->szStartText ) && !bIsDone && !bIsInProgress && !bIsCompleted  )
-	{
-		UI::ImageBox_ptr pStartIcon = std::make_shared<UI::ImageBox>( Rectangle2D( iColumn1PosX, iYPos, 30, 29 ) );
-		pStartIcon->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\Quest\\icon_msg.png" ) );
-		rightBoxSubRegion->AddElement( pStartIcon );
-
-		iYPos += 3;
-		UI::Text_ptr startText = std::make_shared<UI::Text>( Rectangle2D( iColumn2PosX, iYPos, iMaxTextWidth, 20 ) );
-
-		startText->SetFont( "Open Sans", iFontSize_Text, 0, FALSE, bIsStartPending, bIsStartPending ? iColorActive : iColorInActive );
-		startText->SetText( psPacket->szStartText );
-		startText->SetWordWrap( TRUE );
-		startText->SetMultiLine( TRUE );
-		startText->SetHorizontalAlign( EAlign::ALIGN_Left );
-		startText->SetVerticalAlign( EAlign::ALIGN_Top );
-		rightBoxSubRegion->AddElement( startText );
-
-		iYPos += startText->GetHeightText();
-		iYPos += 10;
-	}
-
 
 	if ( !bIsDone && !bIsCompleted )
 	{
-		if ( !IsNull( psPacket->szTipText ) )
-		{
-			UI::ImageBox_ptr pMsgIcon = std::make_shared<UI::ImageBox>( Rectangle2D( iColumn1PosX, iYPos, 30, 29 ) );
-			pMsgIcon->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\Quest\\icon_msg.png" ) );
-			rightBoxSubRegion->AddElement( pMsgIcon );
-
-			iYPos += 3;
-			UI::Text_ptr tipText = std::make_shared<UI::Text>( Rectangle2D( iColumn2PosX, iYPos, iMaxTextWidth, 20 ) );
-			tipText->SetFont( "Open Sans", iFontSize_Text, 0, FALSE, bIsInProgress, bIsInProgress ? iColorActive : iColorInActive );
-
-			tipText->SetText( psPacket->szTipText );
-
-			tipText->SetWordWrap( TRUE );
-			tipText->SetMultiLine( TRUE );
-			tipText->SetHorizontalAlign( EAlign::ALIGN_Left );
-			tipText->SetVerticalAlign( EAlign::ALIGN_Top );
-			rightBoxSubRegion->AddElement( tipText );
-
-			iYPos += tipText->GetHeightText();
-			iYPos += 10;
-		}
-
 		if ( psPacket->bNumOfReqMonsters > 0 )
 		{
 			if ( psPacket->sMapID >= 0 && psPacket->sMapID < NUM_MAPS )
@@ -1200,7 +1248,8 @@ void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
 			iYPos += 10;
 		}
 
-		for ( int i = 0; i < psPacket->bNumOfReqItems; i++ )
+		// The recipe already describes the output. It is not a second ingredient.
+		for ( int i = 0; !recipe && i < psPacket->bNumOfReqItems; i++ )
 		{
 			UI::ImageBox_ptr pItemIcon = std::make_shared<UI::ImageBox>( Rectangle2D( iColumn1PosX, iYPos, 30, 29 ) );
 			pItemIcon->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\Quest\\icon_item.png" ) );
@@ -1231,31 +1280,7 @@ void QuestBookHandler::BuildQuestDataView( PacketQuestDataResponse * psPacket )
 		}
 	}
 
-	if ( !bIsDone )
-	{
-		if ( !IsNull( psPacket->szEndText ) )
-		{
-			UI::ImageBox_ptr pEndIcon = std::make_shared<UI::ImageBox>( Rectangle2D( iColumn1PosX, iYPos, 30, 29 ) );
-			pEndIcon->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\Quest\\icon_msg.png" ) );
-			rightBoxSubRegion->AddElement( pEndIcon );
-
-			iYPos += 3;
-			UI::Text_ptr endText = std::make_shared<UI::Text>( Rectangle2D( iColumn2PosX, iYPos, iMaxTextWidth, 20 ) );
-			endText->SetFont( "Open Sans", iFontSize_Text, 0, FALSE, bIsCompleted, bIsCompleted ? iColorActive : iColorInActive );
-			endText->SetText( psPacket->szEndText );
-			endText->SetWordWrap( TRUE );
-			endText->SetMultiLine( TRUE );
-			endText->SetHorizontalAlign( EAlign::ALIGN_Left );
-			endText->SetVerticalAlign( EAlign::ALIGN_Top );
-			rightBoxSubRegion->AddElement( endText );
-
-			iYPos += endText->GetHeightText();
-			iYPos += 10;
-		}
-	}
-
-	if (!bIsDone )
-		iYPos += 20;
+	iYPos += 20;
 
 	if ( psPacket->iExpReward > 0 ||
 		 psPacket->bItemCount > 0 ||
@@ -1483,19 +1508,11 @@ BOOL QuestBookHandler::IsWindowOpen()
 
 void QuestBookHandler::OnQuestClick(int iID, UIEventArgs e)
 {
-	auto it = mQuestDataResponse.find( iID );
-	if ( it != mQuestDataResponse.end() )
-	{
-		iCurrentViewingQuestID = iID;
-		BuildQuestList();
-		BuildQuestDataView( &it->second );
-		return;
-	}
-
-	if ( !IsWindowOpen() )
-		return;
-
-	RequestQuestData( iID );
+	if (!IsWindowOpen()) return;
+	if (iCurrentViewingQuestID != iID)
+		rightBoxList->SetScrollPercentage(0.0f);
+	iCurrentViewingQuestID = iID;
+	BuildQuestList();
 }
 
 void QuestBookHandler::RequestQuestData( int iQuestID )

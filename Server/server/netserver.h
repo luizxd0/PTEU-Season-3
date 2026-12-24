@@ -38,7 +38,8 @@ private:
 	void										OnReceiveClient( UserData * pcUserData, void * pPacket );
 
 	std::mutex									m_PlayerWorldLoginTokenMutex;
-	std::map<std::string, std::string>			m_PlayerWorldLoginToken;
+	struct WorldGrant { std::string pass; ULONGLONG expires; };
+	std::map<std::string, WorldGrant> m_PlayerWorldLoginToken;
 
 public:
 

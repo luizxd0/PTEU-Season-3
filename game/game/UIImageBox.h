@@ -23,6 +23,7 @@ public:
 	void									Swap();
 	void									Swap( BOOL bActiveImage );
 	void									SetSourceBox( Rectangle2D sBox ){ sSourceBox = sBox; }
+	void SetClanIcon(int icon) { clanIcon = icon; }
 	void									SetTexture( LPDIRECT3DTEXTURE9 ps ){ psTexture = ps; }
 	void									SetScale( float f ){ fScale = f; }
 	void									SetEvent( int iEvent ) { iEventID = iEvent; };
@@ -38,6 +39,7 @@ public:
 	BOOL									OnMouseMove( class CMouse * pcMouse, int iX, int iY, int iWidth, int iHeight, int iSourceX, int iSourceY );
 
 private:
+	int clanIcon = 0;
 	class Image								* pImage		= NULL;
 	class Image								* pImageActive1	= NULL;
 	class Image								* pImageActive2	= NULL;

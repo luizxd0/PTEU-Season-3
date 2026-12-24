@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanServer.h"
 #include "SocketServer.h"
 
 #include <winsock2.h>
@@ -30,6 +31,13 @@ SocketServer::SocketServer()
 #endif
 
 #define ADD_OPCODE_NAME(x) m_OpcodesNames[x] = std::string(#x);
+
+    ADD_OPCODE_NAME(PKTHDR_NetClanCreate);
+    ADD_OPCODE_NAME(PKTHDR_NetResumeMorionPromotion);
+    ADD_OPCODE_NAME(NativeClans::CommandCode);
+    ADD_OPCODE_NAME(NativeClans::RosterCode);
+    ADD_OPCODE_NAME(NativeClans::EmblemCode);
+    ADD_OPCODE_NAME(NativeClans::SelectionCode);
 
 	ADD_OPCODE_NAME(PKTHDR_NetIdentifier			   );
 	ADD_OPCODE_NAME(PKTHDR_NetExp					   );

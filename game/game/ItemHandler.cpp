@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../shared/MorionPromotion.h"
 #include "ItemHandler.h"
 
 #include "itemhandlerstruct.h"
@@ -1565,9 +1566,13 @@ void ItemHandler::HandleQuestFinish( EQuestID eQuestID )
 		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestWolverineHorn );
 	}
 
-	else if ( eQuestID == QUESTID_Rankup_2_Morion_3 || eQuestID == QUESTID_Rankup_2_Morion_4 )
+	else if ( MorionPromotion::Delivery( eQuestID ) || eQuestID == MorionPromotion::Promotion )
 	{
-		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestEmptyBottle );
+		if ( !CQUESTGAME->GetQuestInstance()->IsActiveQuest( QUESTID_GreenLiquidQuestStep1 ) &&
+			 !CQUESTGAME->GetQuestInstance()->IsActiveQuest( QUESTID_GreenLiquidQuestStep2 ) )
+			ITEMHANDLER->DeleteItemQuest( ITEMID_QuestEmptyBottle );
+		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestOil );
+		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestHairGrowthSpray );
 		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestHoneyQuest );
 		ITEMHANDLER->DeleteItemQuest( ITEMID_QuestRoyalJelly );
 	}
@@ -1594,6 +1599,8 @@ void ItemHandler::HandleQuestItem( Item * psItem )
 		&& itemID != ITEMID_TearsOfKalia //lvl 85 quest
 		&& itemID != ITEMID_Roitra //level 90 quest
 		&& itemID != ITEMID_QuestHoneyQuest
+		&& itemID != ITEMID_QuestOil
+		&& itemID != ITEMID_QuestHairGrowthSpray
 		&& itemID != ITEMID_QuestRecommendationLetter
 		&& itemID != ITEMID_QuestEmptyBottle
 		&& itemID != ITEMID_QuestRoyalJelly
@@ -1617,22 +1624,14 @@ void ItemHandler::HandleQuestItem( Item * psItem )
 			return;
 	}
 
-	if ( psItem->sItemID.ToItemID() == ITEMID_QuestHoneyQuest )
+	for (const auto& recipe : MorionPromotion::Recipes)
 	{
-		//Honey is collected while hunting (part 1), while aging the bottle at Moriph and until the delivery ends (part 2)
-		if ( !CQUESTGAME->GetQuestInstance()->IsActiveQuest( QUESTID_Rankup_2_Morion_2 ) &&
-			 !CQUESTGAME->GetQuestInstance()->IsActiveQuest( QUESTID_Rankup_2_Morion_3 ) &&
-			 !CQUESTGAME->GetQuestInstance()->IsDoneQuest( QUESTID_Rankup_2_Morion_2 ) )
-			return;
-
-		iMaxItemCount = 9;
-
-		QuestData * pcHoneyQuest = CQUESTGAME->GetQuestInstance()->GetQuest( QUESTID_Rankup_2_Morion_2 );
-		if ( pcHoneyQuest )
+		if (itemID != recipe.ingredient && itemID != recipe.product) continue;
+		if (!CQUESTGAME->GetQuestInstance()->IsActiveQuest(recipe.delivery)) return;
+		if (itemID == recipe.ingredient)
 		{
-			const USHORT uHoneyReq = pcHoneyQuest->GetItemsReqByItemID( ITEMID_QuestHoneyQuest );
-			if ( uHoneyReq > 0 )
-				iMaxItemCount = uHoneyReq;
+			if (!GetItemAmountByCode(ITEMID_QuestEmptyBottle) || GetItemAmountByCode(recipe.product)) return;
+			iMaxItemCount = recipe.amount;
 		}
 	}
 
@@ -1733,6 +1732,8 @@ void ItemHandler::HandleQuestItem( Item * psItem )
 			CALLT ( 0x0050E510, 0x036932FC ); // Validate Inventory
 			CHARACTERGAME->UpdateWeight ();
 			CGameInventory::GetInstance()->CanChangeSpecialItem(2); //organize quest item inventory?
+			if (itemID == ITEMID_QuestEmptyBottle || itemID == ITEMID_QuestHoneyQuest || itemID == ITEMID_QuestOil)
+				QUESTBOOKHANDLER->RebuildCurrentQuestDataView();
 			SAVE;
 		}
 	}

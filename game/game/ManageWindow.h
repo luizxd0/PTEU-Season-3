@@ -64,7 +64,6 @@ public:
 
 	void											PHUserStatus( struct PacketUserOnline * psPacket );
 
-	static void										UpdateClanIcons();
 
 };
 

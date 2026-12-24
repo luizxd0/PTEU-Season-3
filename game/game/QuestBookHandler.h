@@ -122,7 +122,8 @@ private:
 
 	//std::map <int, QuestBookDataEntry>
 
-	std::vector<QuestBookEntry> vQuestEntries; //all quest entries
+	std::vector<QuestBookEntry> vQuestCatalog; //server entries before applying local progress
+	std::vector<QuestBookEntry> vQuestEntries;
 	std::map <int, BOOL> mForceShowHideGroup; //force collapse / expand mapping
 	std::map <int, PacketQuestDataResponse> mQuestDataResponse;
 

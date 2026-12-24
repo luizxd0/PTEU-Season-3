@@ -13,6 +13,12 @@ Windows client and server source code, shared C++ definitions and project fixes.
 ## Recent fixes
 
 - Monster drops keep the equipment requirements rolled from the item definitions.
+- At level 20, learn all four Tier 1 skills and speak to Raymon in Pillai. He assigns one of two solo trials. Regular quests may stay active.
+  - Molly gives you an Empty Bottle for Royal Jelly. Collect **9 Honey** from BeeDogs in Forest of Spirits.
+  - Blacksmith Defrain gives you an Empty Bottle for Hair Growth Spray. Collect **7 Oil** from Devilish Trees in Forest of Spirits.
+  - Count ingredients in the quest inventory. There is no kill quota. At Arcane Moriph, place the bottle in the equipment slot and exactly the requested ingredients in the sheltom slots. Use Item Aging. An incorrect recipe leaves the items in place for another attempt.
+  - Give the result to Molly or Defrain and press **OK**. The Quest Book automatically points you back to Raymon. Speak to him to rank up. If the bottle is missing or you cancelled the recipe, speak to that NPC again. Characters who completed the former BeeDog hunt resume at Molly.
+  - The [GameDB seed](db/GameDB.sql) includes both routes and the shared promotion in quest IDs 5021 through 5025. Existing characters keep their progress.
 - The level 60 Tier 4 trial includes two hunts, a Royal Amulet and a private duel. Accepting the duel starts the fight. Verkan and Raymon show the conclusion in the arena. Confirming it completes the promotion and returns the character to town.
 - The Tier 3 trial tracks weapon progress and class-specific monster objectives.
 - The reward extension handles the five-day weapon and ring trial and the health reward.
@@ -40,6 +46,30 @@ Click the bottom Quest icon or press **Q** to toggle the Quest Book. The bottom 
 Deploy the updated client and game server together. If an existing UserDB lacks the table, run only the `CREATE TABLE dbo.[FriendRemoval]` block in `db/UserDB.sql`. Fresh installs include it. The server looks up offline portraits from the existing character records. An initial appears while the class is unknown.
 
 Use the mouse wheel or page arrows for longer lists. Press **D**, **Esc** or the close button to dismiss the panel.
+
+## Clans
+
+Press **D → Clan** to manage membership. Only the Clan Master NPC offers **Create clan** and **Disband**. Creation costs **500,000 gold** from your inventory. Failed creations and disbanding cost nothing. There is no level requirement. Choose a unique name of 3 to 16 ASCII letters or digits. The creator becomes the leader. The existing ClanList account field limits leader account names to 20 characters.
+
+- **Invite player** takes a character name. You can also select **Clan** on a player's target menu. Both players must be online on the same game server. The recipient has 15 seconds to answer. Leaving the server cancels the invitation.
+- **Upload emblem** lets the leader choose a PNG, JPEG or BMP up to 4 MiB and 2048 × 2048 pixels. Use a square picture. The client scales it to 32 × 32 and sends 4,096 bytes of pixels. The server stores them in ClanDB. The original file, metadata and path stay on the player's computer. Clans without an upload use the bundled `default.bmp`. Character selection uses the original clan row above the character name. In game, **Show Name Above Head** displays a 16-pixel emblem beside the clan tag and centers your name underneath. **Show Frame Above Head** toggles the border and background.
+- The roster supports 100 members. Online status reflects the current game server. Use **Whisper**, **Add friend** or the Clan chat tab to stay in touch. **Promote** transfers leadership. **Kick** removes a member. Both actions require confirmation and work with offline members.
+- Members can **Leave clan**. A leader must transfer leadership to leave, or collect outstanding rewards and **Disband** as the last member. Leave the clan before deleting a character.
+
+### Installation
+
+Clans use the existing game connection and SQL Server. No clan web service, port 80, IIS, ASP or PHP is needed. Build Win32 **Release** in `game/game.sln` and **GameServer** and **Login** in `Server/server.sln`. Back up the existing DLLs and databases and stop both servers and the client before deployment.
+
+| Build output | Local destination |
+| --- | --- |
+| `bin/Game/game.dll` | `Client/game.dll` |
+| `game/assets/clan/default.bmp` | `Client/game/images/clan/default.bmp` |
+| `bin/Server/server.dll` | `Server-Files/game-server/server.dll` |
+| `Server/data/server.dll` | `Server-Files/login-server/server.dll` |
+
+Follow the [database setup](#database) for a fresh installation. When loading individual database scripts, create `UserDB` before `ClanDB` on the same SQL Server instance.
+
+The game SQL login needs access to both databases and permission to execute `ClanDB.dbo.ChangeClan`. Membership uses `UserDB.dbo.CharacterInfo.ClanID` linked to `ClanDB.dbo.ClanList.ID`. The public code used in game is `ClanList.IconID`. Bellatra still reads `CL`, so the procedure maintains compatible rows there. The server no longer imports memberships from `UL` on the basis of a matching name. On older installations, reconcile any memberships recorded only in `UL` against verified accounts before rollout. Historical clan names stay reserved. Leaders can reupload old emblems.
 
 ## Party Finder
 
@@ -69,7 +99,7 @@ Free accounts share 60 minutes per server calendar day across all characters. Th
 
 Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to start or stop a hunt using the saved settings. Starting anchors the hunt to your current position in a PvE area. Settings are saved per character in `game.ini`.
 
-- **Combat** shows attack settings beside supported buffs learned by your character. Turn each buff on or off and use the priority arrows to set its order. Auto Play skips active or unavailable buffs, then returns to attacking. Single-target and area skills are chosen from supported learned skills. Basic Attack is the fallback.
+- **Combat** shows attack settings beside supported buffs learned by your character. Turn each buff on or off and use the priority arrows to set its order. Magicians can select learned Zenith, Enchant Weapon, Energy Shield, Spirit Elemental, Dancing Sword and Fire Elemental. Wizard Trance also works on servers that teach it and requires a wand and orb. Auto Play skips active or unavailable buffs, then returns to attacking. Single-target and area skills are chosen from supported learned skills. Basic Attack is the fallback.
 - Auto Play always prioritizes monsters still needed for active quests. Once a monster's quota is met, it loses priority for that objective. If no eligible quest targets are in range, normal hunting continues. The hunting radius, boss setting and quest area still apply.
 - **Hunt range** in **Combat** sets one radius for attacks and loot pickup. The gold circle appears on the ground and minimap while Combat is open. It stays centered where the hunt started or where you last released manual walking.
 - **Potions** uses belt slots 1 to 3 first, then both inventory pages. Each potion triggers below its threshold, with health first, then mana and stamina. Running out never pauses the hunt.
@@ -93,4 +123,4 @@ sqlcmd -S ".\PTPRISTON" -E -b -f 65001 -i db\CreateDatabases.sql
 
 The script uses SQLCMD includes and stops if any target database already exists. It creates ClanDB, EventDB, GameDB, ItemDB, LogDB, ServerDB, SkillDBNew and UserDB. The expected table counts are in db/manifest.json. Create your own SQL login and configure access separately. Live credentials, accounts, characters, logs and backups are excluded.
 
-The fresh install includes the Tier 4 trial, classic skill order and daily Auto Play allowance. Deploy the matching client, login server and game server builds together.
+The fresh install includes native clans and emblem storage, Raymon's level 20 promotion alongside regular quests, the Tier 4 trial, classic skill order and the daily Auto Play allowance. Deploy the matching client, login server and game server builds together.

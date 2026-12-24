@@ -6882,7 +6882,7 @@ BOOL SkillManager::AddSkillInfoToBox_MGS ( int iSkillID, int iSkillLevelZeroBase
 	{
 		AddSkillBoxInfoDual ( "Absorption Boost:", "%d + %d%%", Magician_Zenith_AddAbsorb, Magician_Zenith_AddAbsorbPercent, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Add Resistance:", "%d", Magician_Zenith_AddElement, iSkillLevelZeroBased );
-		AddSkillBoxInfoDuration ( Magician_Agony_MPAdded, iSkillLevelZeroBased );
+		AddSkillBoxInfoDuration ( Magician_Zenith_Duration, iSkillLevelZeroBased );
 		break;
 	}
 	case SKILLID_FireBall:

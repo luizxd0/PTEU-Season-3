@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#include "../../shared/MorionPromotion.h"
+#include "SocialWindow.h"
+#include "ClanClient.h"
 #include "FriendClient.h"
 #include "RecvPacket.h"
 #include "AutoPlay.h"
@@ -129,6 +132,24 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
 
 	switch ( psPacket->iHeader )
 	{
+        case PKTHDR_AgingItem:
+            if (pcSocketData == SOCKETL && psPacket->iLength == sizeof(PacketAgingItem) &&
+                static_cast<PacketAgingItem*>(psPacket)->Result == MorionPromotion::Retry)
+            {
+                AGINGWINDOWHANDLER->RetryBottle();
+                psPacket->iHeader = 0;
+            }
+            break;
+        case PKTHDR_OpenClanMenu:
+            // Legacy blank packets cannot authorize paid clan actions.
+            psPacket->iHeader = 0;
+            break;
+        case NativeClans::CommandCode:
+        case NativeClans::RosterCode:
+        case NativeClans::EmblemCode:
+            if (pcSocketData == SOCKETG) ClanClient::Receive(psPacket);
+            psPacket->iHeader = 0;
+            break;
         case FriendRequests::Opcode:
         case FriendRequests::ProfileOpcode:
             if (pcSocketData == SOCKETG)

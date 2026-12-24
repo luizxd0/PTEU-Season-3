@@ -79,6 +79,7 @@ public:
 	void										Render();
 
 	void										HandlePostPacket ( PacketAgingItem * psPacket );
+	void										RetryBottle();
 
 	void										Init();
 };

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "FriendClient.h"
 #include "SocialWindow.h"
 #include "CWorldScreen.h"
@@ -27,6 +28,7 @@ BOOL CWorldScreen::Init()
 
 void CWorldScreen::Shutdown()
 {
+	ClanClient::Reset();
 	FriendClient::Reset();
 	SocialWindow::Close();
 	AutoPlay::LeaveWorld();

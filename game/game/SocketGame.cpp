@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ClanClient.h"
 #include "SocketGame.h"
 #include "AutoPlay.h"
 #include "LoginProtocol.h"
@@ -279,7 +280,15 @@ void SocketGame::HandlePacket(SocketData * sd, PacketReceiving * p)
 	Packet * psPacket = (Packet*)p->baPacket;
 	int len = psPacket->iLength;
 
-	if (psPacket->iHeader == PKTHDR_WorldLoginToken)
+	if (sd == SOCKETL && psPacket->iHeader == PKTHDR_UserInfo)
+		ClanClient::ClearSelection();
+
+	if (psPacket->iHeader == NativeClans::SelectionCode)
+	{
+		if (sd == SOCKETL && len == sizeof(NativeClans::SelectionEmblem))
+			ClanClient::ReceiveSelection(*reinterpret_cast<const NativeClans::SelectionEmblem*>(psPacket));
+	}
+	else if (psPacket->iHeader == PKTHDR_WorldLoginToken)
 	{
 		if (sd == SOCKETL && len == sizeof(PacketWorldLoginToken))
 		{
