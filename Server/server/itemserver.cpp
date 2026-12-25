@@ -3230,6 +3230,36 @@ void ItemServer::SendPotions( User * pcUser, EItemID pItemID, int iCount, EItemS
 	ITEMSERVER->AddPotion( pcUser->pcUserData, psItemDef->sItem.sItemID.ToInt(), iCount );
 }
 
+// Monsters offer these to everyone who kills them. The client only keeps them for an active quest,
+// and never more than the quest needs.
+static bool NeedsQuestDrop( User * pcUser, int iItemID )
+{
+	const PacketQuestUpdateData * psQuest = NULL;
+	int iNeeded = 1;
+
+	switch ( iItemID )
+	{
+		case ITEMID_QuestVamp:
+			psQuest = QUESTSERVER->GetActiveQuestData( pcUser, QUESTID_Rankup_3_Tempskron_Vamp );
+			if ( psQuest == NULL )
+				psQuest = QUESTSERVER->GetActiveQuestData( pcUser, QUESTID_Rankup_3_Morion_Vamp );
+			if ( psQuest ) //The only item of both quests
+				iNeeded = psQuest->saItemsReq[0] > 0 ? psQuest->saItemsReq[0] : 3;
+			break;
+
+		case ITEMID_QuestWolverineClaw:
+		case ITEMID_QuestWolverineTail:
+		case ITEMID_QuestWolverineHorn:
+			psQuest = QUESTSERVER->GetActiveQuestData( pcUser, QUESTID_Rankup_2_Tempskron );
+			break;
+
+		default:
+			return true;
+	}
+
+	return psQuest && MorionPromotion::Count( pcUser, (EItemID)iItemID ) < iNeeded;
+}
+
 void ItemServer::SendItemData( User * pcUser, int iItemID, EItemSource eItemSource )
 {
 	if ( pcUser == NULL || pcUser->IsValidAndInGame() == FALSE )
@@ -3258,6 +3288,7 @@ void ItemServer::SendItemData( User * pcUser, int iItemID, EItemSource eItemSour
 		const bool promotionItem = eItemSource == EItemSource::QuestKill &&
 			(iItemID == ITEMID_QuestEmptyBottle || iItemID == ITEMID_QuestHoneyQuest || iItemID == ITEMID_QuestOil);
 		if (promotionItem && !MorionPromotion::CanGive(pcUser, iItemID)) return;
+		if (eItemSource == EItemSource::QuestKill && !NeedsQuestDrop(pcUser, iItemID)) return;
 
 		Item sItem;
 		ITEMSERVER->CreateItem( &sItem, psItemDef, eItemSource );

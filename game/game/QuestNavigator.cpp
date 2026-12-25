@@ -31,6 +31,7 @@ struct Target
     bool arrow = false;
     bool gate = false;      // The waypoint is a Warp Gate
     int spawn = -1;         // The spawn point, when no monster is in sight
+    bool search = false;    // On the right map, but no monster is in sight
     int firstGate = -1;     // The map of the first teleport on the way
     std::string name, note;
     AutoWalk::Destination walk;
@@ -38,7 +39,9 @@ struct Target
 
 DWORD updated = 0;
 int unitID = 0;                 // Live monster being followed
-std::vector<DWORD> visited;     // When each spawn point was found empty
+std::vector<DWORD> visited;     // When each spawn point was last seen empty
+std::vector<DWORD> inSight;     // Since when each spawn point is close enough to see its monsters
+int revisit = -1;               // The point to look at again after all were empty
 int cameraX = 0, cameraZ = 0;
 
 LPDIRECT3DTEXTURE9 texture = nullptr;
@@ -152,6 +155,16 @@ bool Matches(const Want& want, const UnitData& unit)
     return want.monster ? want.monster == id : id != VAMPBEE_MONSTER_ID;
 }
 
+// The server reports a living monster every one or two seconds within 54 metres. Bosses, and Wolverines
+// at night, are reported on the whole map, about every four seconds. The client keeps a monster for
+// 16 seconds after the last report and never hears of a death beyond 33 metres.
+bool Reported(const UnitData& unit)
+{
+    const bool everywhere = unit.sCharacterData.sMonsterClass == EMonsterClass::Boss ||
+        unit.sCharacterData.iMonsterEffectID == MONSTEREFFECTID_WOLVERLIN;
+    return int(TICKCOUNT - unit.dwLastActiveTime) < (everywhere ? 10000 : 4500);
+}
+
 // The nearest wanted monster in sight. Keeps the current one unless another is clearly closer.
 UnitData* Nearest(QuestData& goal, const std::vector<Want>& wants, std::string& name)
 {
@@ -162,6 +175,7 @@ UnitData* Nearest(QuestData& goal, const std::vector<Want>& wants, std::string& 
         auto& unit = UNITGAME->pcaUnitData[i];
         if (!unit.bActive || !unit.iID || !unit.IsNonPlayerMonster() || !unit.psModelAnimation ||
             unit.psModelAnimation->iType == ANIMATIONTYPE_Die || unit.GetCurrentHealth() <= 0 ||
+            !Reported(unit) || unit.sCharacterData.sMapID != MAP_ID ||
             !goal.IsInArea(MAP_ID, unit.sPosition.iX, unit.sPosition.iZ) ||
             (walk.active && std::count(walk.monsters.begin(), walk.monsters.end(), unit.iID))) continue;
         for (const auto& want : wants)
@@ -272,22 +286,52 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
         target.walk.y = unit->sPosition.iY >> 8;
         target.walk.height = 48;
         target.walk.radius = 70;
+        std::fill(inSight.begin(), inSight.end(), 0);
+        revisit = -1;
         return;
     }
     unitID = 0;
-    // Nothing at the spawn point that was reached: lead to the next one.
-    constexpr DWORD Again = 90 * 1000;
-    for (int i = 0; i < data.points; ++i)
-        if (Distance(Player(), {MAP_ID, float(data.point[i].x), float(data.point[i].z)}) < 250) visited[i] = TICKCOUNT;
+    const auto wanted = [&](const QuestNavigation::Hunt& hunt)
+    {
+        return std::find_if(wants.begin(), wants.end(), [&](const Want& w) { return w.monster == hunt.monster; });
+    };
+    // Monsters are visible up to 54 metres away and stay within 14 metres of their spawn point.
+    // A point this close without one is empty, so there is no need to walk up to it.
+    constexpr float Sight = 40 * UnitsPerMetre;
+    constexpr DWORD Settle = 3000, Again = 90 * 1000;
+    const DWORD now = max(DWORD(1), DWORD(TICKCOUNT));
+    bool here = false;
+    int oldest = -1;
+    bool canRevisit = false;
+    for (int i = 0; i < data.hunts; ++i)
+    {
+        const auto& hunt = data.hunt[i];
+        if (hunt.map != MAP_ID || wanted(hunt) == wants.end()) continue;
+        here = true;
+        for (int j = hunt.first; j < hunt.first + hunt.count; ++j)
+        {
+            const float distance = Distance(Player(), {MAP_ID, float(data.point[j].x), float(data.point[j].z)});
+            if (distance > Sight) inSight[j] = 0;
+            else if (!inSight[j]) inSight[j] = now;
+            else if (now - inSight[j] >= Settle) visited[j] = now;
+            if (j == revisit && !walk.active && distance < 250) revisit = -1;
+            canRevisit |= j == revisit;
+            if (oldest < 0 || now - visited[j] > now - visited[oldest]) oldest = j;
+        }
+    }
+    if (!canRevisit) revisit = -1;
 
     Choice choice;
     for (const bool all : {false, true})
     {
+        // Every point of this map was empty: look again where that was longest ago.
+        if (all && here && revisit < 0) revisit = oldest;
         for (int i = 0; i < data.hunts; ++i)
         {
             const auto& hunt = data.hunt[i];
-            const auto want = std::find_if(wants.begin(), wants.end(), [&](const Want& w) { return w.monster == hunt.monster; });
-            if (want == wants.end()) continue;
+            const auto want = wanted(hunt);
+            // Search this map before leaving for another one.
+            if (want == wants.end() || (here && hunt.map != MAP_ID)) continue;
             if (choice.next.name.empty())
             {
                 choice.next.name = want->name;
@@ -299,11 +343,20 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
                 choice.Try({hunt.map, float(center.iX), float(center.iY)}, want->name);
             }
             for (int j = hunt.first; j < hunt.first + hunt.count; ++j)
-                if (all || !visited[j] || TICKCOUNT - visited[j] > Again)
+            {
+                // Auto walk looks at each point once, so it comes to an end.
+                const bool open = !visited[j] || (!walk.active && now - visited[j] > Again);
+                if (all ? !here || j == revisit : open)
                     choice.Try({hunt.map, float(data.point[j].x), float(data.point[j].z)}, want->name, j);
+            }
         }
-        if (choice.next.arrow) break;
+        if (choice.next.arrow)
+        {
+            if (!all) revisit = -1;
+            break;
+        }
     }
+    choice.next.search = choice.next.arrow && here;
     if (choice.next.name.empty())
     {
         choice.next.name = wants.front().name;
@@ -479,6 +532,9 @@ void StartWalk()
     if (AutoPlay::Running()) { Tell("Stop Auto Play first"); return; }
     walk = AutoWalkState{};
     walk.active = walk.planning = true;
+    std::fill(visited.begin(), visited.end(), 0);
+    std::fill(inSight.begin(), inSight.end(), 0);
+    revisit = -1;
     updated = 0;
     CHARACTERGAME->CancelAttack();
     AutoWalk::Stop();
@@ -492,7 +548,11 @@ bool Exclude()
     if (Distance(target.waypoint, target.place) > 0 || target.waypoint.map != target.place.map)
         walk.portals.push_back(target.waypoint);
     else if (unitID && target.walk.height) walk.monsters.push_back(unitID);
-    else if (target.spawn >= 0 && target.spawn < int(visited.size())) visited[target.spawn] = TICKCOUNT;
+    else if (target.spawn >= 0 && target.spawn < int(visited.size()))
+    {
+        visited[target.spawn] = TICKCOUNT;
+        revisit = -1;
+    }
     else return false;
     updated = 0;
     AutoWalk::Stop();
@@ -522,6 +582,8 @@ void Receive(const QuestNavigation::Result& result)
     data = QuestNavigation::Result{};
     CopyMemory(&data, &result, result.Size());
     visited.assign(data.points, 0);
+    inSight.assign(data.points, 0);
+    revisit = -1;
     received = true;
     updated = 0;
 }
@@ -587,8 +649,9 @@ void Render(int id)
     else if (target.arrow)
     {
         DrawArrowAt(x, y);
-        label = FormatString("%s  -  %dm", target.name.c_str(),
-            int((Distance(Player(), target.waypoint) + target.beyond) / UnitsPerMetre));
+        const int metres = int((Distance(Player(), target.waypoint) + target.beyond) / UnitsPerMetre);
+        if (target.search) note = FormatString("None in sight. Next spawn area: %dm", metres);
+        else label = FormatString("%s  -  %dm", target.name.c_str(), metres);
     }
     HudPanel::Serif({x - 300, y + ArrowHeight + 4, 600, 24}, label.c_str(), labelColor, 17, DT_CENTER);
     const auto line = [&](int top, const std::string& text)
