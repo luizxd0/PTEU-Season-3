@@ -2,6 +2,7 @@
 
 #include <map>
 #include <vector>
+#include "BuffPacks.h"
 
 static char * pszaNotAllowedNamesChangeNick[]
 {
@@ -49,6 +50,24 @@ protected:
 	BOOL												bWorldBuffExpCacheValid = FALSE;
 	DWORD												dwWorldBuffExpCacheTick = 0;
 
+	BuffPacks::Purchases								cBuffPackPurchases;
+
+	struct ActiveWorldBuff
+	{
+		int												iItemID;
+		int												iTimerType;
+		int												iSeconds;
+	};
+
+	int													GetWorldBuffTimeLeft( int iBuffID );
+	BOOL												SaveWorldBuffActive( const WorldBuffDef & sBuff, int iSeconds, const char * pszAccount );
+	void												LogWorldBuff( const WorldBuffDef & sBuff, BOOL bGlobal, const char * pszAccount, const char * pszCharacter, int iQuantity, int iPrice );
+	int													BuyBuffPack( User * pcUser, const WorldBuffDef & sBuff, BOOL bGlobal, int iQuantity, int iPrice, int iItemID, int iTabID );
+	BuffPacks::EStatus									GrantBuffPack( int iObjectID, int iCharacterID, int iBuffID, int iQuantity );
+	std::vector<ActiveWorldBuff>						GetActiveWorldBuffs();
+	void												ApplyWorldBuffs( User * pcUser, const std::vector<ActiveWorldBuff> & vActive );
+	void												ApplyWorldBuffsOnline();
+
 public:
 	CCoinShopHandler();
 	virtual ~CCoinShopHandler();
@@ -63,10 +82,7 @@ public:
 
 	const WorldBuffDef *								GetWorldBuffDef( int iBuffID );
 
-	BOOL												ActivateGlobalWorldBuff( User * pcUser, const WorldBuffDef & sBuff, int iPrice );
-	BOOL												ActivatePersonalWorldBuff( User * pcUser, const WorldBuffDef & sBuff, int iPrice );
-
-	BOOL												GrantWorldBuffEffectsOnline( const WorldBuffDef & sBuff );
+	void												HandleBuffPack( class SocketData * pcSender, BuffPacks::GrantPacket * psPacket );
 
 	void												ApplyWorldBuffsOnLogin( User * pcUser );
 

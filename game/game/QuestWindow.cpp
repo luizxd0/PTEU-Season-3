@@ -369,6 +369,27 @@ void CQuestWindow::OnButtonOpenDynamicQuestWindow( int iID, UIEventArgs e )
 	}
 }
 
+bool CQuestWindow::CanTakeDynamicQuest( const PacketDynamicQuestOpen::QuestData & sQuest )
+{
+	return PLAYERDATA->iLevel >= sQuest.sRequiredLevel.iMin && PLAYERDATA->iLevel <= sQuest.sRequiredLevel.iMax &&
+		(sQuest.eQuestUserStatus == EQuestUserStatus::NotStarted || sQuest.eQuestUserStatus == EQuestUserStatus::Expired);
+}
+
+void CQuestWindow::OnButtonAcceptAllClick( UIEventArgs e )
+{
+	for ( auto q : vDynamicQuests )
+	{
+		if ( CanTakeDynamicQuest( *q ) && !CQUESTGAME->GetQuestInstance()->IsActiveQuest( q->iQuestID ) )
+		{
+			PacketQuestNPCAccept s;
+			s.iID = q->iQuestID;
+			CQUESTGAME->ProcessPacket( &s );
+		}
+	}
+
+	Close();
+}
+
 CQuestWindow::CQuestWindow()
 {
 	pcAbyssWindow = new CAbyssQuestWindow();
@@ -580,6 +601,7 @@ void CQuestWindow::BuildWindowSQMineAlone( UI::List_ptr pList )
 void CQuestWindow::BuildWindowIceMine()
 {
 	pWindowIceMine = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+	pWindowIceMine->SetMoveHeader( 30, 13 );
 	pWindowIceMine->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window.png" ) );
 
 	int iWindowWidth = pWindowIceMine->GetWidth();
@@ -682,6 +704,7 @@ void CQuestWindow::BuildWindowIceMine()
 void CQuestWindow::BuildWindowT5Quest()
 {
 	pWindowT5Quest = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+	pWindowT5Quest->SetMoveHeader( 30, 13 );
 
 	//Base Rectangle
 	int iWindowWidth = pWindowT5Quest->GetWidth();
@@ -734,6 +757,7 @@ void CQuestWindow::BuildDynamicWindow()
 	//Main Window
 	{
 		pDynamicWindow = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+		pDynamicWindow->SetMoveHeader( 30, 13 );
 
 		//Base Rectangle
 		int iWindowWidth = pDynamicWindow->GetWidth();
@@ -851,6 +875,7 @@ void CQuestWindow::Init()
 	//Main Window
 	{
 		pWindow = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+		pWindow->SetMoveHeader( 30, 13 );
 
 		pWindow->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window.png" ) );
 
@@ -896,6 +921,7 @@ void CQuestWindow::Init()
 	//Items Window
 	{
 		pWindowItems = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+		pWindowItems->SetMoveHeader( 30, 13 );
 
 		pWindowItems->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window.png" ) );
 
@@ -1090,31 +1116,32 @@ void CQuestWindow::OpenDynamicQuestWindow()
 		} );
 	}
 
-	//show the top 10 quests only
 	int iTotalAvaliableQuests = 0;
 	for ( auto ps : vDynamicQuests )
 	{
-		if ( ps && PLAYERDATA->iLevel >= ps->sRequiredLevel.iMin && PLAYERDATA->iLevel <= ps->sRequiredLevel.iMax )
+		if ( ps && CanTakeDynamicQuest( *ps ) )
 			iTotalAvaliableQuests++;
 	}
 
-	int iCounter = 0;
-	int iTotalListed = 0;
+	if ( iTotalAvaliableQuests > 1 )
+	{
+		UI::Window_ptr pAcceptWindow = std::make_shared<UI::Window>( Rectangle2D( 0, 0, pDynamicWindow->GetWidth(), 28 ) );
+		UI::Text_ptr pTextAccept = std::make_shared<UI::Text>( Rectangle2D( 18, 6, 250, 20 ) );
+		pTextAccept->SetFont( "Arial", 16, 0, FALSE, TRUE, D3DCOLOR_XRGB( 129, 231, 188 ) );
+		pTextAccept->SetTextEx( "Accept all available quests (%d)", iTotalAvaliableQuests );
+		pTextAccept->SetColorHover( D3DCOLOR_XRGB( 255, 165, 0 ) );
+		pTextAccept->SetEvent( UI::Event::Build( std::bind( &CQuestWindow::OnButtonAcceptAllClick, this, std::placeholders::_1 ) ) );
+		pAcceptWindow->AddElement( pTextAccept );
+		pDynamicWindow->GetElement<UI::List>( LISTID_DM_Main )->AddWindow( pAcceptWindow );
+	}
 
 	for ( auto ps : vDynamicQuests )
 	{
 		if ( ps == NULL )
 			continue;
 
-		BOOL bIsWithinReqLevelRange = PLAYERDATA->iLevel >= ps->sRequiredLevel.iMin && PLAYERDATA->iLevel <= ps->sRequiredLevel.iMax;
-		if ( bIsWithinReqLevelRange )
-		{
-			iCounter++;
-
-			if ( iCounter <= (iTotalAvaliableQuests - 10) ) //only show top 10 quests
-				continue;
-		}
-
+		const bool bInProgress = ps->eQuestUserStatus == EQuestUserStatus::InProgress;
+		const bool bCompleted = ps->eQuestUserStatus == EQuestUserStatus::Completed;
 
 		//Add Menu
 		UI::List_ptr pList = pDynamicWindow->GetElement<UI::List>( LISTID_DM_Main );
@@ -1127,12 +1154,20 @@ void CQuestWindow::OpenDynamicQuestWindow()
 
 			UI::Text_ptr pTextMenu = std::make_shared<UI::Text>( Rectangle2D( 18, 6, 250, 20 ) );
 
-			if ( bIsWithinReqLevelRange && (ps->eQuestUserStatus == EQuestUserStatus::NotStarted || ps->eQuestUserStatus == EQuestUserStatus::Expired) )
+			if ( bCompleted )
+				pTextMenu->SetFont( "Arial", 16, 0, FALSE, FALSE, D3DCOLOR_XRGB( 129, 231, 188 ) );
+			else if ( bInProgress )
+				pTextMenu->SetFont( "Arial", 16, 0, FALSE, FALSE, D3DCOLOR_XRGB( 255, 217, 151 ) );
+			else if ( CanTakeDynamicQuest( *ps ) )
 				pTextMenu->SetFont( "Arial", 16, 0, FALSE, FALSE, D3DCOLOR_XRGB( 255, 255, 255 ) );
 			else
 				pTextMenu->SetFont( "Arial", 16, 0, FALSE, FALSE, D3DCOLOR_XRGB( 150, 150, 150 ) );
 
-			if ( (ps->sRequiredLevel.iMin > 0) || (ps->sRequiredLevel.iMax > 0) )
+			if ( bCompleted || bInProgress )
+				pTextMenu->SetTextEx( "%s (%s)", ps->szQuestName, bCompleted ? "Ready to hand in" : "In progress" );
+			else if ( ps->eQuestUserStatus == EQuestUserStatus::Done )
+				pTextMenu->SetTextEx( "%s (Done)", ps->szQuestName );
+			else if ( (ps->sRequiredLevel.iMin > 0) || (ps->sRequiredLevel.iMax > 0) )
 			{
 				if ( ps->sRequiredLevel.iMax == 150 )
 					pTextMenu->SetTextEx( "%s (Lv. %d+)", ps->szQuestName, ps->sRequiredLevel.iMin);

@@ -1083,10 +1083,12 @@ BOOL CItemWindowHandler::IsTradeUse( int iItemID )
 
 	switch ( iItemID )
 	{
+		case ITEMID_ExpUp12H:
 		case ITEMID_ExpUp24H:
 		case ITEMID_ExpUp48H:
 		case ITEMID_ExpUp72H:
 		case ITEMID_ExpUp1H:
+		case ITEMID_ThirdEye12H:
 		case ITEMID_ThirdEye24H:
 		case ITEMID_ThirdEye48H:
 		case ITEMID_ThirdEye72H:

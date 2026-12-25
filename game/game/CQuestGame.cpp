@@ -2,6 +2,9 @@
 #include "../../shared/MorionPromotion.h"
 #include "CQuestGame.h"
 #include "../../shared/RoyalAmulet.h"
+#include <algorithm>
+
+extern Skill sSkillTimerData[81];
 
 
 void CQuestGame::HandleFinish( QuestData * pcQuestData )
@@ -72,8 +75,6 @@ void CQuestGame::ForceFinishDebugOnly( int iQuestID )
 void CQuestGame::HandleTimeOver( QuestData * pcQuestData )
 {
 	TITLEBOX( "%s time is over!", pcQuestData->GetName() );
-
-	TIMERSKILLHANDLER->KillTimerQuest( pcQuestData->IsTimeQuest() ? 0x096B0003 : 0x096A0003, pcQuestData->GetID() );
 
 	QUESTBOOKHANDLER->BuildQuestList(); //force rebuild
 }
@@ -178,8 +179,39 @@ void CQuestGame::SetQuestTimer( char * pszName, char * pszDescription, int iQues
 	sTempSkill.PlusState[4] = iQuestID;
 	sTempSkill.sSkillInfo.iSkillLevelRequired = iLevel;
 	fnSetSkillBuffer( &sTempSkill );
+}
 
-	PLAYMINISOUND( 25 );
+//Keeps one Q icon per active quest beside the buffs. The bar holds 81 icons,
+//so quests use at most one row of it. The quest list shows all of them.
+void CQuestGame::UpdateQuestIcons()
+{
+	constexpr int MAX_QUEST_ICONS = 18;
+
+	std::vector<int> vShown;
+	for ( auto & sTimer : sSkillTimerData )
+	{
+		if ( !sTimer.iFlag || !sTimer.PlusState[4] ||
+			 ( sTimer.iID != TIMERSKILLID_QuestNew && sTimer.iID != TIMERSKILLID_QuestNewT ) )
+			continue;
+
+		if ( pcQuest->IsActiveQuest( sTimer.PlusState[4] ) )
+			vShown.push_back( sTimer.PlusState[4] );
+		else
+			ZeroMemory( &sTimer, sizeof( Skill ) );
+	}
+
+	for ( auto pc : pcQuest->GetData() )
+	{
+		if ( (int)vShown.size() >= MAX_QUEST_ICONS )
+			break;
+
+		if ( !pc || std::find( vShown.begin(), vShown.end(), pc->GetID() ) != vShown.end() )
+			continue;
+
+		const DWORD dwTime = pc->IsTimeQuest() ? max( 1, (int)pc->GetTimeQuest() ) : 0;
+		SetQuestTimer( pc->GetName(), pc->GetShortDescription(), pc->GetID(), dwTime, pc->GetLevelMin() );
+		vShown.push_back( pc->GetID() );
+	}
 }
 
 int CQuestGame::OnRenderTimer( Skill * psSkillData )
@@ -394,7 +426,6 @@ void CQuestGame::HandlePacket( PacketQuestNPCFinish * psPacket )
 	QuestData * pcQuestData = pcQuest->GetQuest( psPacket->iID );
 	if ( pcQuestData )
 	{
-		TIMERSKILLHANDLER->KillTimerQuest( pcQuestData->IsTimeQuest() ? 0x096B0003 : 0x096A0003, pcQuestData->GetID() );
 		HandleDeleteItem( pcQuestData->GetID(), TRUE );
 
 		if ( !pcQuestData->RemoveRequiredItemsFromInventory() )
@@ -402,6 +433,7 @@ void CQuestGame::HandlePacket( PacketQuestNPCFinish * psPacket )
 			SENDCOMMANDL( PacketsHeader::PKTHDR_MissingRequiredQuestItems, psPacket->iID );
 		}
 		pcQuest->DeleteQuest( psPacket->iID );
+		UpdateQuestIcons();
 	}
 
 	bFinishingQuest = FALSE;
@@ -416,12 +448,12 @@ void CQuestGame::HandlePacket( PacketQuestHandleCancel * psPacket )
 	QuestData * pcQuestData = pcQuest->GetQuest( psPacket->iID );
 	if ( pcQuestData )
 	{
-		TIMERSKILLHANDLER->KillTimerQuest( pcQuestData->IsTimeQuest() ? 0x096B0003 : 0x096A0003, pcQuestData->GetID() );
 		HandleDeleteItem( pcQuestData->GetID(), FALSE );
 
 		HandleT5QuestCancel( pcQuestData->GetID() );
 
 		CQUESTGAME->GetQuestInstance()->DeleteQuest( pcQuestData->GetID() );
+		UpdateQuestIcons();
 	}
 }
 
@@ -449,17 +481,10 @@ void CQuestGame::HandlePacket( PacketQuestStartData * psPacket )
 		}
 	}
 
-	DWORD dwTime = pcQuestData->IsTimeQuest() ? pcQuestData->GetTimeQuest() : 0;
-
-	if ( dwTime == 0 && pcQuestData->IsTimeQuest() )
-		dwTime = 1;
-
-	//Timer
-	SetQuestTimer( pcQuestData->GetName(), pcQuestData->GetShortDescription(), pcQuestData->GetID(), dwTime, pcQuestData->GetLevelMin() );
-
 	pcQuestData->SetFunctionFinishHandle( &CQuestGame::HandleFinish );
 
 	pcQuest->AddQuest( pcQuestData );
+	UpdateQuestIcons();
 
 	pcQuestData->Update( TRUE );
 
@@ -469,7 +494,10 @@ void CQuestGame::HandlePacket( PacketQuestStartData * psPacket )
 
 	//for newly accepted quest, set it as the current viewing quest
 	if ( !psPacket->bInitialLoad )
+	{
 		QUESTBOOKHANDLER->SetCurrentViewingQuestID( psPacket->iID );
+		PLAYMINISOUND( 25 );
+	}
 
 	QUESTBOOKHANDLER->BuildQuestList(); //force rebuild
 }
@@ -598,12 +626,9 @@ void CQuestGame::HandlePacket( PacketDynamicQuestOpen * psPacket )
 
 	for ( int i = 0; i < psPacket->iQuestCount; i++ )
 	{
-		if ( CQUESTGAME->GetQuestInstance()->IsActiveQuest( psPacket->saQuestData[i].iQuestID ) )
-		{
-			GetWindow()->ClearDynamicQuest();
-			TITLEBOX( "You have an active quest!" );
-			return;
-		}
+		//kills are counted here first, so the local quest is the most recent
+		if ( QuestData * pcQuestData = pcQuest->GetQuest( psPacket->saQuestData[i].iQuestID ) )
+			psPacket->saQuestData[i].eQuestUserStatus = pcQuestData->IsFinished() ? EQuestUserStatus::Completed : EQuestUserStatus::InProgress;
 
 		GetWindow()->AddDynamicQuestMainMenu( &psPacket->saQuestData[i] );
 	}
@@ -613,13 +638,15 @@ void CQuestGame::HandlePacket( PacketDynamicQuestOpen * psPacket )
 
 void CQuestGame::ProcessPacket( PacketQuestNPCAccept * psPacket )
 {
-	if ( dwAcceptQuestTime > TICKCOUNT && !MorionPromotion::Delivery(psPacket->iID) )
+	//ignore a repeated accept, but let different quests follow each other
+	if ( iAcceptQuestID == psPacket->iID && dwAcceptQuestTime > TICKCOUNT && !MorionPromotion::Delivery(psPacket->iID) )
 		return;
 
 	psPacket->iLength = sizeof( PacketQuestNPCAccept );
 	psPacket->iHeader = PKTHDR_QuestNPCAccept;
 	SENDPACKETL( psPacket, TRUE );
 
+	iAcceptQuestID = psPacket->iID;
 	dwAcceptQuestTime = TICKCOUNT + 2000;
 }
 
@@ -723,7 +750,7 @@ void CQuestGame::HandleCancelQuest( int iTimerID, int iQuestID )
 			HandleDeleteItem( iQuestID, FALSE );
 			CQUESTGAME->ProcessQuestCancel( iQuestID );
 			CQUESTGAME->GetQuestInstance()->DeleteQuest( iQuestID );
-			TIMERSKILLHANDLER->KillTimerQuest( iTimerID, iQuestID );
+			UpdateQuestIcons();
 
 			HandleT5QuestCancel( iQuestID );
 		}
@@ -760,6 +787,7 @@ void CQuestGame::Update()
 				SAFE_DELETE( pc );
 
 				it = pcQuest->GetData().erase( it );
+				continue;
 			}
 			else if ( pc->IsForceUpdate() )
 			{
@@ -789,6 +817,9 @@ void CQuestGame::Update()
 		else
 			it++;
 	}
+
+	if ( Game::GetGameMode() == GAMEMODE_InGame )
+		UpdateQuestIcons();
 
 	if ( dwTimeUpdate <= TICKCOUNT )
 	{

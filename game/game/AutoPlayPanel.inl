@@ -11,8 +11,7 @@ Rectangle2D Panel()
         panelX = (RESOLUTION_WIDTH - Width) / 2;
         panelY = (RESOLUTION_HEIGHT - Height) / 2;
     }
-    panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - Height)));
+    KeepVisible(panelX, panelY, Width, Height);
     return Rectangle2D(panelX, panelY, Width, Height);
 }
 Rectangle2D Action(Rectangle2D r) { return {r.iX + 16, r.iY + Height - 54, Width - 32, 40}; }
@@ -530,17 +529,10 @@ void DrawPanel()
 {
     const auto r = Panel();
     const bool exhausted = allowance.Remaining(TICKCOUNT) == 0;
-    Frame(r, 78);
-    if (swordsIcon && swordsIcon->GetTexture() && swordsIcon->GetWidth() > 0)
-        UI::ImageRender::Render(swordsIcon->GetTexture(), r.iX + 14, r.iY + 9, swordsIcon->GetWidth(),
-            swordsIcon->GetHeight(), 0, 0, gold, 26.0f / swordsIcon->GetWidth());
-    Label({r.iX + 48, r.iY + 7, 120, 30}, "AUTO PLAY", gold, false, true);
-    Caption({r.iX + 172, r.iY + 8, 300, 30}, session.running ? "Stop the hunt to change settings" :
+    Frame(r, "AUTO PLAY");
+    Caption({r.iX + 18, r.iY + 8, 170, 30}, session.running ? "Stop the hunt to edit" :
         "Saved for this character", session.running ? gold : muted);
-    Rounded({r.iX + Width - 202, r.iY + 10, 152, 24}, trackColor);
-    Caption({r.iX + Width - 192, r.iY + 10, 60, 24}, "Time left");
-    Caption({r.iX + Width - 142, r.iY + 10, 82, 24}, TimeLabel(), exhausted ? gold : mint, DT_RIGHT);
-    Chip(CloseButton(r), "X", false);
+    DrawClose(r);
     for (int i = 0; i < TabCount; ++i) TabButton(Tab(r, i), tabs[i], tab == i);
     Options(r, false);
 

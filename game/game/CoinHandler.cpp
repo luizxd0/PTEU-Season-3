@@ -161,6 +161,7 @@ void CCoinHandler::HandlePacket( struct PacketCoinTab * psPacket )
 			PacketCoinTab::Item * pItem = psPacket->aItems + i;
 
 			CCoinShopItem * pcItem = new CCoinShopItem( pItem->iID, pcTab->GetID(), pItem->szName, pItem->szDescription, pItem->szCode, pItem->szImage, pItem->iValue, pItem->iDiscount, pItem->iBulk, pItem->iMaxBulk );
+			pcItem->SetHours( pItem->iHours );
 
 			pcTab->AddItem( pcItem );
 		}
@@ -215,6 +216,24 @@ void CCoinHandler::HandlePacket( struct PacketCoinBuy * psPacket )
 			TITLEBOX( "Item bought! Please visit the item distributor to receive your item." );
 			PLAYMINISOUND( 25 );
 			pcCoinShopWindow->ClearQuantity();
+			break;
+
+		//Buff packs, see Server/server/BuffPacks.h
+		case 2:
+			ChatGame::AddChatBoxText( "> Buff pack activated!", CHATCOLOR_Global );
+			TITLEBOX( "Buff pack activated!" );
+			PLAYMINISOUND( 25 );
+			pcCoinShopWindow->ClearQuantity();
+			break;
+
+		case 3:
+			ChatGame::AddChatBoxText( "> You cannot have more than 30 days of a buff. No credits were used.", CHATCOLOR_Global );
+			TITLEBOX( "You cannot have more than 30 days of a buff. No credits were used." );
+			break;
+
+		case 4:
+			ChatGame::AddChatBoxText( "> The buff pack cannot be activated right now. No credits were used.", CHATCOLOR_Global );
+			TITLEBOX( "The buff pack cannot be activated right now. No credits were used." );
 			break;
 
 		case -1:

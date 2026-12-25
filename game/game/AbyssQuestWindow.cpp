@@ -39,12 +39,15 @@ void CAbyssQuestWindow::OnResolutionChanged()
 void CAbyssQuestWindow::BuildWindow()
 {
 	pWindow1 = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+	pWindow1->SetMoveHeader( 30, 13 );
 	pWindow1->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window.png" ) );
 
 	pWindow2 = std::make_shared<UI::Window>( Rectangle2D( 0, 0, 320, 374 ) );
+	pWindow2->SetMoveHeader( 30 );
 	pWindow2->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window2.png" ) );
 
 	pWindow3 = std::make_shared<UI::Window>( Rectangle2D( 0, 0, 320, 374 ) );
+	pWindow3->SetMoveHeader( 30 );
 	pWindow3->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window2.png" ) );
 
 	// Child Window

@@ -104,6 +104,7 @@ struct PacketCoinTab : Packet
 		int										iDiscount;
 		int										iBulk;
 		int										iMaxBulk;
+		int										iHours;
 		EAllowedClassSpecFlag					eAllowedSpec;
 	};
 
@@ -117,6 +118,7 @@ struct PacketCoinTab : Packet
 	BOOL									IsFirst() { return sPacketNumber == 1 ? TRUE : FALSE; }
 	BOOL									IsOnly() { return sPacketNumber == sPacketMax ? TRUE : FALSE; }
 };
+static_assert( sizeof( PacketCoinTab ) <= MAX_PKTSIZ, "PacketCoinTab must fit in one packet" );
 
 struct PacketCoinAmount : Packet
 {

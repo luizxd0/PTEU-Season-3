@@ -42,8 +42,7 @@ Rectangle2D Box()
         panelX = (RESOLUTION_WIDTH - Width) / 2;
         panelY = (RESOLUTION_HEIGHT - Height) / 2 - 18;
     }
-    panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - Height)));
+    KeepVisible(panelX, panelY, Width, Height);
     return {panelX, panelY, Width, Height};
 }
 
@@ -599,10 +598,9 @@ void Panel(bool click)
     if (!click)
     {
         RefreshOnline();
-        Frame(box, 78);
-        Label({x + 18, y + 7, 100, 30}, "SOCIAL", gold, false, true);
-        Caption({x + Width - 202, y + 8, 152, 30}, "D or Esc to close", muted, DT_RIGHT);
-        Chip(CloseButton(box), "X", false);
+        Frame(box, "SOCIAL");
+        Caption({x + 18, y + 8, 152, 30}, "D or Esc to close");
+        DrawClose(box);
     }
     else if (Hover(CloseButton(box))) { Close(); return; }
     else if (Hover({x, y, Width, 44}))

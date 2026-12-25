@@ -65,7 +65,7 @@ void CStableWindow::BuildWindow()
 	pButtonPetActive->SetActiveImage(UI::ImageLoader::LoadActiveImage("game\\images\\Stable\\Pets.png", "game\\images\\Stable\\H_Pets.png"));
 	pWindow1->AddElement(pButtonPetActive);
 
-	pWindow1->SetCanMove(TRUE);
+	pWindow1->SetMoveHeader( 48 );
 	pWindow1->Hide();
 }
 

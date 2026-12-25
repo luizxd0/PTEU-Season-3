@@ -56,6 +56,7 @@ public:
 	void										SendPacket( class SocketData * pcSocket, void * packet );
 	void										SendCommandGameServers( enum PacketsHeader ePacketHeaderId, int iValue1 = 0, int iValue2 = 0, int iValue3 = 0, int iValue4 = 0 );
 	void										SendPacketGameServers( void * packet );
+	int											GetConnectedGameServers();
 
 	BOOL										Disconnected( class SocketData * pcSocketData );
 	void										Reconnect( class SocketData * pcSocketData );

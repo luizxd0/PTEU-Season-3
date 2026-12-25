@@ -2351,6 +2351,7 @@ BOOL ServerCommand::OnGameMasterAdminCommand( User * pcUser, const char * pszBuf
 	}
 	if ( iLen = COMMAND( "/ReloadCoinShop", pszBuff ) )
 	{
+		COINSHOPHANDLER->LoadWorldBuffShop ();
 		NETSERVER->SendCommandToLoginServer ( PKTHDR_NetReloadCoinShop );
 		return TRUE;
 	}

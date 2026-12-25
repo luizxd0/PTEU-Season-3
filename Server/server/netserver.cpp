@@ -162,6 +162,17 @@ void NetServer::SendPacketGameServers( void * packet )
 	}
 }
 
+int NetServer::GetConnectedGameServers()
+{
+	int iCount = 0;
+	for ( NetConnection * nc : vNetConnections )
+	{
+		if ( nc->iServerType != 0 && nc->iServerType != -1 && nc->pcSocketData && nc->pcSocketData->bConnected )
+			iCount++;
+	}
+	return iCount;
+}
+
 /// <summary>
 /// Also update Login server
 /// See below, i.e. search for PKTHDR_NetChristmasEvent
@@ -799,6 +810,7 @@ void NetServer::OnReceiveFromGameServer( UserData * pcUserDataServer, void * pPa
 		case PKTHDR_NetReloadCoinShop:
 		{
 			COINSHOPHANDLER->LoadCoinShop ();
+			COINSHOPHANDLER->LoadWorldBuffShop ();
 			CHATSERVER->SendChat ( pcUser, CHATCOLOR_Error, "> Coin Shop Reloaded!" );
 		}
 		break;
@@ -1591,6 +1603,13 @@ void NetServer::OnReceivePacket( User * pcUser, void * pPacket )
 		auto* request = static_cast<TimedItems::UsePacket*>(pPacket);
 		if (request->iLength == sizeof(*request))
 			ITEMSERVER->HandleTimedItem(pcUserData->pcSocketData, request);
+		return;
+	}
+	if (iPacketID == PKTHDR_NetBuffPack)
+	{
+		auto* request = static_cast<BuffPacks::GrantPacket*>(pPacket);
+		if (request->iLength == sizeof(*request))
+			COINSHOPHANDLER->HandleBuffPack(pcUserData->pcSocketData, request);
 		return;
 	}
 

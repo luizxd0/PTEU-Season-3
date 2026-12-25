@@ -145,7 +145,7 @@ void CCoinShopHandler::LoadCoinShop( int iCoinShopID )
 
 				int lTabID = pcTab->GetID();
 
-				if( pcDB->Prepare( "SELECT ID, Name, Description, Code, Image, Value, Discount,	[Bulk], MaxBulk, IsSpec, IsQuantity FROM CoinShopItem WHERE TabID=? AND Disabled=0 ORDER BY ListOrder ASC" ) )
+				if( pcDB->Prepare( "SELECT ID, Name, Description, Code, Image, Value, Discount,	[Bulk], MaxBulk, IsSpec, IsQuantity, Hours FROM CoinShopItem WHERE TabID=? AND Disabled=0 ORDER BY ListOrder ASC" ) )
 				{
 					pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &lTabID );
 
@@ -164,6 +164,7 @@ void CCoinShopHandler::LoadCoinShop( int iCoinShopID )
 							int iMaxBulk;
 							BOOL bSpec;
 							BOOL bQuantity;
+							int iHours = 0;
 
 							pcDB->GetData( 1, PARAMTYPE_Integer, &lID );
 							pcDB->GetData( 2, PARAMTYPE_String, szName, _countof( szName ) );
@@ -176,6 +177,7 @@ void CCoinShopHandler::LoadCoinShop( int iCoinShopID )
 							pcDB->GetData( 9, PARAMTYPE_Integer, &iMaxBulk );
 							pcDB->GetData( 10, PARAMTYPE_Integer, &bSpec );
 							pcDB->GetData( 11, PARAMTYPE_Integer, &bQuantity );
+							pcDB->GetData( 12, PARAMTYPE_Integer, &iHours );
 
 							//Calculate real Discount
 							int iRealDiscount = iDiscount;
@@ -190,6 +192,7 @@ void CCoinShopHandler::LoadCoinShop( int iCoinShopID )
 
 							//Create Item
 							CCoinShopItem * pcItem = new CCoinShopItem( lID, lTabID, szName, szDescription, szCode, szImage, iValue, iRealDiscount, iBulk, iMaxBulk, bSpec, bQuantity );
+							pcItem->SetHours( iHours );
 
 							//Add Item to Tab
 							pcTab->AddItem( pcItem );
@@ -325,18 +328,31 @@ int CCoinShopHandler::GetWorldBuffExpPercent()
 	return iWorldBuffExpPercent;
 }
 
-BOOL CCoinShopHandler::ActivateGlobalWorldBuff( User * pcUser, const WorldBuffDef & sBuff, int iPrice )
+//Time left on a buff that is running for everyone
+int CCoinShopHandler::GetWorldBuffTimeLeft( int iBuffID )
 {
-	const char * pszAccount		= pcUser->pcUserData->szAccountName;
-	const char * pszCharacter	= pcUser->GetCharacterName();
-	BOOL bActivated = FALSE;
-	int iMainExpPercent = 0;
+	int iSeconds = 0;
 
-	for ( size_t i = 0; i < sBuff.vEffects.size(); i++ )
+	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_GameDB, 1 );
+
+	if ( pcDB->Open() )
 	{
-		if ( sBuff.vEffects[i].iExpPercent > iMainExpPercent )
-			iMainExpPercent = sBuff.vEffects[i].iExpPercent;
+		if ( pcDB->Prepare( "SELECT ISNULL(MAX(DATEDIFF(SECOND, GETDATE(), ExpireDate)),0) FROM WorldBuffActive WHERE BuffID=? AND ExpireDate>GETDATE()" ) )
+		{
+			pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iBuffID );
+
+			if ( pcDB->Execute() && pcDB->Fetch() )
+				pcDB->GetData( 1, PARAMTYPE_Integer, &iSeconds );
+		}
+		pcDB->Close();
 	}
+
+	return iSeconds > 0 ? iSeconds : 0;
+}
+
+BOOL CCoinShopHandler::SaveWorldBuffActive( const WorldBuffDef & sBuff, int iSeconds, const char * pszAccount )
+{
+	BOOL bSaved = FALSE;
 
 	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_GameDB, 1 );
 
@@ -355,152 +371,33 @@ BOOL CCoinShopHandler::ActivateGlobalWorldBuff( User * pcUser, const WorldBuffDe
 			const WorldBuffEffect & sEffect = sBuff.vEffects[i];
 			pcDB->Clear();
 
-			if ( !pcDB->Prepare( "INSERT INTO WorldBuffActive (BuffID, ExpPercent, PremiumItemID, PremiumTimerType, ExpireDate, ActivatedBy, ActivateDate) VALUES (?,?,?,?,DATEADD(MINUTE,?,GETDATE()),?,GETDATE())" ) )
+			if ( !pcDB->Prepare( "INSERT INTO WorldBuffActive (BuffID, ExpPercent, PremiumItemID, PremiumTimerType, ExpireDate, ActivatedBy, ActivateDate) VALUES (?,?,?,?,DATEADD(SECOND,?,GETDATE()),?,GETDATE())" ) )
 				continue;
 
 			int iExpPercent			= sEffect.iExpPercent;
 			int iPremiumItemID		= sEffect.iPremiumItemID;
 			int iPremiumTimerType	= sEffect.iPremiumTimerType;
-			int iDurationMinutes	= sBuff.iDurationMinutes;
 
 			pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iBuffID );
 			pcDB->BindParameterInput( 2, PARAMTYPE_Integer, &iExpPercent );
 			pcDB->BindParameterInput( 3, PARAMTYPE_Integer, &iPremiumItemID );
 			pcDB->BindParameterInput( 4, PARAMTYPE_Integer, &iPremiumTimerType );
-			pcDB->BindParameterInput( 5, PARAMTYPE_Integer, &iDurationMinutes );
+			pcDB->BindParameterInput( 5, PARAMTYPE_Integer, &iSeconds );
 			pcDB->BindParameterInput( 6, PARAMTYPE_String, (char*)pszAccount, lstrlenA( pszAccount ) );
 
 			if ( pcDB->ExecuteUpdate() )
-				bActivated = TRUE;
-		}
-		pcDB->Clear();
-
-		if ( bActivated )
-		{
-			if ( pcDB->Prepare( "INSERT INTO WorldBuffLog(BuffID, Kind, AccountName, CharacterName, ExpPercent, DurationMinutes, Price) VALUES (?,?,?,?,?,?,?)" ) )
-			{
-				char szKind[2] = { 'G', 0 };
-				int iPriceCopy = iPrice;
-				int iDurationMinutes = sBuff.iDurationMinutes;
-
-				pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iBuffID );
-				pcDB->BindParameterInput( 2, PARAMTYPE_String, szKind, 1 );
-				pcDB->BindParameterInput( 3, PARAMTYPE_String, (char*)pszAccount, lstrlenA( pszAccount ) );
-				pcDB->BindParameterInput( 4, PARAMTYPE_String, (char*)pszCharacter, lstrlenA( pszCharacter ) );
-				pcDB->BindParameterInput( 5, PARAMTYPE_Integer, &iMainExpPercent );
-				pcDB->BindParameterInput( 6, PARAMTYPE_Integer, &iDurationMinutes );
-				pcDB->BindParameterInput( 7, PARAMTYPE_Integer, &iPriceCopy );
-
-				pcDB->ExecuteUpdate();
-			}
+				bSaved = TRUE;
 		}
 		pcDB->Close();
 	}
 
-	if ( bActivated )
-	{
-		bWorldBuffExpCacheValid = FALSE;
+	bWorldBuffExpCacheValid = FALSE;
 
-		GrantWorldBuffEffectsOnline( sBuff );
-
-		CHATSERVER->SendChatAllEx( CHATCOLOR_Global, "World Buffs> %s activated by %s! ALL buffs active for %d minutes!",
-			sBuff.szName, pszCharacter, sBuff.iDurationMinutes );
-	}
-	else
-	{
-		CHATSERVER->SendDebugChat( pcUser, CHATCOLOR_Error, "> Could not activate the world buff. Try again later." );
-	}
-
-	return bActivated;
+	return bSaved;
 }
 
-BOOL CCoinShopHandler::GrantWorldBuffEffectsOnline( const WorldBuffDef & sBuff )
+void CCoinShopHandler::LogWorldBuff( const WorldBuffDef & sBuff, BOOL bGlobal, const char * pszAccount, const char * pszCharacter, int iQuantity, int iPrice )
 {
-	DWORD dwSeconds = (DWORD)sBuff.iDurationMinutes * 60;
-	int iGranted = 0;
-
-	for ( int i = 0; i < PLAYERS_MAX; i++ )
-	{
-		if ( USERSDATA[i].pcSocketData && USERSDATA[i].iMapID >= 0 && USERSDATA[i].iMapID < NUM_MAPS )
-		{
-			User * pcUser = USERDATATOUSER( &USERSDATA[i] );
-
-			for ( size_t e = 0; e < sBuff.vEffects.size(); e++ )
-			{
-				const WorldBuffEffect & sEffect = sBuff.vEffects[e];
-
-				if ( sEffect.iPremiumItemID <= 0 )
-					continue;
-
-				if ( ITEMSERVER->GetPremiumUse( pcUser, (EItemTimerType)sEffect.iPremiumTimerType ) != NULL )
-					continue;
-
-				ITEMSERVER->CreatePremium( pcUser, (EItemID)sEffect.iPremiumItemID, sEffect.iPremiumTimerType, dwSeconds, TRUE );
-			}
-
-			CHATSERVER->SendTitleBox( pcUser->pcUserData, "> WORLD BUFFS ACTIVE!" );
-			iGranted++;
-		}
-	}
-
-	INFO( "World Buff '%s' granted to %d online players", sBuff.szName, iGranted );
-
-	return iGranted > 0 ? TRUE : FALSE;
-}
-
-BOOL CCoinShopHandler::ActivatePersonalWorldBuff( User * pcUser, const WorldBuffDef & sBuff, int iPrice )
-{
-	DWORD dwSeconds = (DWORD)sBuff.iDurationMinutes * 60;
-
-	//Validate: none of the pack effects may already be running
-	for ( size_t i = 0; i < sBuff.vEffects.size(); i++ )
-	{
-		const WorldBuffEffect & sEffect = sBuff.vEffects[i];
-
-		int iPremiumItemID		= sEffect.iPremiumItemID;
-		int iPremiumTimerType	= sEffect.iPremiumTimerType;
-
-		if ( iPremiumItemID <= 0 && sEffect.iExpPercent > 0 )
-		{
-			iPremiumItemID		= ITEMID_ExpUp24H;
-			iPremiumTimerType	= ITEMTIMERTYPE_ExpUp;
-		}
-
-		if ( iPremiumItemID <= 0 )
-			continue;
-
-		if ( ITEMSERVER->GetPremiumUse( pcUser, (EItemTimerType)iPremiumTimerType ) != NULL )
-		{
-			CHATSERVER->SendDebugChat( pcUser, CHATCOLOR_Error, "> You already have one of these buffs active." );
-			return FALSE;
-		}
-	}
-
-	//Grant
-	for ( size_t i = 0; i < sBuff.vEffects.size(); i++ )
-	{
-		const WorldBuffEffect & sEffect = sBuff.vEffects[i];
-
-		int iPremiumItemID		= sEffect.iPremiumItemID;
-		int iPremiumTimerType	= sEffect.iPremiumTimerType;
-
-		if ( iPremiumItemID <= 0 && sEffect.iExpPercent > 0 )
-		{
-			iPremiumItemID		= ITEMID_ExpUp24H;
-			iPremiumTimerType	= ITEMTIMERTYPE_ExpUp;
-		}
-
-		if ( iPremiumItemID <= 0 )
-			continue;
-
-		if ( ITEMSERVER->GetPremiumUse( pcUser, (EItemTimerType)iPremiumTimerType ) != NULL )
-			continue;
-
-		ITEMSERVER->CreatePremium( pcUser, (EItemID)iPremiumItemID, iPremiumTimerType, dwSeconds, TRUE );
-	}
-
-	const char * pszAccount		= pcUser->pcUserData->szAccountName;
-	const char * pszCharacter	= pcUser->GetCharacterName();
 	int iMainExpPercent = 0;
 
 	for ( size_t i = 0; i < sBuff.vEffects.size(); i++ )
@@ -515,10 +412,9 @@ BOOL CCoinShopHandler::ActivatePersonalWorldBuff( User * pcUser, const WorldBuff
 	{
 		if ( pcDB->Prepare( "INSERT INTO WorldBuffLog(BuffID, Kind, AccountName, CharacterName, ExpPercent, DurationMinutes, Price) VALUES (?,?,?,?,?,?,?)" ) )
 		{
-			char szKind[2]			= { 'P', 0 };
+			char szKind[2]			= { bGlobal ? 'G' : 'P', 0 };
 			int iBuffID				= sBuff.iBuffID;
-			int iDurationMinutes	= sBuff.iDurationMinutes;
-			int iPriceCopy			= iPrice;
+			int iDurationMinutes	= sBuff.iDurationMinutes * iQuantity;
 
 			pcDB->BindParameterInput( 1, PARAMTYPE_Integer, &iBuffID );
 			pcDB->BindParameterInput( 2, PARAMTYPE_String, szKind, 1 );
@@ -526,17 +422,234 @@ BOOL CCoinShopHandler::ActivatePersonalWorldBuff( User * pcUser, const WorldBuff
 			pcDB->BindParameterInput( 4, PARAMTYPE_String, (char*)pszCharacter, lstrlenA( pszCharacter ) );
 			pcDB->BindParameterInput( 5, PARAMTYPE_Integer, &iMainExpPercent );
 			pcDB->BindParameterInput( 6, PARAMTYPE_Integer, &iDurationMinutes );
-			pcDB->BindParameterInput( 7, PARAMTYPE_Integer, &iPriceCopy );
+			pcDB->BindParameterInput( 7, PARAMTYPE_Integer, &iPrice );
 
 			pcDB->ExecuteUpdate();
 		}
 		pcDB->Close();
 	}
+}
 
-	CHATSERVER->SendTitleBox( pcUser->pcUserData, "> WORLD BUFFS ACTIVE!" );
-	CHATSERVER->SendDebugChat( pcUser, CHATCOLOR_Normal, "> %s activated: ALL buffs for %d minutes.", sBuff.szName, sBuff.iDurationMinutes );
+/// <summary>
+/// Login server: buys a buff pack. Returns the code for the client, or 0 when the answer is sent
+/// later by HandleBuffPack.
+/// </summary>
+int CCoinShopHandler::BuyBuffPack( User * pcUser, const WorldBuffDef & sBuff, BOOL bGlobal, int iQuantity, int iPrice, int iItemID, int iTabID )
+{
+	char * pszAccount = pcUser->pcUserData->szAccountName;
 
-	return TRUE;
+	BuffPacks::GrantPacket sPacket{};
+	sPacket.iLength			= sizeof( sPacket );
+	sPacket.iHeader			= PKTHDR_NetBuffPack;
+	sPacket.iObjectID		= pcUser->GetID();
+	sPacket.iCharacterID	= pcUser->iCharacterID;
+	sPacket.iBuffID			= sBuff.iBuffID;
+	sPacket.iQuantity		= iQuantity;
+	sPacket.bGlobal			= bGlobal;
+	sPacket.eStatus			= BuffPacks::STATUS_Request;
+
+	const int iServers = NETSERVER->GetConnectedGameServers();
+	if ( iServers == 0 || sBuff.vEffects.empty() || sBuff.iDurationMinutes <= 0 )
+		return BuffPacks::RETURNCODE_Unavailable;
+
+	if ( bGlobal )
+	{
+		const int iLeft		= GetWorldBuffTimeLeft( sBuff.iBuffID );
+		const int iAdded	= sBuff.iDurationMinutes * 60 * iQuantity;
+
+		if ( !BuffPacks::Fits( iLeft, iAdded ) )
+			return BuffPacks::RETURNCODE_TooLong;
+
+		if ( !SaveWorldBuffActive( sBuff, iLeft + iAdded, pszAccount ) )
+			return BuffPacks::RETURNCODE_Unavailable;
+	}
+
+	const int iCoins = UseCoin( pszAccount, iPrice );
+
+	SQLCoinLog( pszAccount, (char*)FormatString( "AccountName[%s] Bought[WorldBuff:%s] Global[%d] Quantity[%d] Price[%d] CoinAmount[%d]",
+		pszAccount, sBuff.szName, bGlobal, iQuantity, iPrice, iCoins ) );
+
+	if ( bGlobal )
+	{
+		LogWorldBuff( sBuff, TRUE, pszAccount, pcUser->GetCharacterName(), iQuantity, iPrice );
+		NETSERVER->SendPacketGameServers( &sPacket );
+
+		CHATSERVER->SendChatAllEx( CHATCOLOR_Global, "World Buffs> %s activated by %s! ALL buffs active for everyone!",
+			sBuff.szName, pcUser->GetCharacterName() );
+		return BuffPacks::RETURNCODE_Activated;
+	}
+
+	BuffPacks::Purchase sPurchase;
+	sPurchase.strAccount	= pszAccount;
+	sPurchase.strCharacter	= pcUser->GetCharacterName();
+	sPurchase.iObjectID		= sPacket.iObjectID;
+	sPurchase.iCharacterID	= sPacket.iCharacterID;
+	sPurchase.iBuffID		= sBuff.iBuffID;
+	sPurchase.iQuantity		= iQuantity;
+	sPurchase.iItemID		= iItemID;
+	sPurchase.iTabID		= iTabID;
+	sPurchase.iPrice		= iPrice;
+	sPurchase.iServers		= iServers;
+
+	sPacket.iToken = cBuffPackPurchases.Open( sPurchase );
+	NETSERVER->SendPacketGameServers( &sPacket );
+	return 0;
+}
+
+void CCoinShopHandler::HandleBuffPack( SocketData * pcSender, BuffPacks::GrantPacket * psPacket )
+{
+	if ( GAME_SERVER )
+	{
+		if ( psPacket->bGlobal )
+		{
+			bWorldBuffExpCacheValid = FALSE;
+			ApplyWorldBuffsOnline();
+			return;
+		}
+
+		psPacket->eStatus = GrantBuffPack( psPacket->iObjectID, psPacket->iCharacterID, psPacket->iBuffID, psPacket->iQuantity );
+		NETSERVER->SendPacket( pcSender, psPacket );
+		return;
+	}
+
+	BuffPacks::Purchase sPurchase;
+	if ( !cBuffPackPurchases.Settle( psPacket->iToken, psPacket->eStatus, sPurchase ) )
+		return;
+
+	char * pszAccount = (char*)sPurchase.strAccount.c_str();
+	int iCoins = 0;
+
+	if ( psPacket->eStatus == BuffPacks::STATUS_Granted )
+	{
+		if ( const WorldBuffDef * psBuff = GetWorldBuffDef( sPurchase.iBuffID ) )
+			LogWorldBuff( *psBuff, FALSE, pszAccount, sPurchase.strCharacter.c_str(), sPurchase.iQuantity, sPurchase.iPrice );
+		iCoins = GetCoinAmount( pszAccount );
+	}
+	else
+	{
+		iCoins = AddCoin( pszAccount, sPurchase.iPrice );
+		SQLCoinLog( pszAccount, (char*)FormatString( "AccountName[%s] Refunded[WorldBuff:%d] Reason[%d] Price[%d] CoinAmount[%d]",
+			pszAccount, sPurchase.iBuffID, psPacket->eStatus, sPurchase.iPrice, iCoins ) );
+	}
+
+	UserData * pcUserData = USERDATABYID( sPurchase.iObjectID );
+	User * pcUser = pcUserData ? USERDATATOUSER( pcUserData ) : NULL;
+	if ( !pcUser || !pcUser->IsValidAndInGame() || pcUser->iCharacterID != sPurchase.iCharacterID )
+		return;
+
+	PacketCoinBuy sBuy{};
+	sBuy.iLength		= sizeof( sBuy );
+	sBuy.iHeader		= PKTHDR_CoinShopBuy;
+	sBuy.iID			= sPurchase.iItemID;
+	sBuy.iTabID			= sPurchase.iTabID;
+	sBuy.iReturnCode	= psPacket->eStatus == BuffPacks::STATUS_Granted ? BuffPacks::RETURNCODE_Activated :
+						  psPacket->eStatus == BuffPacks::STATUS_TooLong ? BuffPacks::RETURNCODE_TooLong : BuffPacks::RETURNCODE_Unavailable;
+	SENDPACKET( pcUser, &sBuy );
+
+	PacketCoinAmount sAmount( iCoins );
+	ProcessPacket( pcUser, &sAmount );
+}
+
+/// <summary>
+/// Game server: adds the time of a personal pack to every buff in it, or changes nothing.
+/// </summary>
+BuffPacks::EStatus CCoinShopHandler::GrantBuffPack( int iObjectID, int iCharacterID, int iBuffID, int iQuantity )
+{
+	UserData * pcUserData = USERDATABYID( iObjectID );
+	User * pcUser = pcUserData ? USERDATATOUSER( pcUserData ) : NULL;
+	const WorldBuffDef * psBuff = GetWorldBuffDef( iBuffID );
+
+	if ( !pcUser || !pcUser->IsValidAndInGame() || pcUser->iCharacterID != iCharacterID || !psBuff )
+		return BuffPacks::STATUS_NotHere;
+
+	const DWORD dwAdded = (DWORD)psBuff->iDurationMinutes * 60 * iQuantity;
+
+	auto TimeLeft = [&]( const WorldBuffEffect & sEffect ) -> DWORD
+	{
+		const ItemPremium * psActive = ITEMSERVER->GetPremiumUse( pcUser, (EItemTimerType)sEffect.iPremiumTimerType );
+		return psActive ? psActive->dwTimeLeft : 0;
+	};
+
+	for ( const WorldBuffEffect & sEffect : psBuff->vEffects )
+	{
+		if ( sEffect.iPremiumItemID > 0 && !BuffPacks::Fits( TimeLeft( sEffect ), dwAdded ) )
+			return BuffPacks::STATUS_TooLong;
+	}
+
+	int iGranted = 0;
+	for ( const WorldBuffEffect & sEffect : psBuff->vEffects )
+	{
+		if ( sEffect.iPremiumItemID <= 0 )
+			continue;
+
+		if ( ITEMSERVER->SetTimedItem( pcUser, (EItemTimerType)sEffect.iPremiumTimerType, (EItemID)sEffect.iPremiumItemID, TimeLeft( sEffect ) + dwAdded ) )
+			iGranted++;
+		else
+			WARN( "Buff pack %d: timer %d not granted to '%s'", iBuffID, sEffect.iPremiumTimerType, pcUser->GetCharacterName() );
+	}
+
+	INFO( "Buff pack '%s' x%d granted to '%s': %d buffs", psBuff->szName, iQuantity, pcUser->GetCharacterName(), iGranted );
+
+	return iGranted > 0 ? BuffPacks::STATUS_Granted : BuffPacks::STATUS_NotHere;
+}
+
+std::vector<CCoinShopHandler::ActiveWorldBuff> CCoinShopHandler::GetActiveWorldBuffs()
+{
+	std::vector<ActiveWorldBuff> vActive;
+
+	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_GameDB, 1 );
+
+	if ( pcDB->Open() )
+	{
+		if ( pcDB->Prepare( "SELECT PremiumItemID, PremiumTimerType, MAX(DATEDIFF(SECOND, GETDATE(), ExpireDate)) FROM WorldBuffActive WHERE ExpireDate>GETDATE() AND PremiumItemID>0 GROUP BY PremiumItemID, PremiumTimerType" ) )
+		{
+			if ( pcDB->Execute() )
+			{
+				while ( pcDB->Fetch() )
+				{
+					ActiveWorldBuff sActive{};
+					pcDB->GetData( 1, PARAMTYPE_Integer, &sActive.iItemID );
+					pcDB->GetData( 2, PARAMTYPE_Integer, &sActive.iTimerType );
+					pcDB->GetData( 3, PARAMTYPE_Integer, &sActive.iSeconds );
+
+					if ( sActive.iSeconds > 0 )
+						vActive.push_back( sActive );
+				}
+			}
+		}
+		pcDB->Close();
+	}
+
+	return vActive;
+}
+
+//Each buff lasts at least as long as the world buff. Longer personal time is kept.
+void CCoinShopHandler::ApplyWorldBuffs( User * pcUser, const std::vector<ActiveWorldBuff> & vActive )
+{
+	for ( const ActiveWorldBuff & sActive : vActive )
+	{
+		const EItemTimerType eType = (EItemTimerType)sActive.iTimerType;
+		const ItemPremium * psTimer = ITEMSERVER->GetPremiumUse( pcUser, eType );
+
+		if ( !psTimer || psTimer->dwTimeLeft < (DWORD)sActive.iSeconds )
+			ITEMSERVER->SetTimedItem( pcUser, eType, (EItemID)sActive.iItemID, sActive.iSeconds );
+	}
+}
+
+void CCoinShopHandler::ApplyWorldBuffsOnline()
+{
+	const std::vector<ActiveWorldBuff> vActive = GetActiveWorldBuffs();
+
+	for ( int i = 0; i < PLAYERS_MAX; i++ )
+	{
+		User * pcUser = USERDATATOUSER( &USERSDATA[i] );
+
+		if ( pcUser && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 )
+		{
+			ApplyWorldBuffs( pcUser, vActive );
+			CHATSERVER->SendTitleBox( pcUser, "World buffs are active!" );
+		}
+	}
 }
 
 void CCoinShopHandler::ApplyWorldBuffsOnLogin( User * pcUser )
@@ -544,36 +657,7 @@ void CCoinShopHandler::ApplyWorldBuffsOnLogin( User * pcUser )
 	if ( pcUser == NULL || pcUser->pcUserData == NULL )
 		return;
 
-	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_GameDB, 1 );
-
-	if ( pcDB->Open() )
-	{
-		if ( pcDB->Prepare( "SELECT PremiumItemID, PremiumTimerType, DATEDIFF(SECOND, GETDATE(), ExpireDate) FROM WorldBuffActive WHERE ExpireDate>GETDATE() AND PremiumItemID>0" ) )
-		{
-			if ( pcDB->Execute() )
-			{
-				while ( pcDB->Fetch() )
-				{
-					int iPremiumItemID		= 0;
-					int iPremiumTimerType	= 0;
-					int iSeconds			= 0;
-
-					pcDB->GetData( 1, PARAMTYPE_Integer, &iPremiumItemID );
-					pcDB->GetData( 2, PARAMTYPE_Integer, &iPremiumTimerType );
-					pcDB->GetData( 3, PARAMTYPE_Integer, &iSeconds );
-
-					if ( iPremiumItemID <= 0 || iSeconds <= 0 )
-						continue;
-
-					if ( ITEMSERVER->GetPremiumUse( pcUser, (EItemTimerType)iPremiumTimerType ) != NULL )
-						continue;
-
-					ITEMSERVER->CreatePremium( pcUser, (EItemID)iPremiumItemID, iPremiumTimerType, (DWORD)iSeconds, TRUE );
-				}
-			}
-		}
-		pcDB->Close();
-	}
+	ApplyWorldBuffs( pcUser, GetActiveWorldBuffs() );
 
 	int iExpPercent = GetWorldBuffExpPercent();
 
@@ -1442,6 +1526,7 @@ void CCoinShopHandler::HandlePacket( User * pcUser, PacketCoinOpenTab * psPacket
 			sPacket.aItems[iItem].iDiscount = pcItem->GetDiscount();
 			sPacket.aItems[iItem].iBulk = pcItem->GetBulk();
 			sPacket.aItems[iItem].iMaxBulk = pcItem->GetMaxBulk();
+			sPacket.aItems[iItem].iHours = pcItem->GetHours();
 
 			sPacket.iItems++;
 		}
@@ -1592,10 +1677,32 @@ void CCoinShopHandler::HandlePacket( User * pcUser, struct PacketCoinBuy * psPac
 		{
 			int iValue = pcItem->GetDiscount() > 0 ? pcItem->GetDiscount() : pcItem->GetValue();
 
-			if ( pcItem->GetIsQuantity() )
+			std::map<int, WorldBuffPurchase>::iterator itWorldBuff = mWorldBuffShop.find( psPacket->iID );
+
+			//Buff packs start at once instead of going to the item distributor
+			if ( itWorldBuff != mWorldBuffShop.end() )
 			{
-				if ( psPacket->iParam2 <= 0 )
-					psPacket->iParam2 = 1;
+				const WorldBuffDef * psWorldBuff = GetWorldBuffDef( itWorldBuff->second.iBuffID );
+				const int iQuantity	= pcItem->GetIsQuantity() ? max( 1, min( psPacket->iParam2, 100 ) ) : 1;
+				const int iPrice	= iValue * iQuantity - GetBulkValue( pcItem, iQuantity );
+
+				if ( !psWorldBuff )
+					psPacket->iReturnCode = BuffPacks::RETURNCODE_Unavailable;
+				else if ( HasCoinAmount( pcUser->pcUserData->szAccountName, iPrice ) )
+				{
+					psPacket->iReturnCode = BuyBuffPack( pcUser, *psWorldBuff, itWorldBuff->second.bGlobal, iQuantity, iPrice, psPacket->iID, psPacket->iTabID );
+
+					//The game server has to grant the pack first, HandleBuffPack answers the client
+					if ( psPacket->iReturnCode == 0 )
+						return;
+
+					sPacketCoinAmount.iCoinAmount = GetCoinAmount( pcUser->pcUserData->szAccountName );
+				}
+			}
+			else if ( pcItem->GetIsQuantity() )
+			{
+				//Same limits as the counter in the shop
+				psPacket->iParam2 = max( 1, min( psPacket->iParam2, 100 ) );
 
 				int iBulk = GetBulkValue( pcItem, psPacket->iParam2 );
 
@@ -1614,31 +1721,7 @@ void CCoinShopHandler::HandlePacket( User * pcUser, struct PacketCoinBuy * psPac
 			}
 			else
 			{
-				std::map<int, WorldBuffPurchase>::iterator itWorldBuff = mWorldBuffShop.find( psPacket->iID );
-
-				if ( itWorldBuff != mWorldBuffShop.end() )
-				{
-					const WorldBuffDef * psWorldBuff = GetWorldBuffDef( itWorldBuff->second.iBuffID );
-
-					if ( psWorldBuff && HasCoinAmount( pcUser->pcUserData->szAccountName, iValue ) )
-					{
-						BOOL bActivated = itWorldBuff->second.bGlobal ?
-							ActivateGlobalWorldBuff( pcUser, *psWorldBuff, iValue ) :
-							ActivatePersonalWorldBuff( pcUser, *psWorldBuff, iValue );
-
-						if ( bActivated )
-						{
-							sPacketCoinAmount.iCoinAmount = UseCoin( pcUser->pcUserData->szAccountName, iValue );
-
-							SQLCoinLog( pcUser->pcUserData->szAccountName, (char*)FormatString( "AccountName[%s] Bought[WorldBuff:%s] Global[%d] Price[%d] CoinAmount[%d]",
-								pcUser->pcUserData->szAccountName, psWorldBuff->szName, itWorldBuff->second.bGlobal,
-								iValue, sPacketCoinAmount.iCoinAmount ) );
-
-							psPacket->iReturnCode = 1;
-						}
-					}
-				}
-				else if ( HasCoinAmount( pcUser->pcUserData->szAccountName, iValue ) )
+				if ( HasCoinAmount( pcUser->pcUserData->szAccountName, iValue ) )
 				{
 					ITEMSERVER->AddItemOpenBox( pcUser->pcUserData, pcItem->GetCode(), pcItem->GetIsSpec() == TRUE ? psPacket->iParam1 : 0, 1, TRUE );
 					sPacketCoinAmount.iCoinAmount = UseCoin( pcUser->pcUserData->szAccountName, iValue );
@@ -1662,7 +1745,7 @@ void CCoinShopHandler::HandlePacket( User * pcUser, struct PacketCoinBuy * psPac
 	SENDPACKET( pcUser, psPacket );
 
 	// Coin Amount
-	if ( psPacket->iReturnCode == 1 )
+	if ( psPacket->iReturnCode == 1 || psPacket->iReturnCode == BuffPacks::RETURNCODE_Activated )
 		ProcessPacket( pcUser, &sPacketCoinAmount );
 
 }

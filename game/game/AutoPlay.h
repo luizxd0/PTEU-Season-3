@@ -37,6 +37,7 @@ namespace AutoPlay
     void RenderWorldRanges(int x, int y, int z, int pitch, int yaw, int roll);
     void RenderMapRanges(const Point3D& center, int x, int y, int scale);
     bool OnMouseClick(CMouse* mouse);
+    bool OnMouseScroll(CMouse* mouse);
     void BeginManualWalk();
     void EndManualWalk();
     void OnMouseMove(CMouse* mouse);

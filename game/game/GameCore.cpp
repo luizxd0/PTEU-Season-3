@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SocialWindow.h"
+#include "QuestTracker.h"
 #include "GameCore.h"
 #include "AutoPlay.h"
 #include "LoginProtocol.h"
@@ -742,6 +743,10 @@ BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 	if ( pcStableHandler->GetWindow()->OnMouseClick( pcMouse ) )
 		return TRUE;
 
+	//drawn behind every window
+	if ( QuestTracker::OnMouseClick( pcMouse ) )
+		return TRUE;
+
 	return FALSE;
 }
 
@@ -750,6 +755,8 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 	if( pcInputBox->OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if ( SocialWindow::OnMouseScroll( pcMouse ) )
+		return TRUE;
+	if ( AutoPlay::OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if( pcCoinHandler->GetWindow()->OnMouseScroll( pcMouse ) )
 		return TRUE;
@@ -774,6 +781,8 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 	if( pcEventGirlHandler->OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if( pcStableHandler->GetWindow()->OnMouseScroll( pcMouse ) )
+		return TRUE;
+	if ( QuestTracker::OnMouseScroll( pcMouse ) )
 		return TRUE;
 
 	return FALSE;
@@ -940,6 +949,7 @@ void GameCore::Render3D()
 
 void GameCore::Render2D()
 {
+	QuestTracker::Render();
 	ITEMTIMERHANDLER->Render();
 	pcChristmasHandler->Render();
 	pcShamanHandler->RenderParticle();

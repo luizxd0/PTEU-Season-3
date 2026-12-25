@@ -52,6 +52,7 @@ BOOL CGrandFuryWindow::OnKeyChar( class CKeyboard * pcKeyboard )
 void CGrandFuryWindow::BuildWindow1()
 {
 	pWindow1 = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 365, 375 ) );
+	pWindow1->SetMoveHeader( 30, 13 );
 	pWindow1->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window.png" ) );
 
 	//Base Rectangle
@@ -199,6 +200,7 @@ void CGrandFuryWindow::BuildWindow1()
 void CGrandFuryWindow::BuildWindow2()
 {
 	pWindow2 = std::make_shared<UI::Window>( Rectangle2D( 0, 0, 320, 374 ) );
+	pWindow2->SetMoveHeader( 30 );
 	pWindow2->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\window\\window2.png" ) );
 
 	//Base Rectangle

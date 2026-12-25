@@ -383,6 +383,10 @@ void DailyQuestWindow::BuildWindow1()
 	// Set ID
 	pWindow1->SetID( WINDOWID_Main );
 
+	pWindow1->SetMoveHeader( 30, 13 );
+	pWindow2->SetMoveHeader( 30 );
+	pWindow3->SetMoveHeader( 30 );
+
 	//Left Window
 	if( pWindow1 )
 	{

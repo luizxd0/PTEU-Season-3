@@ -64,7 +64,6 @@ public:
 	BOOL										KillTimer( DWORD dwCode );
 	BOOL										KillTimer( ETimerID dwCode );
 	BOOL										ZeroOutTimer ( DWORD dwCode );
-	BOOL										KillTimerQuest( DWORD dwCode, int iQuestID );
 
 	void										PrintAllSkillTimersToChat( );
 	DWORD										CreateTextureMaterial( const char * pszFileName );

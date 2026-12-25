@@ -742,8 +742,27 @@ void CCoinShopWindow::OnChangeSwapSelect( CCoinShopItem * pcItem, UIEventArgs eA
 	}
 }
 
+void CCoinShopWindow::OnHoursButtonClick( class CCoinShopItem * pcItem, UIEventArgs eArgs )
+{
+	pcBuyItem = pcItem;
+
+	UI::Window_ptr pWindowItem = pWindow1->GetElement<UI::Window>( WINDOWID_ItemData );
+	if ( pWindowItem )
+	{
+		UI::Text_ptr pTextDiscount = pWindowItem->GetElement<UI::Text>( LABELID_DiscountBulk );
+		if ( pTextDiscount && pcItem->GetDiscount() )
+			pTextDiscount->SetText( FormatString( "Discount: %d", pcItem->GetDiscount() ) );
+	}
+
+	OnChangeQuantityItem( pcItem, eArgs );
+}
+
 void CCoinShopWindow::OnChangeQuantityItem( class CCoinShopItem * pcItem, UIEventArgs eArgs )
 {
+	//The counter is made for the first choice of hours
+	if ( pcBuyItem )
+		pcItem = pcBuyItem;
+
 	if ( pcItem )
 	{
 		if ( pcItem->GetIsQuantity() )
@@ -787,6 +806,9 @@ void CCoinShopWindow::OnChangeQuantityItem( class CCoinShopItem * pcItem, UIEven
 
 void CCoinShopWindow::OnBuyButtonClick( class CCoinShopItem * pcItem, UIEventArgs eArgs )
 {
+	if ( pcBuyItem )
+		pcItem = pcBuyItem;
+
 	if ( !IsBuying() )
 	{
 		if ( pcItem )
@@ -1047,35 +1069,59 @@ void CCoinShopWindow::OnCheckPremiumClass( int iOldPrice, UIEventArgs eArgs )
 	}
 }
 
+//Highlights a tab button that was not clicked
+static void SelectTabButton( UI::Window_ptr pWindow, int iListID, class CCoinShopTab * pcTab )
+{
+	auto pList = pWindow->GetElement<UI::List>( iListID );
+	if ( !pList )
+		return;
+
+	for ( auto & pWindowTab : pList->GetWindowList() )
+	{
+		if ( auto pButton = pWindowTab->GetElement<UI::Button>( pcTab->GetID() ) )
+			pButton->SetSelected( TRUE );
+	}
+}
+
+void CCoinShopWindow::OpenParentTab( class CCoinShopTab * pcTab )
+{
+	// Clear Child Tab List
+	ClearChildTabList();
+
+	ClearItemsList();
+	ClearString();
+	iSelectedSpec = 0;
+	bItemData = FALSE;
+
+	// Add Child Tabs to List
+	std::vector<CCoinShopTab*> & vTabs = pcTab->GetChildTabs();
+	for ( std::vector<CCoinShopTab*>::iterator it = vTabs.begin(); it != vTabs.end(); it++ )
+	{
+		CCoinShopTab * pcChildTab = *it;
+		AddChildTab( pcChildTab );
+	}
+
+	// A tab with categories opens the first one
+	if ( vTabs.size() > 0 )
+	{
+		pcTab = vTabs[0];
+		SelectTabButton( pWindow1, LISTID_ChildTabs, pcTab );
+	}
+
+	// Load Items
+	PacketCoinOpenTab sPacket;
+	sPacket.iID = pcTab->GetID();
+	sPacket.iReturnCode = 0;
+	COINHANDLER->ProcessPacket( &sPacket );
+}
+
 void CCoinShopWindow::OnParentTabButtonClick( class CCoinShopTab * pcTab, UIEventArgs eArgs )
 {
 	if ( !CheckSlots() )
 		return;
 
 	if ( pcTab )
-	{
-		// Clear Child Tab List
-		ClearChildTabList();
-
-		ClearItemsList();
-		ClearString();
-		iSelectedSpec = 0;
-		bItemData = FALSE;
-
-		// Add Child Tabs to List
-		std::vector<CCoinShopTab*> & vTabs = pcTab->GetChildTabs();
-		for ( std::vector<CCoinShopTab*>::iterator it = vTabs.begin(); it != vTabs.end(); it++ )
-		{
-			CCoinShopTab * pcChildTab = *it;
-			AddChildTab( pcChildTab );
-		}
-
-		// Load Items
-		PacketCoinOpenTab sPacket;
-		sPacket.iID = pcTab->GetID();
-		sPacket.iReturnCode = 0;
-		COINHANDLER->ProcessPacket( &sPacket );
-	}
+		OpenParentTab( pcTab );
 }
 
 void CCoinShopWindow::OnChildTabButtonClick( class CCoinShopTab * pcTab, UIEventArgs eArgs )
@@ -1384,6 +1430,21 @@ void CCoinShopWindow::AddTab( class CCoinShopTab * pcTab )
 	}
 }
 
+//The versions of an item that only differ in hours, in the order of the tab
+std::vector<CCoinShopItem*> CCoinShopWindow::GetHoursItems( class CCoinShopTab * pcTab, class CCoinShopItem * pcItem )
+{
+	std::vector<CCoinShopItem*> vHours;
+	if ( pcItem->GetHours() > 0 )
+	{
+		for ( CCoinShopItem * pcOther : pcTab->GetItems() )
+		{
+			if ( pcOther && pcOther->GetHours() > 0 && STRINGCOMPAREI( pcOther->GetName(), pcItem->GetName() ) )
+				vHours.push_back( pcOther );
+		}
+	}
+	return vHours;
+}
+
 void CCoinShopWindow::Load( class CCoinShopTab * pcTab )
 {
 	auto pListItems = pWindow1->GetElement<UI::List>( LISTID_Items );
@@ -1399,6 +1460,11 @@ void CCoinShopWindow::Load( class CCoinShopTab * pcTab )
 		for ( std::vector<CCoinShopItem*>::iterator it = vItems.begin(); it != vItems.end(); it++ )
 		{
 			CCoinShopItem * pcItem = *it;
+
+			// Only the first choice of hours is listed, the others are on its page
+			if ( pcItem && pcItem->GetHours() > 0 && GetHoursItems( pcTab, pcItem ).front() != pcItem )
+				continue;
+
 			if ( pcItem )
 			{
 				UI::Image * pItemImage = UI::ImageLoader::LoadImage( pcItem->GetImage() );
@@ -1482,17 +1548,17 @@ void CCoinShopWindow::Load( class CCoinShop * pcCoinShop )
 		AddTab( pcTab );
 	}
 
-	if (vTabs.size() > 0)
+	if ( vTabs.size() > 0 )
 	{
-		PacketCoinOpenTab sPacket;
-		sPacket.iID = vTabs[0]->GetID();
-		sPacket.iReturnCode = 0;
-		COINHANDLER->ProcessPacket(&sPacket);
+		SelectTabButton( pWindow1, LISTID_Tabs, vTabs[0] );
+		OpenParentTab( vTabs[0] );
 	}
 }
 
 void CCoinShopWindow::BuildItemNormal( class CCoinShopItem * pcItem, BOOL bSpec, BOOL bQuantity )
 {
+	pcBuyItem = pcItem;
+
 	if ( pcItem )
 	{
 		auto pListItems = pWindow1->GetElement<UI::List>( LISTID_Items );
@@ -1519,7 +1585,8 @@ void CCoinShopWindow::BuildItemNormal( class CCoinShopItem * pcItem, BOOL bSpec,
 					BuildPreviewHead( pWindowItem );
 
 				//Preview of Costume Model
-				if( pcItem->GetTabID() == 49 || pcItem->GetTabID() == 50 )
+				const int iItemType = GetItemDefinition()->sItem.sItemID.ToItemType();
+				if( iItemType == ITEMTYPE_Costume || iItemType == ITEMTYPE_Costume2 || iItemType == ITEMTYPE_Costume3 || iItemType == ITEMTYPE_Costume4 )
 				{
 					bool bPreviewCostume = false;
 					int iGender = ITEMHANDLER->GetItemGender( GetItemDefinition()->sItem.sItemID.ToInt() );
@@ -1571,6 +1638,42 @@ void CCoinShopWindow::BuildItemNormal( class CCoinShopItem * pcItem, BOOL bSpec,
 					pCounter->GetInput()->SetSelect( TRUE );
 					pCounter->GetInput()->SetTextAlign( ALIGN_Center, ALIGN_Middle );
 					pWindowItem->AddElement( pCounter );
+				}
+
+				// Hours
+				CCoinShopTab * pcTab = COINHANDLER->GetCoinShop()->GetTabByID( pcItem->GetTabID() );
+				std::vector<CCoinShopItem*> vHours;
+				if ( pcTab )
+					vHours = GetHoursItems( pcTab, pcItem );
+
+				if ( vHours.size() > 1 )
+				{
+					UI::Text_ptr pTextHours = std::make_shared<UI::Text>( Rectangle2D( 128, 204, 120, 16 ) );
+					pTextHours->SetText( "Hours:" );
+					pTextHours->SetFont( "Arial", 16, 0, FALSE, TRUE, -1 );
+					pWindowItem->AddElement( pTextHours );
+
+					UI::Group_ptr pGroupHours = std::make_shared<UI::Group>();
+					int iX = 128;
+					for ( CCoinShopItem * pcHours : vHours )
+					{
+						char szImage[MAX_PATH], szImageOn[MAX_PATH];
+						STRINGFORMAT( szImage, "game\\images\\coinshop\\hours%d.png", pcHours->GetHours() );
+						STRINGFORMAT( szImageOn, "game\\images\\coinshop\\hours%d_.png", pcHours->GetHours() );
+
+						pcHours->SetIsQuantity( bQuantity );
+
+						UI::Button_ptr pButtonHours = std::make_shared<UI::Button>( Rectangle2D( iX, 222, 42, 26 ) );
+						pButtonHours->SetID( BUTTONID_Hours + pcHours->GetHours() );
+						pButtonHours->SetGroup( pGroupHours );
+						pButtonHours->SetEvent( UI::Event::Build( std::bind( &CCoinShopWindow::OnHoursButtonClick, this, pcHours, std::placeholders::_1 ) ) );
+						pButtonHours->SetActiveImage( UI::ImageLoader::LoadActiveImage( szImage, szImageOn ) );
+						pButtonHours->SetSelect( TRUE );
+						if ( pcHours == pcItem )
+							pButtonHours->SetSelected( TRUE );
+						pWindowItem->AddElement( pButtonHours );
+						iX += 46;
+					}
 				}
 
 				// Commify Price

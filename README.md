@@ -68,6 +68,7 @@ Clans use the existing game connection and SQL Server. No clan web service, port
 | Build output | Local destination |
 | --- | --- |
 | `bin/Game/game.dll` | `Client/game.dll` |
+| `game/assets/hud/*.png` | `Client/game/images/hud` |
 | `game/assets/clan/default.bmp` | `Client/game/images/clan/default.bmp` |
 | `bin/Server/server.dll` | `Server-Files/game-server/server.dll` |
 | `Server/data/server.dll` | `Server-Files/login-server/server.dll` |
@@ -78,11 +79,15 @@ The game SQL login needs access to both databases and permission to execute `Cla
 
 ## Party Finder
 
-Open the group icon just left of Auto Play. Solo characters and party leaders can select **Start recruiting** to share their name, level, class portrait, map and member count on the game server. Closing the panel keeps the listing active. Select **Stop recruiting** to withdraw it. Full parties, non-leaders, hidden characters and players blocking party requests are excluded. Listings end on disconnect or game server restart.
+Open the group icon just left of Auto Play. The list on the left shows each party's name, leader, level, map, mode, minimum level and member count. Filter it by map or search for a party or leader name. Parties you cannot join are dimmed. Select one to see its description, the levels that can join and its members on the right. Use the arrows or the mouse wheel to change pages.
+
+**Create party** lists you or the party you lead. Choose a name, a description, a minimum level and Normal or Hunt mode. The mode is applied to your party. Closing the panel keeps the listing active. **Edit listing** changes it and **Stop recruiting** withdraws it. Full parties, non-leaders, hidden characters and players blocking party requests are excluded. Listings end on disconnect or game server restart.
 
 A solo recruiter who accepts an invitation from another solo player leads the new party. Ordinary invitations still give leadership to the inviter. Joining an existing party preserves its leader.
 
-The panel refreshes every five seconds. Choose **Invite** for a solo player or **Request** to ask a leader to join their party. The usual party rules apply, including six members and a maximum level gap of ten. Deploy the client and game server together with the [Backup icon by Lorc](https://game-icons.net/1x1/lorc/backup.html) from the Auto Play asset folder, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+The panel refreshes every five seconds. Choose **Join** to ask the leader, or **Invite** when you lead a party and the listed player is alone. The usual party rules apply, including six members and a maximum level gap of ten. The server also checks the minimum level. Deploy the client and game server together.
+
+Party Finder, Social and Auto Play can be dragged by their title bar. They share the frame, buttons and icons in `game/assets/hud`. The images are original and drawn at their display size by `make_art.py`, which needs Python with NumPy, SciPy and Pillow.
 
 ### Hunt Mode loot
 
@@ -98,29 +103,45 @@ IF NOT EXISTS (SELECT 1 FROM GameDB.dbo.RarityChanceMod WHERE [Type] = 5)
 
 Build `game/game.sln` in Release for Win32. With the game closed, copy `bin/Game/game.dll` next to the matching executable in `Client`. Open `Client/Game.exe` directly.
 
-Deploy the matching game server and client together. Copy the contents of `game/assets/autoplay` to `Client/game/images/autoplay`. The [crossed swords](https://game-icons.net/1x1/lorc/crossed-swords.html) and [Run](https://game-icons.net/1x1/lorc/run.html) icons by Lorc are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and tinted by the HUD.
+Deploy the matching game server and client together. Copy the PNG files in `game/assets/hud` to `Client/game/images/hud`.
 
 Free accounts share 60 minutes per server calendar day across all characters. The grey button shows the midnight reset when time runs out. Manual walking pauses both the daily allowance and session clock. Stopping or dying ends time use. The client requests permission before hunting and renews every five seconds. A lost connection can consume up to ten seconds after the last renewal. Level 4 administrator accounts have unlimited access.
 
 ### Auto Play item
 
-**Auto Play 12H** (`BI130`) gives one character unlimited Auto Play for 12 hours. It is sold in the Premium Store under **PowerUp** for 150 coins and is used like MP Down: right-click it in the bag and confirm. An icon with the time left appears beside the other active items. The time runs while the character is online, hunting or not, and pauses in towns, castles, Battle Town and Bellatra. The free daily hour is not used up meanwhile and applies again when the item ends. Using another one while it is active asks whether to add 12 more hours. The price is `Value` of code `bi130` in `GameDB.dbo.CoinShopItem`. GMs can create the item with `/getitem BI130`.
+**Auto Play 12H** (`BI130`) gives one character unlimited Auto Play for 12 hours. It is sold in the Premium Store under **Power Ups**, also for 24 and 48 hours, and is used like MP Down: right-click it in the bag and confirm. An icon with the time left appears beside the other active items. The time runs while the character is online, hunting or not, and pauses in towns, castles, Battle Town and Bellatra. The free daily hour is not used up meanwhile and applies again when the item ends. Using another one while it is active asks whether to add 12 more hours. The prices are `Value` of codes `bi130`, `bi711` and `bi712` in `GameDB.dbo.CoinShopItem`. GMs can create the item with `/getitem BI130`.
 
 All timed premium items work this way, up to 30 days per item. World buffs are extended for everyone online. Only one hat or big head and one large phoenix can be active, and a Phoenix Egg adds time to the phoenix you already have. The game server grants the time after the login server confirms that the item was in the bag and removes it, so the client, login server and game server must be updated together.
 
 `GameDB.sql` and `UserDB.sql` include the item. Its client files are separate: with the client closed, run `game\assets\autoplay-item\Install.ps1`. It copies the icons to `Client` and adds the item to `Client\game\items\items.dat`, keeping a backup beside it. Every player needs these files.
 
+### Premium Store
+
+The tabs are **Power Ups**, **Utility**, **Respec**, **Costumes** (Men, Women, Unisex), **Hair** and **Hats**. They come from `GameDB.dbo.CoinShopTab`, and the items from `CoinShopItem`. A tab without a parent needs `game\images\coinshop\tabs\<name>.png` and `<name>_.png` in the client, and a category needs the same pair in `categories`. After changing the tables, use `/ReloadCoinShop` as a GM.
+
+Timed buffs are listed once. Their page has a choice of **12H**, **24H** or **48H** beside the quantity, and the price follows both. Each choice is its own row in `CoinShopItem` with its own code and price. Rows of a tab with the same `Name` and a number in `Hours` become one entry, in `ListOrder`, and the first one is listed. Another number of hours needs `hours<number>.png` and `hours<number>_.png` in the client, drawn by `make_art.py`. The 72 hour potions and Gravity Stone are no longer sold, but the ones players own still work.
+
+The **Buff Pack** at the top of Power Ups gives its buyer the EXP Potion, Third Eye, Auto Play, Vampire Teeth, Mana Aura, MP Down, SP Down, Gravity Stone and all ten server buffs. It starts at once, without a visit to the item distributor, so buying several adds up their hours. Time is added to what is left, up to 30 days, and a pack that cannot be activated costs nothing. The contents are in `WorldBuffEffect` for buffs 3, 4 and 5. The World Buff Packs for everyone online are disabled (`CoinShopItem` 325 and 326).
+
+`GameDB.sql` includes the store. The client files are separate: with the client closed, run `game\assets\autoplay-item\Install.ps1` and then `game\assets\coinshop\Install.ps1`. The second one copies the images and adds the 15 new timed items (`BI701` to `BI715`) to `items.dat`, keeping a backup beside it. Every player needs these files.
+
 Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to start or stop a hunt using the saved settings. Starting anchors the hunt to your current position in a PvE area. Settings are saved per character in `game.ini`.
 
 - **Combat** shows attack settings beside supported buffs learned by your character. Switch each buff on or off and drag it up or down to set its order. Enabled buffs are numbered from the top, starting at 1. Auto Play casts a buff only when it is not active, in that order, then returns to attacking. Some buffs cancel each other, such as Maximize, Automation, Metal Armor and Physical Absorption. If you enable several of those, only one is kept up, and the highest available one is cast when it ends. The others show **On hold**. **AUTO** picks the learned skill that deals the most damage per cast, for single target and area separately. It uses your attack power, the boost and number of hits in the skill tooltip and its chained skills, following the server formulas. Damage over time, critical chance and cooldown are not counted. While the strongest skill cannot be used, for example without enough mana, the next strongest one takes over. Use **<** and **>** to choose a skill yourself. Skills whose number of hits is not in the tooltip are listed in `ReadStrikes` in `AutoPlay.cpp`. Without an entry a skill counts as one hit. Basic Attack is the fallback. Learned skills are sorted into single target, area and buff from the skill type and timer icon in `SkillInfo`, the skill categories in `SkillManager` and the damage, radius and width lines of the skill tooltip. A new skill appears once it has those, without a list to maintain in Auto Play. Summons count as buffs. Passives, heals, resurrection and marks that deal no damage are left out. Wizard Trance requires a wand and orb. Area skills cast on the spot, such as Ground Pike or War Cry, are used when enough monsters are in reach, and stuns and slows at most every five seconds.
 - Auto Play always prioritizes monsters still needed for active quests. Once a monster's quota is met, it loses priority for that objective. If no eligible quest targets are in range, normal hunting continues. The hunting radius, boss setting and quest area still apply.
-- **Hunt range** in **Combat** sets one radius for attacks and loot pickup. The gold circle appears on the ground and minimap while Combat is open. It stays centered where the hunt started or where you last released manual walking.
+- **Hunt range** in **Combat** sets one radius for attacks and loot pickup, 300 units by default. The gold circle appears on the ground and minimap while Combat is open. It stays centered where the hunt started or where you last released manual walking.
 - **Potions** has a slider for each potion type. Slide it to 0 to turn it off. It uses belt slots 1 to 3 first, then both inventory pages. Each potion triggers below its threshold, with health first, then mana and stamina. Running out never pauses the hunt.
 - **Loot** has independent controls for gold, other items and potions. Choose **All**, **None**, or click individual bottles to select potion sizes. **Held** includes the belt and both inventory pages. The three pickup limits apply separately to HP, MP and SP across all sizes. Use **+** and **-** for steps of 10 or hold **Shift** for steps of 1. Zero means no cap. A final stack can exceed the limit because its quantity is unknown before pickup. Collection resumes below the limit. Auto Play puts items straight into the selected inventory page. If an item does not fit, it tries the other page without changing your view. You can still press **E** to switch pages. Auto Play skips drops that do not fit, continues hunting and checks again as capacity frees up. When both bags are full or carry weight is at its limit, only enabled gold pickup continues.
 - **Party** has separate **Auto accept** and **Auto invite** switches. Both start off and apply only during a hunt. Auto accept handles direct party requests when game settings allow them. Raid requests and recommendations stay manual. Solo players and leaders with room invite nearby players within the hunt radius and 10 levels, at most once per player per hunt and at least 12 seconds apart.
 - **Session** shows elapsed time, changes in EXP and gold, and their hourly rate after the first minute.
 
-The connected client can be minimized. Mouse clicks, keyboard shortcuts and inventory windows keep the hunt running. Hold the left mouse button on the ground to walk manually. The crossed swords switch to a running figure and **WALK** while hunting is paused. Release to resume hunting around your new position. Use **F8** or **Stop Hunting** to stop manually. Entering town or another restricted area, dying or disconnecting ends the hunt. Changing maps outside manual walking also ends it.
+The connected client can be minimized. Mouse clicks, keyboard shortcuts and inventory windows keep the hunt running. Hold the left mouse button on the ground to walk manually. The crossed swords switch to a winged boot and **WALK** while hunting is paused. Release to resume hunting around your new position. Use **F8** or **Stop Hunting** to stop manually. Entering town or another restricted area, dying or disconnecting ends the hunt. Changing maps outside manual walking also ends it.
+
+## Quests
+
+**Active Quests** on the left side of the screen lists every quest in progress with its objectives. Quests for the current map come first and finished ones show **Ready to hand in**. Select **-** or **+** beside the heading to minimize or restore the list, and drag the heading to move it. Both are saved per character in `game.ini`. Use the mouse wheel when the list is longer than the space available. Left-click a quest name to open it in the Quest Book, or right-click it to cancel the quest. The first 18 quests also keep their **Q** icon beside the active buffs, with the objectives in its tooltip and right-click to cancel.
+
+Daily quests from map NPCs can be active at the same time. Talk to the NPC and choose **Accept all available quests**, or pick them one by one. The menu shows which ones are in progress, ready or done. A character can have 75 active quests. This limit is `MAX_QUESTPACKETDATA` in `shared/packets.h` and changes the packet layout, so the client, login server and game server must be updated together.
 
 ## Dependencies
 

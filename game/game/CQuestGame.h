@@ -30,6 +30,7 @@ protected:
 	void							HandleAlertOnQuestDone( int iQuestID );
 
 	DWORD							dwAcceptQuestTime = 0;
+	int								iAcceptQuestID = 0;
 
 public:
 	CQuestGame();
@@ -45,6 +46,7 @@ public:
 	void							Init();
 
 	void							SetQuestTimer( char * pszName, char * pszDescription, int iQuestID, int iTime, int iLevel );
+	void							UpdateQuestIcons();
 
 	int								OnRenderTimer( Skill * psSkillData );
 

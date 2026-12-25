@@ -239,6 +239,7 @@ public:
 	//Kill
 	BOOL										OnUnitKilled( User * pcUser, Unit * pcUnit );
 
+	BOOL										HasFreeQuestSlot( User * pcUser );
 	BOOL										IsUndergoingAnyQuest( User * pcUser );
 	BOOL										IsUndergoingLoneNonMultipleQuest( User * pcUser );
 	BOOL										IsActiveQuest( User * pcUser, int iQuestID, PacketQuestUpdateData * psData = NULL );

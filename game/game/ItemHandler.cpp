@@ -2350,12 +2350,15 @@ int ItemHandler::OnUseItem ( ItemData * pcItemData )
 		case ITEMID_SheepHat: case ITEMID_GiraffeHat: case ITEMID_SoccerHat: case ITEMID_SoccerHatSpeed:
 
 		// Power Ups (EXP, Third Eye, MP & SP Regen, WeightStones etc
-		case ITEMID_ExpUp1H: case ITEMID_ExpUp24H: case ITEMID_ExpUp48H: case ITEMID_ExpUp72H:
+		case ITEMID_ExpUp1H: case ITEMID_ExpUp12H: case ITEMID_ExpUp24H: case ITEMID_ExpUp48H: case ITEMID_ExpUp72H:
 		case ITEMID_PetSystem_1H: case ITEMID_PetSystem_24H: case ITEMID_PetSystem_48H: case ITEMID_PetSystem_72H:
-		case ITEMID_ThirdEye1H: case ITEMID_ThirdEye24H: case ITEMID_ThirdEye48H: case ITEMID_ThirdEye72H:
-		case ITEMID_MPDown12H: case ITEMID_SPDown12H: case ITEMID_MPUp12H: case ITEMID_HPUp12H: case ITEMID_AutoPlay12H: case ITEMID_HONEYDAMAGE: case ITEMID_HONEYFAST: case ITEMID_HONEYSMART: case ITEMID_HONEYDEFENSE:
+		case ITEMID_ThirdEye1H: case ITEMID_ThirdEye12H: case ITEMID_ThirdEye24H: case ITEMID_ThirdEye48H: case ITEMID_ThirdEye72H:
+		case ITEMID_MPDown12H: case ITEMID_SPDown12H: case ITEMID_MPUp12H: case ITEMID_HPUp12H: case ITEMID_AutoPlay12H:
+		case ITEMID_MPDown24H: case ITEMID_SPDown24H: case ITEMID_MPUp24H: case ITEMID_HPUp24H: case ITEMID_AutoPlay24H:
+		case ITEMID_MPDown48H: case ITEMID_SPDown48H: case ITEMID_MPUp48H: case ITEMID_HPUp48H: case ITEMID_AutoPlay48H:
+		case ITEMID_HONEYDAMAGE: case ITEMID_HONEYFAST: case ITEMID_HONEYSMART: case ITEMID_HONEYDEFENSE:
 		case ITEMID_PhoenixEgg: case ITEMID_PhoenixFire: case ITEMID_PhoenixIce: case ITEMID_PhoenixHealing: case ITEMID_PhoenixLightning: case ITEMID_PhoenixFireSmall: case ITEMID_PhoenixIceSmall: case ITEMID_PhoenixHealingSmall: case ITEMID_PhoenixLightningSmall:
-		case ITEMID_GravityStone72H: case ITEMID_SixthSense1H: case ITEMID_IceResistance:
+		case ITEMID_GravityStone12H: case ITEMID_GravityStone24H: case ITEMID_GravityStone48H: case ITEMID_GravityStone72H: case ITEMID_SixthSense1H: case ITEMID_IceResistance:
 
 		// Server Wide Buffs
 		case ITEMID_SHPRegen: case ITEMID_SSPRegen: case ITEMID_SMPRegen: case ITEMID_SMPDown: case ITEMID_SSPDown: case ITEMID_SBonusDamage: case ITEMID_SBonusAbsorb: case ITEMID_SMoveSpeed: case ITEMID_SExpBuff: case ITEMID_SDropBuff:

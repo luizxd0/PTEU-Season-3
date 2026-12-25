@@ -27,13 +27,14 @@ public:
 	int						GetWeighedAveragePartyLevel( User * pcUser );
 	std::vector<User *>		GetPartyMembersIncludingSelf( User * pcSelf, bool bIncludeRaid = false, int iXZDist = -1 );
 	std::vector<User*>		GetPartyMembers( PartyInfo * psParty, bool bRaid = true );
+	void					ChangePartyMode( PartyInfo * psParty );
+
 private:
 	BOOL					DoParty( User * pcUser, User * pcOtherUser );
 	BOOL					JoinParty( User * pcUser, PartyInfo * psParty );
 	BOOL					DeleteRaid( PartyInfo * psParty );
 	BOOL					DeleteParty( PartyInfo * psParty );
 	void					DelegateParty( User * pcUser );
-	void					ChangePartyMode( PartyInfo * psParty );
 
 	BOOL					DoRaid( User * pcUser, User * pcOtherUser );
 	BOOL					JoinRaid( User * pcUser, PartyInfo * psParty );

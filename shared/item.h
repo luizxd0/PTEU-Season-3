@@ -257,6 +257,23 @@ enum EItemID
 	ITEMID_SPDown12H									= 0x080B1D00,
 	ITEMID_AutoPlay12H									= 0x080B1E00,
 
+	//Longer and shorter versions sold in the Premium Store, BI701 to BI715
+	ITEMID_ExpUp12H										= 0x080B1F00,
+	ITEMID_ThirdEye12H									= 0x080B2000,
+	ITEMID_HPUp24H										= 0x080B2100,
+	ITEMID_HPUp48H										= 0x080B2200,
+	ITEMID_MPUp24H										= 0x080B2300,
+	ITEMID_MPUp48H										= 0x080B2400,
+	ITEMID_MPDown24H									= 0x080B2500,
+	ITEMID_MPDown48H									= 0x080B2600,
+	ITEMID_SPDown24H									= 0x080B2700,
+	ITEMID_SPDown48H									= 0x080B2800,
+	ITEMID_AutoPlay24H									= 0x080B2900,
+	ITEMID_AutoPlay48H									= 0x080B3000,
+	ITEMID_GravityStone12H								= 0x080B3100,
+	ITEMID_GravityStone24H								= 0x080B3200,
+	ITEMID_GravityStone48H								= 0x080B3300,
+
 	ITEMID_GravityStone72H								= 0x080B6400,
 
 	ITEMID_TeleportCore									= 0x080B0800,

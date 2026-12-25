@@ -155,7 +155,7 @@ int PotionBit(int kind, int tier) { return 1 << (kind * PotionTiers + tier); }
 
 struct Settings
 {
-    int radius = 500, threshold = 3, hp = 60, mp = 30, sp = 20;
+    int radius = 300, threshold = 3, hp = 60, mp = 30, sp = 20;
     int gold = 1, items = 0, bosses = 0;
     int autoAccept = 0, autoInvite = 0;
     int potionMask = 0, limits[PotionKinds] = {}; // Zero limit means unlimited.
@@ -305,23 +305,24 @@ UI::Image* potionIcons[PotionKinds][PotionTiers] = {};
 struct FinderState
 {
     bool open = false, received = false;
-    int target = 0;
+    bool pending = false, editing = false, mapList = false;
+    bool placed = false, dragging = false;
+    int x = 0, y = 0, dragX = 0, dragY = 0;
+    int target = 0, selected = 0, mapScroll = 0;
     DWORD lastQuery = 0, opened = 0, sent = 0;
+    PartyFinder::Request request; // Filters, the listing being written and the next action
     PartyFinder::Result data;
 };
 FinderState finder;
-UI::Image* groupIcon = nullptr;
 using HudPanel::portraits;
 void QueryFinder(int action, int page);
+void FlushFinder();
 bool panel = false;
 int panelX = -1, panelY = -1;
 bool dragging = false;
 int dragOffsetX = 0, dragOffsetY = 0;
 int tab = 0, profileID = 0;
 const char* status = "Ready";
-UI::Image* swordsIcon = nullptr;
-UI::Image* runIcon = nullptr;
-bool badgeLoadAttempted = false;
 using TimePacket = AutoPlayTimePacket;
 Allowance allowance;
 unsigned serial = 0;
@@ -1168,11 +1169,17 @@ void ReceiveFinder(const PartyFinder::Result& result)
     for (int i = 0; i < PartyFinder::Rows && result.page * PartyFinder::Rows + i < result.total; ++i)
     {
         const auto& row = result.rows[i];
-        if (!row.id || row.job < 1 || row.job >= _countof(portraits) || row.name[31] ||
-            row.members < 1 || row.members >= MAX_PARTY_MEMBERS) return;
+        if (!row.id || row.count < 1 || row.count > PartyFinder::Members || row.title[31] || row.note[119]) return;
+        for (int k = 0; k < row.count; ++k)
+            if (row.members[k].job < 1 || row.members[k].job >= _countof(portraits) || row.members[k].name[31]) return;
     }
     finder.data = result;
     finder.received = true;
+    if (!finder.pending) finder.request.page = result.page;
+    // Keep the chosen party while it is on this page, otherwise show the first one.
+    for (const auto& row : result.rows)
+        if (row.id && row.id == finder.selected) return;
+    finder.selected = result.rows[0].id;
 }
 
 void LeaveWorld()
@@ -1180,17 +1187,12 @@ void LeaveWorld()
     Stop("Disconnected");
     allowance = Allowance{};
     finder = FinderState{};
-    if (groupIcon) UI::ImageLoader::DeleteImage(groupIcon);
-    groupIcon = nullptr;
+    HudPanel::ReleaseArt();
     for (auto& portrait : portraits)
     {
         if (portrait) UI::ImageLoader::DeleteImage(portrait);
         portrait = nullptr;
     }
-    if (swordsIcon) UI::ImageLoader::DeleteImage(swordsIcon);
-    if (runIcon) UI::ImageLoader::DeleteImage(runIcon);
-    swordsIcon = runIcon = nullptr;
-    badgeLoadAttempted = false;
     for (auto& icon : skillIcons) UI::ImageLoader::DeleteImage(icon.second);
     skillIcons.clear();
     skillProfiles.clear();
@@ -1222,8 +1224,7 @@ void Update()
         config.Profile(false);
         status = "Ready";
     }
-    if (finder.open && TICKCOUNT - finder.lastQuery >= 5000)
-        QueryFinder(PartyFinder::Browse, finder.data.page);
+    FlushFinder();
     if (!session.running)
     {
         // Using, cancelling or running out of the item changes the time at once.
@@ -1400,8 +1401,8 @@ namespace
 const int Width = 720;
 using namespace HudPanel;
 Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 204, 8, 128, 42); }
-#include "AutoPlayPanel.inl"
 #include "PartyFinder.inl"
+#include "AutoPlayPanel.inl"
 
 bool capture = false;
 }
@@ -1413,8 +1414,7 @@ void OnMouseMove(CMouse* mouse)
     if (!position) return;
     panelX = position->iX - dragOffsetX;
     panelY = position->iY - dragOffsetY;
-    panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - Height)));
+    KeepVisible(panelX, panelY, Width, Height);
 }
 
 void Render()
@@ -1424,34 +1424,11 @@ void Render()
     auto b = Badge();
     const bool exhausted = allowance.Remaining(TICKCOUNT) == 0;
     const DWORD accent = exhausted ? 0xFF969696 : session.manualWalk ? 0xFFFFCC73 : session.running ? mint : gold;
-    Fill(b, 0xFF281B12);
-    Fill({b.iX+1,b.iY+1,b.iWidth-2,b.iHeight-2}, accent);
-    Fill({b.iX+2,b.iY+2,b.iWidth-4,b.iHeight-4}, Hover(b) ? 0xFF40382D : 0xFF18171B);
-    // Bevel the rim and place a small stud at each corner.
     const DWORD brass = exhausted ? 0xFF626262 : 0xFF906130;
-    Fill({b.iX+3,b.iY+2,b.iWidth-6,1}, brass);
-    Fill({b.iX+3,b.iY+b.iHeight-3,b.iWidth-6,1}, brass);
-    Fill({b.iX+40,b.iY+6,1,b.iHeight-12}, brass);
-    for (int x : {b.iX+2,b.iX+b.iWidth-3})
-        for (int y : {b.iY+2,b.iY+b.iHeight-3})
-        {
-            Fill({x-2,y-1,5,3}, brass);
-            Fill({x-1,y-2,3,5}, brass);
-            Fill({x-1,y-1,2,2}, accent);
-        }
-    if (!badgeLoadAttempted)
-    {
-        badgeLoadAttempted = true;
-        groupIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\party.png");
-        swordsIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\swords.png");
-        runIcon = UI::ImageLoader::LoadImage("game\\images\\autoplay\\run.png");
-    }
+    BadgePlate(b, accent, brass);
+    Fill({b.iX+41,b.iY+6,1,b.iHeight-12}, brass);
     DrawFinderBadge();
-    auto* badgeIcon = session.manualWalk && runIcon ? runIcon : swordsIcon;
-    if (badgeIcon && badgeIcon->GetTexture() && badgeIcon->GetWidth() > 0)
-        UI::ImageRender::Render(badgeIcon->GetTexture(), b.iX+6, b.iY+5, badgeIcon->GetWidth(),
-            badgeIcon->GetHeight(), 0, 0, accent, 32.0f / badgeIcon->GetWidth());
-    else
+    if (!DrawArt(session.manualWalk ? WalkIcon : HuntIcon, b.iX+4, b.iY+3, exhausted ? 0xFF7A7A7A : 0xFFFFFFFF))
         Label({b.iX+3,b.iY,35,b.iHeight}, ">", accent, true, true);
     Label({b.iX+38,b.iY+2,86,19}, session.manualWalk ? "WALK" :
         session.running ? "HUNTING" : "AUTO PLAY", accent, true);
@@ -1462,7 +1439,7 @@ void Render()
 
 void ClosePanels()
 {
-    panel = dragging = finder.open = false;
+    panel = dragging = finder.open = finder.mapList = false;
 }
 
 void OpenFinder()
@@ -1473,6 +1450,7 @@ void OpenFinder()
     finder.opened = TICKCOUNT;
     finder.received = false;
     finder.data = PartyFinder::Result{};
+    finder.editing = finder.mapList = false;
     QueryFinder(PartyFinder::Browse, 0);
 }
 
@@ -1480,7 +1458,7 @@ bool OnMouseClick(CMouse* mouse)
 {
     auto event = mouse->GetEvent();
     if (event == EMouseEvent::ClickUpL && capture) { capture = false; dragging = false; return true; }
-    if (!InWorld() || !profileID) return false;
+    if (!InWorld() || !profileID || INPUTBOX->IsOpen()) return false;
     const bool showControls = !MESSAGEBOX->IsOpen();
     bool left = event == EMouseEvent::ClickDownL;
     if (showControls && finder.open && Hover(FinderBox()))
@@ -1505,8 +1483,6 @@ bool OnMouseClick(CMouse* mouse)
             finder.open = false;
             SocialWindow::Close();
             panel = !panel;
-            panelX = (RESOLUTION_WIDTH - Width) / 2;
-            panelY = (RESOLUTION_HEIGHT - Height) / 2;
             capture = true;
         }
         return true;
@@ -1526,9 +1502,16 @@ bool OnMouseClick(CMouse* mouse)
     return false;
 }
 
+bool OnMouseScroll(CMouse* mouse)
+{
+    if (!finder.open || !InWorld() || !profileID || MESSAGEBOX->IsOpen() || !Hover(FinderBox())) return false;
+    ScrollFinder(mouse->GetDistance());
+    return true;
+}
+
 bool OnKeyPress(CKeyboard* keyboard)
 {
-    if (keyboard->GetEvent() != EKeyboardEvent::KeyDown) return false;
+    if (keyboard->GetEvent() != EKeyboardEvent::KeyDown || INPUTBOX->IsOpen()) return false;
     if (keyboard->GetKey() == VK_ESCAPE && finder.open) { finder.open = false; return true; }
     if (keyboard->GetKey() == VK_ESCAPE && panel) { panel = false; return true; }
     if (keyboard->GetKey() == VK_F8 && InWorld() && profileID == UNITDATA->iID)

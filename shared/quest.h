@@ -477,6 +477,7 @@ struct PacketNetQuestUpdateData : Packet
 	int										iID;
 	struct PacketQuestUpdateData			saPacket[MAX_QUESTPACKETDATA];
 };
+static_assert( sizeof( PacketNetQuestUpdateData ) <= MAX_PKTSIZ, "Active quests must fit one packet" );
 
 struct PacketNetQuestUpdateDataPart : Packet
 {

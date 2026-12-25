@@ -432,19 +432,6 @@ BOOL CTimerSkill::ZeroOutTimer ( DWORD dwCode )
 	return FALSE;
 }
 
-BOOL CTimerSkill::KillTimerQuest( DWORD dwCode, int iQuestID )
-{
-	for ( int i = 0; i < _countof( sSkillTimerData ); i++ )
-	{
-		if ( sSkillTimerData[i].iFlag && sSkillTimerData[i].iID == dwCode && sSkillTimerData[i].PlusState[4] == iQuestID )
-		{
-			ZeroMemory( &sSkillTimerData[i], sizeof( Skill ) );
-			return TRUE;
-		}
-	}
-	return FALSE;
-}
-
 /// <summary>
 /// 2012 src: CreateTextureMaterial( char *szBitmap , char *szOpacity , int TwoSide ,int Shade , DWORD TexSwap , DWORD BlendType )
 /// Create texture material

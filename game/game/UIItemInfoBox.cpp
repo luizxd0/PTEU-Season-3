@@ -1,9 +1,15 @@
 #include "stdafx.h"
 #include "UIItemInfoBox.h"
+#include "../../shared/TimedItems.h"
 
 
 namespace UI
 {
+static int TimedHours( int iItemID )
+{
+	return TimedItems::Find( iItemID ).seconds / 3600;
+}
+
 ItemInfoBox::ItemInfoBox()
 {
 	iSocketGem[0] = iSocketGem[1] = -1;
@@ -1224,20 +1230,17 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			AddString(0, "Boosts experience gain by 30% for 1 hour. \nThis bonus does not apply to quests.", D3DCOLOR_ARGB(255, 245, 240, 218));
 			AddString(1, "");
 			break;
+		case ITEMID_ExpUp12H:
 		case ITEMID_ExpUp24H:
-			AddString(0, "Boosts experience gain by 30% for 24 hours. \nThis bonus does not apply to quests.", D3DCOLOR_ARGB(255, 245, 240, 218));
-			AddString(1, "");
-			break;
 		case ITEMID_ExpUp48H:
-			AddString(0, "Boosts experience gain by 30% for 48 hours. \nThis bonus does not apply to quests.", D3DCOLOR_ARGB(255, 245, 240, 218));
-			AddString(1, "");
-			break;
 		case ITEMID_ExpUp72H:
-			AddString( 0, "Boosts experience gain by 30% for 72 hours. \nThis bonus does not apply to quests.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+			AddString( 0, FormatString( "Boosts experience gain by 30%% for %d hours. \nThis bonus does not apply to quests.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_HPUp12H:
-			AddString( 0, "Boosts HP regen by 5 for 12 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+		case ITEMID_HPUp24H:
+		case ITEMID_HPUp48H:
+			AddString( 0, FormatString( "Boosts HP regen by 5 for %d hours.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 
@@ -1259,19 +1262,27 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			break;
 
 		case ITEMID_MPUp12H:
-			AddString( 0, "Boosts MP regen by 5 for 12 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+		case ITEMID_MPUp24H:
+		case ITEMID_MPUp48H:
+			AddString( 0, FormatString( "Boosts MP regen by 5 for %d hours.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_MPDown12H:
-			AddString( 0, "Reduces MP usage by 25% for 12 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+		case ITEMID_MPDown24H:
+		case ITEMID_MPDown48H:
+			AddString( 0, FormatString( "Reduces MP usage by 25%% for %d hours.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_SPDown12H:
-			AddString( 0, "Reduces STM usage by 25% for 12 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+		case ITEMID_SPDown24H:
+		case ITEMID_SPDown48H:
+			AddString( 0, FormatString( "Reduces STM usage by 25%% for %d hours.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_AutoPlay12H:
-			AddString( 0, "Unlimited Auto Play for 12 hours.\nThe timer pauses in towns and while offline.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+		case ITEMID_AutoPlay24H:
+		case ITEMID_AutoPlay48H:
+			AddString( 0, FormatString( "Unlimited Auto Play for %d hours.\nThe timer pauses in towns and while offline.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_WitchHat:
@@ -1462,16 +1473,11 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			AddString(0, "Adds a 25% chance for one additional drop for 1 hour.\nThis applies to all monster kills.", D3DCOLOR_ARGB(255, 245, 240, 218));
 			AddString(1, "");
 			break;
+		case ITEMID_ThirdEye12H:
 		case ITEMID_ThirdEye24H:
-			AddString(0, "Adds one additional drop for 24 hours.\nThis applies to all monster kills.", D3DCOLOR_ARGB(255, 245, 240, 218));
-			AddString(1, "");
-			break;
 		case ITEMID_ThirdEye48H:
-			AddString(0, "Adds one additional drop for 48 hours.\nThis applies to all monster kills.", D3DCOLOR_ARGB(255, 245, 240, 218));
-			AddString(1, "");
-			break;
 		case ITEMID_ThirdEye72H:
-			AddString( 0, "Adds one additional drop for 72 hours.\nThis applies to all monster kills.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+			AddString( 0, FormatString( "Adds one additional drop for %d hours.\nThis applies to all monster kills.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 
@@ -1514,8 +1520,11 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			AddString(1, "");
 			break;
 
+		case ITEMID_GravityStone12H:
+		case ITEMID_GravityStone24H:
+		case ITEMID_GravityStone48H:
 		case ITEMID_GravityStone72H:
-			AddString( 0, "Boosts your carry capacity,\nby 250 for 72 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+			AddString( 0, FormatString( "Boosts your carry capacity,\nby 250 for %d hours.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_TeleportCore:

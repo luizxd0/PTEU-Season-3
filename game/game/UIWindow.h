@@ -18,6 +18,8 @@ public:
 	void									SetImage( class Image * pImage ) { this->pImage = pImage; };
 	void									SetMoveBox( Rectangle2D s ){ rRectSelectMove = s; };
 	void									SetCanMove( BOOL b ){ bCanMove = b; }
+	//Lets the window be dragged by its top. iAbove includes a title plaque drawn over the border
+	void									SetMoveHeader( int iHeight, int iAbove = 0 ){ SetMoveBox( Rectangle2D( 0, -iAbove, GetWidth(), iHeight + iAbove ) ); SetCanMove( TRUE ); }
 	void									SetScroll( std::shared_ptr<class Scroll> pScroll ) { pScrollMain = pScroll; };
 	void									SetGroup( std::shared_ptr<class Group> pGroup ) { pGroupMain = pGroup; };
 	void									SetEvent( int iEvent ) { iEventID = iEvent; };

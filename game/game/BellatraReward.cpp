@@ -43,6 +43,7 @@ CBellatraReward::~CBellatraReward()
 void CBellatraReward::BuildWindow()
 {
 	pWindow = std::make_shared<UI::Window>( Rectangle2D( 20, 20, 364, 374 ) );
+	pWindow->SetMoveHeader( 30, 13 );
 
 	//Base Rectangle
 	int iWindowWidth = pWindow->GetWidth();

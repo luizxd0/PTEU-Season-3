@@ -38,9 +38,11 @@ EQuestUserStatus User::GetQuestStatus( int iQuestID )
 		return EQuestUserStatus::Error;
 	}
 
+	auto lsActiveQuest = QUESTSERVER->GetActiveQuestData( this, iQuestID );
 	auto const it = mFinishedQuestData->find( iQuestID );
 
-	if ( it != mFinishedQuestData->end() )
+	//a retaken daily keeps its expired entry until the next sweep
+	if ( it != mFinishedQuestData->end() && !( lsActiveQuest && QUESTSERVER->IsQuestExpired( it->second.eQuestType, it->second.sDateFinished ) ) )
 	{
 		if ( SystemTimeToDWORD( &it->second.sDateFinished ) == 2764800 )  //2764800 means EndDate is 'NULL' in CharacterQuest db
 		{
@@ -54,7 +56,6 @@ EQuestUserStatus User::GetQuestStatus( int iQuestID )
 		return EQuestUserStatus::Done;
 	}
 
-	auto lsActiveQuest = QUESTSERVER->GetActiveQuestData( this, iQuestID );
 	if ( lsActiveQuest )
 	{
 		//quest is finished?

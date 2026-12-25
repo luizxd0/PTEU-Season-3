@@ -404,6 +404,7 @@ public:
 	const char									* GetTimedItemRefusal( User * pcUser, const TimedItems::Effect & effect );
 	void										RefuseTimedItem( User * pcUser, EItemID iItemID, int iChk1, int iChk2, const char * pszReason );
 	void										GrantTimedItem( User * pcUser, const TimedItems::UsePacket & use );
+	BOOL										SetTimedItem( User * pcUser, EItemTimerType iType, EItemID iItemID, DWORD dwTime, int iChk1 = 0, int iChk2 = 0 );
 	void										HandlePacket( User * pcUser, PacketCancelItemTimer * psPacket );
 
 	void										HandlePacket( User * pcUser, PacketOldHeadUse * psPacket );

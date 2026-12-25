@@ -2820,6 +2820,11 @@ BOOL QuestServer::OnClickNPC( User * pcUser, int iNpcID, int iAutoStartQuestID)
 
 				auto eFinishQuestResult = pcUser->GetQuestStatus( npcQuestData.iQuestID );
 
+				//quests taken from the quest window must not hide the ones still on offer.
+				//their progress is shown from that window
+				if ( bCheckProgressOnly && (npcQuestData.eFlag & NPCQuestData::EFlag::QuestWindow) != 0 )
+					continue;
+
 				if ( eFinishQuestResult == EQuestUserStatus::InProgress )
 				{
 					if ( bCheckProgressOnly && npcQuestData.IsProgresser() )
@@ -2968,6 +2973,13 @@ void QuestServer::HandlePacket( User * pcUser, PacketQuestNPCAccept * psPacket )
 	}
 
 	INFO( "[PacketQuestNPCAccept] %s accepting quest %d", pcUser->GetName(), psPacket->iID );
+
+	//without a free slot the quest would start in the database but never be tracked
+	if ( !HasFreeQuestSlot( pcUser ) )
+	{
+		CHATSERVER->SendTitleBox( pcUser->pcUserData, "You can have up to %d active quests!", MAX_QUESTPACKETDATA );
+		return;
+	}
 
 	if ( TryTakeAvaliableQuest ( pcUser, psPacket->iID, -1, TRUE ) )
 	{
@@ -3875,7 +3887,11 @@ void QuestServer::HandlePacket( User * pcUser, PacketDynamicQuestNPCOpen * psPac
 		return;
 	}
 
-	if ( TryTakeAvaliableQuest( pcUser, psPacket->iQuestID, -1, TRUE ) )
+	if ( GetActiveQuestData( pcUser, psPacket->iQuestID ) )
+	{
+		SendNpcQuestMessage( pcUser, psPacket->iQuestID, 2 );
+	}
+	else if ( TryTakeAvaliableQuest( pcUser, psPacket->iQuestID, -1, TRUE ) )
 	{
 		SendNpcQuestMessage( pcUser, psPacket->iQuestID, 1 );
 	}
@@ -4821,6 +4837,15 @@ PacketQuestUpdateData * QuestServer::GetActiveQuestData( User * pcUser, int iQue
 	}
 
 	return NULL;
+}
+
+BOOL QuestServer::HasFreeQuestSlot( User * pcUser )
+{
+	for ( const auto & quest : pcUser->saPacketQuestData )
+		if ( quest.iID == 0 )
+			return TRUE;
+
+	return FALSE;
 }
 
 BOOL QuestServer::IsUndergoingAnyQuest( User * pcUser )

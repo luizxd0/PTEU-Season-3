@@ -143,6 +143,7 @@ void CWarehouseWindow::BuildWindow1()
 {
 	pWindow1 = std::make_shared<UI::Window>( Rectangle2D( 0, 40, 344, 264 ) );
 	pWindowQuest1 = std::make_shared<UI::Window>( Rectangle2D( 0, 0, 320, 374 ) );
+	pWindowQuest1->SetMoveHeader( 30 );
 
 	UI::Button_ptr pButtonLeft = std::make_shared<UI::Button>( Rectangle2D( 230, 152, 20, 20 ) );
 	pButtonLeft->SetActiveImage( UI::ImageLoader::LoadActiveImage( "game\\images\\misc\\LeftArrow.png", "game\\images\\misc\\LeftArrow_.png" ) );

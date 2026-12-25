@@ -42,6 +42,8 @@ protected:
 		ITEMBOX_Swapper,
 
 		UNITMESHID_HeadPreview,
+
+		BUTTONID_Hours = 1000,		//plus the hours
 	};
 
 	enum EMoveChildTab
@@ -59,6 +61,9 @@ protected:
 	BOOL											bBuying = FALSE;
 
 	struct DefinitionItem							sItemDefinition;
+
+	class CCoinShopItem								* pcBuyItem = NULL;		//the chosen hours of the open item
+	std::vector<class CCoinShopItem*>				GetHoursItems( class CCoinShopTab * pcTab, class CCoinShopItem * pcItem );
 
 	UI::Window_ptr									pWindow1 = NULL;
 
@@ -85,11 +90,13 @@ protected:
 	void											OnAgingRecoveryItemButtonClick( int iID, int iPrice, UIEventArgs eArgs );
 	void											OnChangeSpecSelect( class CCoinShopItem * pcItem, UIEventArgs eArgs );
 	void											OnChangeSwapSelect( class CCoinShopItem * pcItem, UIEventArgs eArgs );
+	void											OnHoursButtonClick( class CCoinShopItem * pcItem, UIEventArgs eArgs );
 	void											OnChangeQuantityItem( class CCoinShopItem * pcItem, UIEventArgs eArgs );
 	void											OnBuyButtonClick( class CCoinShopItem * pcItem, UIEventArgs eArgs );
 	void											OnBuyServiceButtonClick( int iType, UIEventArgs eArgs );
 	void											OnCheckShowHairCrown( int iType, UIEventArgs eArgs );
 	void											OnCheckPremiumClass( int iOldPrice, UIEventArgs eArgs );
+	void											OpenParentTab( class CCoinShopTab * pcTab );
 	void											OnParentTabButtonClick( class CCoinShopTab * pcTab, UIEventArgs eArgs );
 	void											OnChildTabButtonClick( class CCoinShopTab * pcTab, UIEventArgs eArgs );
 	void											OnChildMoveButtonClick( EMoveChildTab eType, UIEventArgs eArgs );

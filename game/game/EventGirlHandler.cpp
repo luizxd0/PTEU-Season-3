@@ -12,6 +12,7 @@ CEventGirlHandler::~CEventGirlHandler()
 void CEventGirlHandler::Init()
 {
 	pWindow = std::make_shared<UI::Window>( Rectangle2D( 0, 0, 364, 374 ) );
+	pWindow->SetMoveHeader( 30, 13 );
 
 	//Base Rectangle
 	int iWindowWidth = pWindow->GetWidth();

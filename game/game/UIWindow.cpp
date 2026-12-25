@@ -159,8 +159,8 @@ BOOL Window::OnMouseClick( CMouse * pcMouse, int iX, int iY, int iWidth, int iHe
 			if ( pcMouse->GetEvent() == EMouseEvent::ClickDownL )
 			{
 				bSelected = TRUE;
-				sPointMouse.iX = abs( pcMouse->GetPosition()->iX - GetX() );
-				sPointMouse.iY = abs( pcMouse->GetPosition()->iY - GetY() );
+				sPointMouse.iX = pcMouse->GetPosition()->iX - GetX();
+				sPointMouse.iY = pcMouse->GetPosition()->iY - GetY();
 				bRet = TRUE;
 			}
 		}
@@ -231,6 +231,10 @@ BOOL Window::OnMouseMove( CMouse * pcMouse, int iX, int iY, int iWidth, int iHei
 
 	if ( pScrollMain )
 		pScrollMain->OnMouseMove( pcMouse, iRenderX, iRenderY, iWidth, iWidth, 0, 0 );
+
+	//the release is missed when the window closes or another one handles it
+	if ( bSelected && !( GetAsyncKeyState( GetSystemMetrics( SM_SWAPBUTTON ) ? VK_RBUTTON : VK_LBUTTON ) & 0x8000 ) )
+		bSelected = FALSE;
 
 	if( bSelected )
 	{

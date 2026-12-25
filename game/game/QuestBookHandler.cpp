@@ -29,6 +29,7 @@ void QuestBookHandler::BuildWindow()
 	//entire quest book UI
 	questBookWindow = std::make_shared<UI::Window>(Rectangle2D(0, 0, iQuestBookWindowWidth, iQuestBookWindowHeight));
 	questBookWindow->SetImage(UI::ImageLoader::LoadImage("game\\images\\UI\\Quest\\QuestBook.png"));
+	questBookWindow->SetMoveHeader( 210 );
 	UpdateWindowPosition();
 
 	UI::Button_ptr pClickMask = std::make_shared<UI::Button>( Rectangle2D( 0, 0, iQuestBookWindowWidth, iQuestBookWindowHeight ) );
@@ -521,6 +522,10 @@ void QuestBookHandler::BuildQuestList( )
 	//giving out a list of quests (usually repeatables)
 	for ( auto & quest : vQuestEntries )
 	{
+		//an NPC gives all of its daily quests at once
+		if ( quest.eQuestType == EQuestType::Daily || quest.eQuestType == EQuestType::DailyMidNight )
+			continue;
+
 		if ( quest.sGiverNpcID > 0 &&
 			 quest.eQuestState == EQuestState::Avaliable )
 		{

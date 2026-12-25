@@ -86,6 +86,8 @@ private:
 	void							OnButtonDifficultyClick( int iID, UIEventArgs e );
 	void							OnButtonOpenQuestWindow( int iID, UIEventArgs e );
 	void							OnButtonOpenDynamicQuestWindow( int iID, UIEventArgs e );
+	void							OnButtonAcceptAllClick( UIEventArgs e );
+	bool							CanTakeDynamicQuest( const PacketDynamicQuestOpen::QuestData & sQuest );
 
 	const std::string				GetQuestWaitMessage(EQuestType eQuestType);
 

@@ -114,6 +114,7 @@ int CMixGuildWindow::GetImgSheltom(int IDItem)
 void CMixGuildWindow::BuildWindow1()
 {
 	pWindow1 = std::make_shared<UI::Window>(Rectangle2D(20, 20, 762, 553));
+	pWindow1->SetMoveHeader( 46 );
 	pWindow1->SetImage(UI::ImageLoader::LoadImage("game\\images\\mixguide\\window.png"));
 
 	pWindow1->SetPosition((RESOLUTION_WIDTH >> 1) - (pWindow1->GetWidth() >> 1), (RESOLUTION_HEIGHT >> 1) - (pWindow1->GetHeight() >> 1));

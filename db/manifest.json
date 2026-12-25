@@ -68,13 +68,13 @@
                      "CheatList":  0,
                      "CheatModules":  0,
                      "CoinShop":  1,
-                     "CoinShopItem":  167,
-                     "CoinShopTab":  11,
+                     "CoinShopItem":  183,
+                     "CoinShopTab":  9,
                      "DropItem":  2322,
                      "ItemAttribute":  0,
                      "ItemCode":  0,
                      "ItemFixes":  9,
-                     "ItemList":  1037,
+                     "ItemList":  1052,
                      "ItemListOld":  964,
                      "ItemSpec":  0,
                      "ItemSpecMod":  0,
@@ -111,11 +111,11 @@
                      "RarityChance":  10,
                      "RarityChanceGroup":  2,
                      "RarityChanceMod":  0,
-                     "WorldBuff":  4,
+                     "WorldBuff":  5,
                      "WorldBuffActive":  0,
-                     "WorldBuffEffect":  44,
+                     "WorldBuffEffect":  76,
                      "WorldBuffLog":  0,
-                     "WorldBuffShopItem":  4
+                     "WorldBuffShopItem":  5
                  },
         "procedures":  [
 

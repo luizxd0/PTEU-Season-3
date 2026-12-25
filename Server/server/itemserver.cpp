@@ -8013,6 +8013,21 @@ void ItemServer::RefuseTimedItem( User * pcUser, EItemID iItemID, int iChk1, int
 	CHATSERVER->SendTitleBox( pcUser, "%s", pszReason );
 }
 
+//Sets the time left of one timer, here and on the client
+BOOL ItemServer::SetTimedItem( User * pcUser, EItemTimerType iType, EItemID iItemID, DWORD dwTime, int iChk1, int iChk2 )
+{
+	if ( !AddItemTimer( pcUser, iType, iItemID, dwTime ) )
+		return FALSE;
+
+	PacketNewItemTimer sPacket( iItemID, iChk1, iChk2 );
+	sPacket.iLength		= sizeof( sPacket );
+	sPacket.iHeader		= PKTHDR_SetItemTimer;
+	sPacket.iType		= iType;
+	sPacket.dwTimeLeft	= sPacket.dwTimeTotal = dwTime;
+	SENDPACKET( pcUser, &sPacket );
+	return TRUE;
+}
+
 void ItemServer::GrantTimedItem( User * pcUser, const TimedItems::UsePacket & use )
 {
 	TimedItems::Effect effect = TimedItems::Find( use.item );
@@ -8040,17 +8055,8 @@ void ItemServer::GrantTimedItem( User * pcUser, const TimedItems::UsePacket & us
 	{
 		const ItemPremium * psActive = GetPremiumUse( pcTarget, effect.type );
 		const DWORD dwTime = TimedItems::Extended( psActive ? psActive->dwTimeLeft : 0, effect.seconds );
-		if ( !AddItemTimer( pcTarget, effect.type, iItemID, dwTime ) )
-			return false;
-
 		const bool bOwner = pcTarget == pcUser;
-		PacketNewItemTimer sPacket( iItemID, bOwner ? use.chk1 : 0, bOwner ? use.chk2 : 0 );
-		sPacket.iLength		= sizeof( sPacket );
-		sPacket.iHeader		= PKTHDR_SetItemTimer;
-		sPacket.iType		= effect.type;
-		sPacket.dwTimeLeft	= sPacket.dwTimeTotal = dwTime;
-		SENDPACKET( pcTarget, &sPacket );
-		return true;
+		return SetTimedItem( pcTarget, effect.type, iItemID, dwTime, bOwner ? use.chk1 : 0, bOwner ? use.chk2 : 0 );
 	};
 
 	const char * pszWorldBuff = TimedItems::ServerWideName( effect.type );

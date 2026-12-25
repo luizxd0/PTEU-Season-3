@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "CPartyHandler.h"
 #include "PartyFinderServer.h"
+#include <algorithm>
 #include <map>
 
 CPartyHandler::CPartyHandler()
@@ -210,10 +211,11 @@ void CPartyHandler::HandlePacket( User * pcUser, PacketJoinParty * psPacket )
 		{
 			// DoParty takes the leader second. A listed solo player accepting
 			// a request is hosting, even though the applicant sent the invite.
-			if (PartyFinder::IsRecruiting(pcUser))
-				DoParty(pcOtherUser, pcUser);
-			else
-				DoParty(pcUser, pcOtherUser);
+			User * pcHost = PartyFinder::IsRecruiting(pcUser) ? pcUser : pcOtherUser;
+			const int iMode = PartyFinder::WantedMode(pcHost);
+			DoParty(pcHost == pcUser ? pcOtherUser : pcUser, pcHost);
+			if (pcHost->psParty && pcHost->psParty->iMode != iMode)
+				ChangePartyMode(pcHost->psParty);
 		}
 
 		else if (!pcUser->bParty && pcOtherUser->bParty )
@@ -1063,6 +1065,8 @@ namespace PartyFinder
             int id = 0, character = 0;
             DWORD lastBrowse = 0;
             bool listed = false;
+            int minLevel = 0, mode = PARTYMODE_Normal;
+            char title[32] = {}, note[120] = {};
         };
         std::map<User*, Session> sessions;
 
@@ -1078,6 +1082,56 @@ namespace PartyFinder
             }
             return Available;
         }
+
+        // Player text is shown to others: keep printable characters only. The
+        // client's font treats an ampersand as an underline marker.
+        template<size_t Size>
+        void Clean(char (&out)[Size], const char (&in)[Size])
+        {
+            size_t length = 0;
+            for (size_t i = 0; i < Size - 1 && in[i]; ++i)
+            {
+                const unsigned char c = in[i];
+                if (c < 32 || (c >= 127 && c < 160) || (c == ' ' && !length)) continue;
+                out[length++] = c == '&' ? '+' : c;
+            }
+            while (length && out[length - 1] == ' ') --length;
+            memset(out + length, 0, Size - length);
+        }
+
+        bool Contains(const char* text, const char* wanted)
+        {
+            const char* end = text + strlen(text);
+            return std::search(text, end, wanted, wanted + strlen(wanted), [](unsigned char a, unsigned char b)
+                { return tolower(a) == tolower(b); }) != end;
+        }
+
+        void Fill(Member& row, User* user)
+        {
+            const auto& data = user->pcUserData->sCharacterData;
+            row.level = data.iLevel;
+            row.job = data.iClass;
+            STRINGCOPY(row.name, data.szName);
+        }
+
+        void AskToJoin(User* user, const Request& request)
+        {
+            for (auto& entry : sessions)
+            {
+                User* leader = entry.first;
+                if (entry.second.id != request.target || leader == user || !IsRecruiting(leader)) continue;
+                // A party leader invites the listed player instead, so no minimum applies.
+                if (!user->bParty && user->pcUserData->sCharacterData.iLevel < entry.second.minLevel)
+                {
+                    CHATSERVER->SendChatEx(user, CHATCOLOR_Error, "> This party requires level %d.", entry.second.minLevel);
+                    return;
+                }
+                PacketRequestParty packet(request.target);
+                PARTYHANDLER->HandlePacket(user, &packet);
+                return;
+            }
+            CHATSERVER->SendChat(user, CHATCOLOR_Error, "> This party is no longer recruiting.");
+        }
     }
 
     bool IsRecruiting(User* user)
@@ -1090,6 +1144,11 @@ namespace PartyFinder
         return it->second.listed;
     }
 
+    int WantedMode(User* user)
+    {
+        return IsRecruiting(user) ? sessions[user].mode : PARTYMODE_Normal;
+    }
+
     void Disconnect(User* user)
     {
         sessions.erase(user);
@@ -1097,7 +1156,8 @@ namespace PartyFinder
 
     void Handle(User* user, const Request& request)
     {
-        if (request.action < Browse || request.action > Remove || request.page < 0) return;
+        if (request.action < Browse || request.action > Join || request.page < 0 ||
+            request.map < AnyMap || request.map >= NUM_MAPS) return;
         auto& state = sessions[user];
         if (state.id != user->GetID() || state.character != user->iCharacterID)
         {
@@ -1115,28 +1175,47 @@ namespace PartyFinder
         Result result;
         result.status = Eligibility(user);
         if (request.action == Remove || result.status != Available) state.listed = false;
-        else if (request.action == List) state.listed = true;
+        else if (request.action == List)
+        {
+            state.listed = true;
+            state.minLevel = max(0, min(request.minLevel, int(MaxLevel)));
+            state.mode = request.mode == PARTYMODE_Hunt ? PARTYMODE_Hunt : PARTYMODE_Normal;
+            Clean(state.title, request.title);
+            Clean(state.note, request.note);
+            if (!state.title[0]) sprintf_s(state.title, "%.23s's party", user->pcUserData->sCharacterData.szName);
+            if (user->bParty && user->psParty->iMode != state.mode) PARTYHANDLER->ChangePartyMode(user->psParty);
+        }
         if (state.listed) result.status = Listed;
+        if (request.action == Join) AskToJoin(user, request);
 
+        char search[sizeof(request.search)];
+        Clean(search, request.search);
         std::vector<User*> leaders;
         for (UINT i = 0; i < USERSERVER->uUsersInGame; ++i)
         {
             User* other = USERSERVER->pcaUserInGame[i];
-            if (IsRecruiting(other)) leaders.push_back(other);
+            if (!IsRecruiting(other) || (request.map != AnyMap && other->GetMapID() != request.map)) continue;
+            if (Contains(sessions[other].title, search) || Contains(other->pcUserData->sCharacterData.szName, search))
+                leaders.push_back(other);
         }
         result.total = int(leaders.size());
         result.page = min(request.page, max(0, result.total - 1) / Rows);
         for (int i = 0, n = result.page * Rows; i < Rows && n < result.total; ++i, ++n)
         {
             User* leader = leaders[n];
+            const auto& listing = sessions[leader];
+            const auto party = leader->bParty ? leader->psParty : nullptr;
             auto& row = result.rows[i];
-            auto& data = leader->pcUserData->sCharacterData;
             row.id = leader->GetID();
-            row.level = data.iLevel;
-            row.job = data.iClass;
             row.map = leader->GetMapID();
-            row.members = leader->bParty ? leader->psParty->iMembersCount : 1;
-            STRINGCOPY(row.name, data.szName);
+            row.mode = party ? party->iMode : listing.mode;
+            row.minLevel = listing.minLevel;
+            STRINGCOPY(row.title, listing.title);
+            STRINGCOPY(row.note, listing.note);
+            Fill(row.members[row.count++], leader);
+            for (int member = 0; party && member < MAX_PARTY_MEMBERS - 1 && row.count < Members; ++member)
+                if (User* other = party->pcaMembers[member])
+                    if (other->pcUserData && !other->pcUserData->bHideMode) Fill(row.members[row.count++], other);
         }
         SENDPACKET(user, &result, TRUE);
     }

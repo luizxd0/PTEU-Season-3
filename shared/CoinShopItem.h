@@ -18,6 +18,7 @@ protected:
 	BOOL										bQuantity;
 	int											iBulk;
 	int											iMaxBulk;
+	int											iHours = 0;		//Items of a tab with the same name and hours are one entry with a choice of hours
 
 public:
 	CCoinShopItem( int iID, int iTabID, char szName[32], char szDescription[128], char szCode[8], char szImage[64], int iValue, int iDiscount, int iBulk = 0, int iMaxBulk = 0, BOOL bSpec = FALSE, BOOL bQuantity = FALSE );
@@ -36,6 +37,7 @@ public:
 	BOOL										GetIsQuantity() { return bQuantity; };
 	int											GetBulk() { return iBulk; };
 	int											GetMaxBulk() { return iMaxBulk; };
+	int											GetHours() { return iHours; };
 
 	// Setters
 	
@@ -48,5 +50,6 @@ public:
 	void										SetDiscount( int iDiscount ) { this->iDiscount = iDiscount; };
 	void										SetBulk( int i ) { iBulk = i; };
 	void										SetMaxBulk( int i ) { iMaxBulk = i; };
+	void										SetHours( int i ) { iHours = i; };
 
 };

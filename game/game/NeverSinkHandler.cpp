@@ -13,6 +13,7 @@ void NeverSinkHandler::BuildWindow()
 {
 	this->neverSinkWindow = std::make_shared<UI::Window>(Rectangle2D(0, 0, NEVERSINK_WINDOW_WIDTH, NEVERSINK_WINDOW_HEIGHT));
 	this->neverSinkWindow->SetImage(UI::ImageLoader::LoadImage("game\\images\\UI\\NeverSink\\window.png"));
+	this->neverSinkWindow->SetMoveHeader( 68 );
 	this->UpdateWindowPosition();
 
 	UI::Button_ptr quitButton = std::make_shared<UI::Button>(Rectangle2D(QUIT_BUTTON_X_POSITION, QUIT_BUTTON_Y_POSITION, BUTTON_WHEEL_WIDTH, QUIT_BUTTON_HEIGHT));

@@ -79,7 +79,7 @@
 
 #define SERVER_LEVEL_MAX				120
 #define MAX_UNIT_PLAYDATA				75
-#define MAX_QUESTPACKETDATA				15
+#define MAX_QUESTPACKETDATA				75 //active quests per character. PacketNetQuestUpdateData must fit MAX_PKTSIZ
 
 
 enum EItemID;
@@ -368,6 +368,7 @@ enum PacketsHeader
 	PKTHDR_NetMimicEvent							= 0x7F000073, //game server to login server
 	PKTHDR_NetClanCreate							= 0x7F000074, // authenticated game/login request and reply
 	PKTHDR_NetUseTimedItem							= 0x7F000076, // authenticated game/login request and reply
+	PKTHDR_NetBuffPack								= 0x7F000077, // authenticated login/game request and reply
 	PKTHDR_NetResumeMorionPromotion					= 0x7F000075, // Raymon clicked after a cancelled return
 
     PKTHDR_Connected                                = 0x48470080,
