@@ -42,6 +42,19 @@ inline void Rounded(Rectangle2D r, DWORD color)
     Fill({r.iX + 2, r.iY + r.iHeight - 1, r.iWidth - 4, 1}, color);
 }
 
+// Rows never overlap, so this also works with a translucent color.
+inline void RoundedPanel(Rectangle2D r, DWORD color)
+{
+    static const int inset[] = {5, 3, 2, 1, 1};
+    const int radius = _countof(inset);
+    for (int i = 0; i < radius; ++i)
+    {
+        Fill({r.iX + inset[i], r.iY + i, r.iWidth - 2 * inset[i], 1}, color);
+        Fill({r.iX + inset[i], r.iY + r.iHeight - 1 - i, r.iWidth - 2 * inset[i], 1}, color);
+    }
+    Fill({r.iX, r.iY + radius, r.iWidth, r.iHeight - 2 * radius}, color);
+}
+
 inline void Caption(Rectangle2D r, const char* text, DWORD color = muted, int align = DT_LEFT)
 {
     static const int font = FONTHANDLER->CreateFont("Arial", 14, 0, FALSE, FALSE, -1);

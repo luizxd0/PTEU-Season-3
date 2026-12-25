@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "QuestTracker.h"
 #include "HudPanel.h"
+#include "QuestNavigator.h"
 #include "CQuestGame.h"
 #include "CPartyWindow.h"
 #include "../../shared/MorionPromotion.h"
@@ -11,8 +12,9 @@ namespace QuestTracker
 namespace
 {
 using namespace HudPanel;
-constexpr int Width = 290, HeaderHeight = 26, DefaultX = 14, DefaultY = 88;
+constexpr int Width = 314, Pad = 12, HeaderHeight = 30, ContentTop = HeaderHeight + 8, DefaultX = 14, DefaultY = 88;
 constexpr DWORD titleColor = 0xFFFFC457, objectiveColor = 0xFFB9BEC2;
+constexpr DWORD panelColor = 0x80101814, trackedColor = 0x50D08A30, hoverColor = 0x28FFFFFF;
 
 struct Line
 {
@@ -32,6 +34,7 @@ struct Settings
 {
     int character = 0;
     int collapsed = 0, x = DefaultX, y = DefaultY;
+    int tracked = 0; // Quest shown by the navigator, 0 = none
 
     void Profile(bool write)
     {
@@ -45,10 +48,12 @@ struct Settings
         field("Collapsed", collapsed);
         field("X", x);
         field("Y", y);
+        field("Tracked", tracked);
     }
 } config;
 
 bool dragging = false, capture = false;
+bool trackedSeen = false; // The list arrives after login, so a missing quest is not always over
 int dragX = 0, dragY = 0;
 
 bool Available()
@@ -58,12 +63,12 @@ bool Available()
 }
 
 Rectangle2D Header() { return {config.x, config.y, Width, HeaderHeight}; }
-Rectangle2D Toggle() { return {config.x, config.y + 4, 18, 18}; }
+Rectangle2D Toggle() { return {config.x + Pad, config.y + 7, 18, 18}; }
 
 void AddLine(QuestData& quest, const char* text, DWORD color, int indent, bool title = false)
 {
     const int font = title ? SerifFont(17) : TextFont();
-    lines.push_back({quest.GetID(), indent, title ? 21 : 17, title, color, Shorten(font, text, Width - indent)});
+    lines.push_back({quest.GetID(), indent, title ? 21 : 17, title, color, Shorten(font, text, Width - 2 * Pad - indent)});
 }
 
 void AddQuest(QuestData& quest)
@@ -82,15 +87,15 @@ void AddQuest(QuestData& quest)
     }
     // Rewards follow on later lines and stay in the Quest Book.
     description = description.substr(0, description.find_first_of("\r\n"));
-    if (!description.empty()) AddLine(quest, description.c_str(), pale, 12);
+    if (!description.empty()) AddLine(quest, description.c_str(), pale, 16);
 
     if (quest.IsFinished() && (!recipe || made))
-        AddLine(quest, "Ready to hand in", mint, 22);
+        AddLine(quest, "Ready to hand in", mint, 26);
     else
     {
         const auto objective = [&](const char* name, int done, int needed)
         {
-            AddLine(quest, FormatString("%s: %d/%d", name, done, needed), done >= needed ? mint : objectiveColor, 22);
+            AddLine(quest, FormatString("%s: %d/%d", name, done, needed), done >= needed ? mint : objectiveColor, 26);
         };
         for (int i = 0; i < QUEST_MONSTERITEM_MAX && quest.GetMonstersReq(i) > 0; ++i)
             objective(quest.GetMonsterName(i), quest.GetMonsterKilledAmount(i), quest.GetMonstersReq(i));
@@ -101,7 +106,7 @@ void AddQuest(QuestData& quest)
     }
     const auto clock = [&](const char* name, DWORD seconds)
     {
-        AddLine(quest, FormatString("%s: %02u:%02u:%02u", name, seconds / 3600, seconds / 60 % 60, seconds % 60), objectiveColor, 22);
+        AddLine(quest, FormatString("%s: %02u:%02u:%02u", name, seconds / 3600, seconds / 60 % 60, seconds % 60), objectiveColor, 26);
     };
     if (quest.IsTimeQuest())
     {
@@ -109,6 +114,13 @@ void AddQuest(QuestData& quest)
         if (quest.GetWaitTime() > 0) clock("Wait time", quest.GetWaitTime());
     }
     lines.back().height += 5;
+}
+
+void Track(int quest)
+{
+    config.tracked = quest;
+    trackedSeen = quest != 0;
+    config.Profile(true);
 }
 
 // Measuring text is slow, so the list is only rebuilt a few times per second.
@@ -127,6 +139,10 @@ void Build()
                 ++count;
                 AddQuest(*quest);
             }
+    if (!config.tracked) return;
+    if (std::any_of(lines.begin(), lines.end(), [](const Line& line) { return line.quest == config.tracked; }))
+        trackedSeen = true;
+    else if (trackedSeen) Track(0); // Handed in or cancelled
 }
 
 // Leaves room for the chat, and for the party window when it is below the list.
@@ -147,11 +163,11 @@ void Shadowed(Rectangle2D r, const Line& line)
     Label(r, line.text.c_str(), line.color);
 }
 
-// Calls use(line, rectangle) for every visible line.
+// Calls use(line, rectangle) for every visible line. Returns where the list ends.
 template<class Use>
-void Visible(Use use)
+int Visible(Use use)
 {
-    int y = config.y + HeaderHeight + 2;
+    int y = config.y + ContentTop;
     const int bottom = Bottom();
     shown = 0;
     for (int i = scroll; i < int(lines.size()); ++i)
@@ -159,16 +175,20 @@ void Visible(Use use)
         // The last row is kept free for the "more" note.
         const bool last = i + 1 == int(lines.size());
         if (y + lines[i].height > bottom - (last ? 0 : 18)) break;
-        use(lines[i], Rectangle2D(config.x + lines[i].indent, y, Width - lines[i].indent, lines[i].title ? 21 : 17));
+        use(lines[i], Rectangle2D(config.x + Pad + lines[i].indent, y, Width - 2 * Pad - lines[i].indent, lines[i].title ? 21 : 17));
         y += lines[i].height;
         ++shown;
     }
+    return y;
 }
+
+// The full width of a line, without gaps between the lines of a quest.
+Rectangle2D Row(const Line& line, const Rectangle2D& text) { return {config.x + 5, text.iY, Width - 10, line.height}; }
 
 int LastScroll()
 {
     // Lines that fit when the end of the list touches the bottom.
-    int room = Bottom() - config.y - HeaderHeight - 2, first = int(lines.size());
+    int room = Bottom() - config.y - ContentTop, first = int(lines.size());
     while (first > 0 && room >= lines[first - 1].height) room -= lines[--first].height;
     return first;
 }
@@ -177,7 +197,7 @@ int HoveredQuest()
 {
     int quest = 0;
     if (!config.collapsed)
-        Visible([&](const Line& line, const Rectangle2D& r) { if (line.title && Hover(r)) quest = line.quest; });
+        Visible([&](const Line& line, const Rectangle2D& r) { if (Hover(Row(line, r))) quest = line.quest; });
     return quest;
 }
 
@@ -189,6 +209,7 @@ bool Prepare()
         config = Settings{};
         config.character = UNITDATA->iID;
         config.Profile(false);
+        trackedSeen = false;
         scroll = 0;
         built = 0;
     }
@@ -218,23 +239,41 @@ void Render()
             config.Profile(true);
         }
     }
+    if (config.tracked) QuestNavigator::Render(config.tracked);
+
+    int end = config.y + HeaderHeight;
+    if (!config.collapsed)
+    {
+        end = Visible([](const Line&, const Rectangle2D&) {}) + 5;
+        if (scroll + shown < int(lines.size())) end = Bottom() + 4;
+    }
+    RoundedPanel({config.x, config.y, Width, end - config.y}, panelColor);
     // Minimize / maximize button and heading.
     const auto button = Toggle();
     Rounded(button, 0xFFAD8A52);
     Rounded({button.iX + 1, button.iY + 1, 16, 16}, Hover(button) ? 0xFF40627A : 0xE0152736);
     Fill({button.iX + 5, button.iY + 8, 8, 2}, gold);
     if (config.collapsed) Fill({button.iX + 8, button.iY + 5, 2, 8}, gold);
-    Serif({config.x + 25, config.y, Width - 25, HeaderHeight}, FormatString("Active Quests (%d)", count), gold);
+    Serif({config.x + Pad + 25, config.y + 2, Width - 2 * Pad - 25, HeaderHeight - 2}, FormatString("Active Quests (%d)", count), gold);
     if (config.collapsed) return;
+    Fill({config.x + Pad, config.y + HeaderHeight + 1, Width - 2 * Pad, 1}, 0xFF7A4A24);
+    Fill({config.x + Pad, config.y + HeaderHeight + 2, Width - 2 * Pad, 1}, 0x80301808);
 
-    int hovered = 0;
+    const int hovered = MESSAGEBOX->IsOpen() ? 0 : HoveredQuest();
     Rectangle2D over;
     Visible([&](const Line& line, const Rectangle2D& r)
     {
-        const bool hover = line.title && Hover(r) && !MESSAGEBOX->IsOpen();
-        if (hover) { hovered = line.quest; over = r; }
+        const auto row = Row(line, r);
+        const bool tracked = line.quest == config.tracked;
+        if (tracked)
+        {
+            Fill(row, trackedColor);
+            Fill({config.x + 5, row.iY, 3, row.iHeight}, 0xFFFF9A2E);
+        }
+        else if (line.quest == hovered) Fill(row, hoverColor);
+        if (line.quest == hovered && Hover(row)) over = row;
         Line drawn = line;
-        if (hover) drawn.color = 0xFFFFFFFF;
+        if (line.title && line.quest == hovered) drawn.color = 0xFFFFFFFF;
         Shadowed(r, drawn);
     });
     if (scroll + shown < int(lines.size()))
@@ -243,14 +282,16 @@ void Render()
         for (int i = scroll + shown; i < int(lines.size()); ++i) rest += lines[i].title;
         const std::string more = rest ? FormatString("%d more, use the mouse wheel", rest) : "Use the mouse wheel for more";
         const int y = Bottom() - 18;
-        Caption({config.x + 13, y + 1, Width, 18}, more.c_str(), 0xE0000000);
-        Caption({config.x + 12, y, Width, 18}, more.c_str(), gold);
+        Caption({config.x + Pad + 3, y + 1, Width - 2 * Pad, 18}, more.c_str(), 0xE0000000);
+        Caption({config.x + Pad + 2, y, Width - 2 * Pad, 18}, more.c_str(), gold);
     }
     if (hovered)
     {
-        const Rectangle2D hint(config.x + Width + 6, over.iY, 236, 22);
+        const bool right = config.x + Width + 262 <= RESOLUTION_WIDTH;
+        const Rectangle2D hint(right ? config.x + Width + 6 : config.x - 262, over.iY, 256, 22);
         Rounded(hint, 0xF0101E2B);
-        Caption(hint, "Left click: Quest Book    Right click: cancel", gold, DT_CENTER);
+        Caption(hint, hovered == config.tracked ? "Left click: stop navigation    Right click: cancel" :
+            "Left click: navigate    Right click: cancel", gold, DT_CENTER);
     }
 }
 
@@ -267,8 +308,8 @@ bool OnMouseClick(CMouse* mouse)
         config.Profile(true);
         return capture = true;
     }
-    // Only the heading's text can be grabbed; clicks beside it still walk.
-    if (left && Hover({config.x + 20, config.y, 150, HeaderHeight}))
+    // The heading moves the panel.
+    if (left && Hover({config.x + Pad + 20, config.y, Width - 2 * Pad - 20, HeaderHeight}))
     {
         dragging = true;
         dragX = MOUSEHANDLER->GetPosition()->iX - config.x;
@@ -277,12 +318,7 @@ bool OnMouseClick(CMouse* mouse)
     }
     const int id = HoveredQuest();
     if (!id) return false;
-    if (left)
-    {
-        QUESTBOOKHANDLER->SetCurrentViewingQuestID(id);
-        if (QUESTBOOKHANDLER->IsWindowOpen()) QUESTBOOKHANDLER->BuildQuestList();
-        else QUESTBOOKHANDLER->Toggle();
-    }
+    if (left) Track(id == config.tracked ? 0 : id);
     else if (auto* quest = CQUESTGAME->GetQuestInstance()->GetQuest(id))
     {
         MESSAGEBOX->SetBoxType(CMessageBox::BOXTYPEID_YesNo);

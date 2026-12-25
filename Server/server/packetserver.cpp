@@ -3,6 +3,7 @@
 #include "FriendRequestServer.h"
 #include "packetserver.h"
 #include "PartyFinderServer.h"
+#include "QuestNavigationServer.h"
 #include "../../shared/AutoPlayTime.h"
 #include "HNSSkill.h"
 #include <iostream>
@@ -171,6 +172,11 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
                 psPacket->iLength == sizeof(PartyFinder::Request))
                 PartyFinder::Handle(pcUser, *reinterpret_cast<const PartyFinder::Request*>(psPacket));
+            return TRUE;
+        case QuestNavigation::Opcode:
+            if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
+                psPacket->iLength == sizeof(QuestNavigation::Request))
+                QuestNavigation::Handle(pcUser, *reinterpret_cast<const QuestNavigation::Request*>(psPacket));
             return TRUE;
         case AutoPlayTimePacket::Opcode:
         {

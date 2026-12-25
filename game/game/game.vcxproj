@@ -362,6 +362,8 @@
     <ClInclude Include="CLoginScreen.h" />
     <ClInclude Include="ManageWindow.h" />
     <ClInclude Include="HudPanel.h" />
+    <ClInclude Include="QuestNavigator.h" />
+    <ClInclude Include="QuestNavigatorRules.h" />
     <ClInclude Include="QuestTracker.h" />
     <ClInclude Include="SocialWindow.h" />
     <ClInclude Include="ClanClient.h" />
@@ -705,6 +707,7 @@
     <ClCompile Include="CLoginScreen.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="ManageWindow.cpp" />
+    <ClCompile Include="QuestNavigator.cpp" />
     <ClCompile Include="QuestTracker.cpp" />
     <ClCompile Include="SocialWindow.cpp" />
     <ClCompile Include="ClanClient.cpp" />

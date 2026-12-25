@@ -459,6 +459,9 @@
     <ClInclude Include="ClanServer.h">
       <Filter>Header Files\Server\Handler\Party</Filter>
     </ClInclude>
+    <ClInclude Include="QuestNavigationServer.h">
+      <Filter>Header Files\Server\Handler\Quest</Filter>
+    </ClInclude>
     <ClInclude Include="FriendRequestServer.h">
       <Filter>Header Files\Server\Handler\Party</Filter>
     </ClInclude>
@@ -785,6 +788,9 @@
     </ClCompile>
     <ClCompile Include="ClanServer.cpp">
       <Filter>Source Files\Server\Handler\Party</Filter>
+    </ClCompile>
+    <ClCompile Include="QuestNavigationServer.cpp">
+      <Filter>Source Files\Server\Handler\Quest</Filter>
     </ClCompile>
     <ClCompile Include="FriendRequestServer.cpp">
       <Filter>Source Files\Server\Handler\Party</Filter>

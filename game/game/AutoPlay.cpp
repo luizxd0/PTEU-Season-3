@@ -2,6 +2,7 @@
 #include "HudPanel.h"
 #include "SocialWindow.h"
 #include "AutoPlay.h"
+#include "QuestNavigator.h"
 #include "../../shared/PartyFinder.h"
 #include "AutoPlayRules.h"
 #include "AutoPlayAllowance.h"
@@ -565,17 +566,7 @@ std::vector<KillObjective> KillObjectives()
 
         // Tier 3 weapon kills are tracked separately from the normal kill counters.
         if (quest->HasOtherRequirements() && !quest->IsOtherRequirementsFinished())
-        {
-            const int slot = INVENTORYITEMSLOT[ITEMSLOT_RightHand - 1].iItemIndex;
-            if (slot > 0 && slot <= INVENTORY_DATACOUNT)
-            {
-                const auto& equipped = INVENTORYITEMS[slot - 1];
-                const auto& weapon = equipped.sItem;
-                if (equipped.bValid && weapon.eCraftType == ITEMCRAFTTYPE_QuestWeapon &&
-                    weapon.sMatureBar.sCur > 0 && weapon.uQuestMonId && weapon.uQuestMonId != QUEST_MONSTERID_ANY)
-                    result.push_back({nullptr, int(weapon.uQuestMonId)});
-            }
-        }
+            if (const int monster = QuestNavigator::TrialMonster()) result.push_back({nullptr, monster});
 
         if (quest->IsKillsFinished()) continue;
         if (party.iRaidCount > 0 ? !quest->QuestAllowsRaid() :
