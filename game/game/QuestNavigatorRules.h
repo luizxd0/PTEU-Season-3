@@ -22,12 +22,15 @@ struct Portal
 {
     Place from, to;
     bool gate = false;
+    float size = 0;        // Of the entrance. 0 is a border, which is crossed on foot
+    int y = 0, height = 0; // Of the entrance. Height 0 is any
 };
 
 struct Route
 {
     float distance = -1; // Below zero: there is no way
     int portal = -1;     // The first portal to take, or -1 to walk straight to the goal
+    int gate = -1;       // The first Warp Gate on the way
 };
 
 // The shortest ways from one place to every portal.
@@ -36,17 +39,18 @@ class Routes
     Place start;
     const std::vector<Portal>& portals;
     std::vector<float> reach;
-    std::vector<int> first;
+    std::vector<int> first, gate;
 
 public:
     Routes(const Place& start, const std::vector<Portal>& portals) :
-        start(start), portals(portals), reach(portals.size(), -1.0f), first(portals.size(), -1)
+        start(start), portals(portals), reach(portals.size(), -1.0f), first(portals.size(), -1), gate(portals.size(), -1)
     {
         for (size_t i = 0; i < portals.size(); ++i)
             if (portals[i].from.map == start.map)
             {
                 reach[i] = Distance(start, portals[i].from);
                 first[i] = int(i);
+                if (portals[i].gate) gate[i] = int(i);
             }
         std::vector<char> done(portals.size());
         for (;;)
@@ -63,6 +67,7 @@ public:
                 if (reach[i] >= 0 && reach[i] <= distance) continue;
                 reach[i] = distance;
                 first[i] = first[next];
+                gate[i] = gate[next] >= 0 ? gate[next] : portals[i].gate ? int(i) : -1;
             }
         }
     }
@@ -83,6 +88,7 @@ public:
             {
                 best.distance = distance;
                 best.portal = first[i];
+                best.gate = gate[i];
             }
         }
         return best;

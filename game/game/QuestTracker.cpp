@@ -118,6 +118,7 @@ void AddQuest(QuestData& quest)
 
 void Track(int quest)
 {
+    QuestNavigator::StopWalk();
     config.tracked = quest;
     trackedSeen = quest != 0;
     config.Profile(true);
@@ -302,6 +303,7 @@ bool OnMouseClick(CMouse* mouse)
     if ((event != EMouseEvent::ClickDownL && event != EMouseEvent::ClickDownR) || !Prepare() ||
         MESSAGEBOX->IsOpen() || INPUTBOX->IsOpen()) return false;
     const bool left = event == EMouseEvent::ClickDownL;
+    if (left && config.tracked && QuestNavigator::OnMouseClick()) return capture = true;
     if (left && Hover(Toggle()))
     {
         config.collapsed = !config.collapsed;

@@ -323,6 +323,8 @@
     <ClInclude Include="gamebellatra.h" />
     <ClInclude Include="gamecharacterstatus.h" />
     <ClInclude Include="AutoPlay.h" />
+    <ClInclude Include="AutoWalk.h" />
+    <ClInclude Include="AutoWalkRules.h" />
     <ClInclude Include="AutoPlayRules.h" />
     <ClInclude Include="AutoPlayAllowance.h" />
     <ClInclude Include="GameCore.h" />
@@ -675,6 +677,7 @@
     <ClCompile Include="gamebellatra.cpp" />
     <ClCompile Include="gamecharacterstatus.cpp" />
     <ClCompile Include="AutoPlay.cpp" />
+    <ClCompile Include="AutoWalk.cpp" />
     <ClCompile Include="GameCore.cpp" />
     <ClCompile Include="GameDump.cpp" />
     <ClCompile Include="gameeffectfollow.cpp" />

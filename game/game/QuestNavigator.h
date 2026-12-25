@@ -5,6 +5,12 @@
 namespace QuestNavigator
 {
     void Render(int quest);
+
+    // Auto walk: the character goes to the goal by itself. Walk runs every frame before the world step.
+    void Walk();
+    void StopWalk(const char* reason = "");
+    bool OnMouseClick();
+
     void SetCamera(int x, int z);
     void Receive(const QuestNavigation::Result& result);
 

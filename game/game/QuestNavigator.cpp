@@ -2,6 +2,8 @@
 #include "QuestNavigator.h"
 #include "QuestNavigatorRules.h"
 #include "HudPanel.h"
+#include "AutoWalk.h"
+#include "AutoPlay.h"
 #include "CQuestGame.h"
 #include "../../shared/MorionPromotion.h"
 #include "../../shared/RoyalAmulet.h"
@@ -13,6 +15,7 @@ namespace
 using namespace QuestNavigatorRules;
 constexpr int ArrowWidth = 64, ArrowHeight = 48;
 constexpr DWORD labelColor = 0xFFFFB45A;
+constexpr float UnitsPerMetre = 25; // A character is about 45 units tall
 
 // Server data for the selected quest.
 QuestNavigation::Result data;
@@ -26,7 +29,11 @@ struct Target
     Place place, waypoint;  // waypoint: where to walk now, the goal or the way to the next map
     float beyond = 0;       // Distance left after the waypoint
     bool arrow = false;
+    bool gate = false;      // The waypoint is a Warp Gate
+    int spawn = -1;         // The spawn point, when no monster is in sight
+    int firstGate = -1;     // The map of the first teleport on the way
     std::string name, note;
+    AutoWalk::Destination walk;
 } target;
 
 DWORD updated = 0;
@@ -37,6 +44,19 @@ int cameraX = 0, cameraZ = 0;
 LPDIRECT3DTEXTURE9 texture = nullptr;
 float angle = 0, drawnAngle = 1000;
 DWORD turned = 0;
+
+struct AutoWalkState
+{
+    bool active = false, planning = false;
+    DWORD arrived = 0, told = 0;
+    int failures = 0;
+    std::string message;
+    std::vector<Place> portals; // Without a walkable way
+    std::vector<int> monsters;
+} walk;
+
+// Which Warp Gates count: the ones the player can use, none while walking, or all to give advice.
+enum class Gates { Usable, None, All } gates = Gates::Usable;
 
 struct Want
 {
@@ -73,6 +93,12 @@ const Teleport* WarpGate(const BaseMap& map)
     return nullptr;
 }
 
+bool Unwalkable(const Place& place)
+{
+    return walk.active && std::any_of(walk.portals.begin(), walk.portals.end(), [&](const Place& other)
+        { return other.map == place.map && Distance(other, place) < 1; });
+}
+
 std::vector<Portal> Portals()
 {
     static const struct { int map, tier, level; } destinations[] = {
@@ -80,7 +106,7 @@ std::vector<Portal> Portals()
         {MAPID_RuinenVillage, 2, 0}, {MAPID_NaviskoTown, 3, 0}, {MAPID_ForbiddenLand, 4, 55},
         {MAPID_Eura, 5, 90}, {MAPID_LandOfChaos, 6, 95}};
     std::vector<Portal> portals;
-    const int level = UNITDATA->sCharacterData.iLevel, wing = WingTier();
+    const int level = UNITDATA->sCharacterData.iLevel, wing = gates == Gates::All ? 99 : WingTier();
     const BaseMap* maps = MAPGAME->pcaBaseMap;
     const auto place = [](int map, int x, int z) { return Place{map, x / 256.0f, z / 256.0f}; };
     for (int id = 0; id < NUM_MAPS; ++id)
@@ -92,26 +118,29 @@ std::vector<Portal> Portals()
             if (!border.pcMap || border.pcMap->iMapID == id || level < border.pcMap->iLevel) continue;
             // Borders are the only positions stored without the fraction.
             const float x = float(border.iX), z = float(border.iZ);
+            if (Unwalkable({id, x, z})) continue;
             portals.push_back({{id, x, z}, {border.pcMap->iMapID, x, z}});
         }
         for (int i = 0; i < map.iWarpGateCount && i < MAX_BORDERMAP; ++i)
         {
             const auto& warp = map.saWarpGate[i];
-            if (level < warp.iLevel) continue;
+            if (level < warp.iLevel || Unwalkable(place(id, warp.iX, warp.iZ))) continue;
             for (int j = 0; j < warp.iOutFieldCount && j < MAX_BORDERMAP; ++j)
             {
                 const auto& exit = warp.saOutFieldBorder[j];
                 if (exit.pcMap && exit.pcMap->iMapID != id)
-                    portals.push_back({place(id, warp.iX, warp.iZ), place(exit.pcMap->iMapID, exit.iX, exit.iZ)});
+                    portals.push_back({place(id, warp.iX, warp.iZ), place(exit.pcMap->iMapID, exit.iX, exit.iZ),
+                        false, warp.iSize / 256.0f, warp.iY >> 8, warp.iY ? warp.iHeight >> 8 : 0});
             }
         }
-        if (const auto* gate = WarpGate(map))
+        if (const auto* gate = gates == Gates::None ? nullptr : WarpGate(map))
             for (const auto& destination : destinations)
             {
                 const auto* other = WarpGate(maps[destination.map]);
                 if (destination.map == id || wing < destination.tier || level < destination.level || !other) continue;
                 const auto& exit = other->saOutFieldBorder[0];
-                portals.push_back({place(id, gate->iX, gate->iZ), place(destination.map, exit.iX, exit.iZ), true});
+                portals.push_back({place(id, gate->iX, gate->iZ), place(destination.map, exit.iX, exit.iZ),
+                    true, gate->iSize / 256.0f, gate->iY >> 8, gate->iY ? gate->iHeight >> 8 : 0});
             }
     }
     return portals;
@@ -133,7 +162,8 @@ UnitData* Nearest(QuestData& goal, const std::vector<Want>& wants, std::string& 
         auto& unit = UNITGAME->pcaUnitData[i];
         if (!unit.bActive || !unit.iID || !unit.IsNonPlayerMonster() || !unit.psModelAnimation ||
             unit.psModelAnimation->iType == ANIMATIONTYPE_Die || unit.GetCurrentHealth() <= 0 ||
-            !goal.IsInArea(MAP_ID, unit.sPosition.iX, unit.sPosition.iZ)) continue;
+            !goal.IsInArea(MAP_ID, unit.sPosition.iX, unit.sPosition.iZ) ||
+            (walk.active && std::count(walk.monsters.begin(), walk.monsters.end(), unit.iID))) continue;
         for (const auto& want : wants)
         {
             if (!Matches(want, unit)) continue;
@@ -157,8 +187,6 @@ class Choice
     float best = -1;
 
 public:
-    int point = -1; // Chosen spawn point
-
     void Try(const Place& place, const std::string& name, int spawn = -1)
     {
         const auto route = routes.To(place);
@@ -168,18 +196,42 @@ public:
         const float score = same ? route.distance * 0.85f : route.distance;
         if (best >= 0 && score >= best) return;
         best = score;
-        point = spawn;
         next.place = place;
+        next.spawn = spawn;
         next.name = name;
         next.arrow = true;
         next.note.clear();
         next.waypoint = place;
+        next.gate = false;
+        next.firstGate = route.gate >= 0 ? portals[route.gate].to.map : -1;
+        next.walk = AutoWalk::Destination{};
         if (route.portal >= 0)
         {
             const auto& portal = portals[route.portal];
             next.waypoint = portal.from;
-            next.note = FormatString(portal.gate ? "Take the Warp Gate to %s" : "Go to %s", MapName(portal.to.map));
+            next.gate = portal.gate;
+            if (portal.gate) next.note = FormatString("Teleport to %s first, at this Warp Gate", MapName(portal.to.map));
+            else if (next.firstGate >= 0)
+                next.note = FormatString("Go to %s, then teleport to %s", MapName(portal.to.map), MapName(next.firstGate));
+            else next.note = FormatString("Go to %s", MapName(portal.to.map));
+
+            auto& way = next.walk;
+            way.radius = portal.size > 0 ? portal.size * 0.6f : 100;
+            way.y = portal.y;
+            way.height = portal.height;
+            way.portal = portal.size > 0 && !portal.gate;
+            if (walk.active && portal.size <= 0)
+            {
+                const auto onward = Routes(portal.to, portals).To(place);
+                const Place& after = onward.portal >= 0 ? portals[onward.portal].from : place;
+                way.next = portal.to.map;
+                way.nextX = after.x;
+                way.nextZ = after.z;
+            }
         }
+        next.walk.map = next.waypoint.map;
+        next.walk.x = next.waypoint.x;
+        next.walk.z = next.waypoint.z;
         next.beyond = route.distance - Distance(Player(), next.waypoint);
     }
 
@@ -214,6 +266,12 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
         target.place = target.waypoint = {MAP_ID, unit->sPosition.iX / 256.0f, unit->sPosition.iZ / 256.0f};
         target.name = name;
         target.arrow = true;
+        target.walk.map = MAP_ID;
+        target.walk.x = target.place.x;
+        target.walk.z = target.place.z;
+        target.walk.y = unit->sPosition.iY >> 8;
+        target.walk.height = 48;
+        target.walk.radius = 70;
         return;
     }
     unitID = 0;
@@ -305,11 +363,37 @@ void Update(QuestData& goal)
     target.note = missing == "Equip your trial weapon" ? "" : "Location unknown";
 }
 
+// Walking comes first while auto walk is on. Otherwise the shortest way counts.
+void Choose(QuestData& goal)
+{
+    const Target last = target;
+    for (const auto allowed : {Gates::None, Gates::Usable})
+    {
+        if (allowed == Gates::None && !walk.active) continue;
+        gates = allowed;
+        target = last;
+        Update(goal);
+        if (target.arrow) break;
+    }
+    if (!target.arrow)
+    {
+        // A better wing or a Teleport Core may still help.
+        Target none = target;
+        gates = Gates::All;
+        Update(goal);
+        if (target.arrow && target.firstGate >= 0)
+            none.note = FormatString("%s: teleport to %s first", MapName(target.place.map), MapName(target.firstGate));
+        target = none;
+    }
+    gates = Gates::Usable;
+}
+
 void Ask(QuestData& goal)
 {
     const int own = OwnMonster(goal);
     if (quest != goal.GetID() || monster != own)
     {
+        if (quest != goal.GetID()) StopWalk();
         quest = goal.GetID();
         monster = own;
         received = false;
@@ -363,6 +447,57 @@ void DrawArrowAt(int x, int y)
     }
     UI::ImageRender::Render(texture, x - ArrowWidth / 2, y, ArrowWidth, ArrowHeight, 0, 0, 0xFFFFFFFF);
 }
+
+bool Refresh(int id)
+{
+    auto* goal = CQUESTGAME->GetQuestInstance()->GetQuest(id);
+    if (!goal) return false;
+    Ask(*goal);
+    if (received && (!updated || TICKCOUNT - updated >= 200))
+    {
+        updated = TICKCOUNT;
+        Choose(*goal);
+    }
+    return true;
+}
+
+Rectangle2D WalkButton()
+{
+    return {RESOLUTION_WIDTH / 2 - 60, RESOLUTION_HEIGHT / 5 + ArrowHeight + 48, 120, 22};
+}
+
+bool ButtonShown() { return walk.active || (received && target.arrow); }
+
+void Tell(const char* message)
+{
+    walk.message = message;
+    walk.told = TICKCOUNT;
+}
+
+void StartWalk()
+{
+    if (AutoPlay::Running()) { Tell("Stop Auto Play first"); return; }
+    walk = AutoWalkState{};
+    walk.active = walk.planning = true;
+    updated = 0;
+    CHARACTERGAME->CancelAttack();
+    AutoWalk::Stop();
+    AutoWalk::ManualMove(); // Forget the clicks before this one
+}
+
+// Leaves out what cannot be reached, so the next choice is another one. False when nothing is left.
+bool Exclude()
+{
+    if (++walk.failures > 6) return false;
+    if (Distance(target.waypoint, target.place) > 0 || target.waypoint.map != target.place.map)
+        walk.portals.push_back(target.waypoint);
+    else if (unitID && target.walk.height) walk.monsters.push_back(unitID);
+    else if (target.spawn >= 0 && target.spawn < int(visited.size())) visited[target.spawn] = TICKCOUNT;
+    else return false;
+    updated = 0;
+    AutoWalk::Stop();
+    return true;
+}
 }
 
 int TrialMonster()
@@ -391,16 +526,57 @@ void Receive(const QuestNavigation::Result& result)
     updated = 0;
 }
 
+void StopWalk(const char* reason)
+{
+    if (!walk.active) return;
+    walk = AutoWalkState{};
+    AutoWalk::Stop();
+    updated = 0;
+    if (*reason) Tell(reason);
+}
+
+void Walk()
+{
+    if (!walk.active) return;
+    if (Game::GetGameMode() != GAMEMODE_InGame || !SOCKETG || !SOCKETG->bConnected || DISCONNECT_TIME) return StopWalk();
+    // Without a map for a moment after a teleport.
+    if (!UNITDATA->psModelAnimation || UNITDATA->iLoadedMapIndex < 0 || UNITDATA->iLoadedMapIndex > 1 ||
+        !FIELDGAME[UNITDATA->iLoadedMapIndex]) return;
+    if (UNITDATA->IsDead() || CHARACTERGAME->GetCurrentHP() <= 0) return StopWalk();
+    if (AutoPlay::Running()) return StopWalk("Auto Play is running");
+    if (AutoWalk::ManualMove()) return StopWalk("Auto walk stopped");
+    if (!Refresh(quest)) return StopWalk();
+    if (!received) { AutoWalk::Stop(); return; }
+    if (!target.arrow) return StopWalk(walk.failures ? "No walkable way found" : "");
+
+    const auto state = AutoWalk::Go(target.walk);
+    walk.planning = state == AutoWalk::State::Planning;
+    if (state == AutoWalk::State::Blocked)
+    {
+        if (!Exclude()) StopWalk("No walkable way found");
+        return;
+    }
+    if (state != AutoWalk::State::Arrived) { walk.arrived = 0; return; }
+    // At a Warp Gate the player chooses the destination and the walk goes on after it.
+    if (target.gate) return;
+    if (!walk.arrived) walk.arrived = TICKCOUNT;
+    // At a spawn point the monsters may take a moment to appear.
+    if (target.spawn < 0) StopWalk("You have arrived");
+    else if (TICKCOUNT - walk.arrived > 3000) StopWalk("No monsters here yet");
+}
+
+bool OnMouseClick()
+{
+    if (!ButtonShown() || !HudPanel::Hover(WalkButton())) return false;
+    if (walk.active) StopWalk("Auto walk stopped");
+    else StartWalk();
+    return true;
+}
+
 void Render(int id)
 {
+    if (!Refresh(id)) return;
     auto* goal = CQUESTGAME->GetQuestInstance()->GetQuest(id);
-    if (!goal) return;
-    Ask(*goal);
-    if (received && (!updated || TICKCOUNT - updated >= 200))
-    {
-        updated = TICKCOUNT;
-        Update(*goal);
-    }
     const int x = RESOLUTION_WIDTH / 2, y = RESOLUTION_HEIGHT / 5;
     std::string label = target.name, note = target.note;
     if (!received)
@@ -411,11 +587,19 @@ void Render(int id)
     else if (target.arrow)
     {
         DrawArrowAt(x, y);
-        label = FormatString("%s  -  %dm", target.name.c_str(), int(Distance(Player(), target.waypoint) + target.beyond));
+        label = FormatString("%s  -  %dm", target.name.c_str(),
+            int((Distance(Player(), target.waypoint) + target.beyond) / UnitsPerMetre));
     }
     HudPanel::Serif({x - 300, y + ArrowHeight + 4, 600, 24}, label.c_str(), labelColor, 17, DT_CENTER);
-    if (note.empty()) return;
-    HudPanel::Caption({x - 299, y + ArrowHeight + 27, 600, 18}, note.c_str(), 0xE0000000, DT_CENTER);
-    HudPanel::Caption({x - 300, y + ArrowHeight + 26, 600, 18}, note.c_str(), HudPanel::pale, DT_CENTER);
+    const auto line = [&](int top, const std::string& text)
+    {
+        if (text.empty()) return;
+        HudPanel::Caption({x - 299, top + 1, 600, 18}, text.c_str(), 0xE0000000, DT_CENTER);
+        HudPanel::Caption({x - 300, top, 600, 18}, text.c_str(), HudPanel::pale, DT_CENTER);
+    };
+    line(y + ArrowHeight + 26, note);
+    if (ButtonShown()) HudPanel::Chip(WalkButton(), walk.active ? "Stop walking" : "Auto walk", walk.active);
+    if (walk.active && walk.planning) line(y + ArrowHeight + 73, "Finding the way...");
+    else if (walk.told && TICKCOUNT - walk.told < 5000) line(y + ArrowHeight + 73, walk.message);
 }
 }

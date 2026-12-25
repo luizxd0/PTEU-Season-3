@@ -4,6 +4,7 @@
 #include "SocialWindow.h"
 #include "CWorldScreen.h"
 #include "AutoPlay.h"
+#include "QuestNavigator.h"
 
 CWorldScreen::CWorldScreen()
 {
@@ -32,6 +33,7 @@ void CWorldScreen::Shutdown()
 	FriendClient::Reset();
 	SocialWindow::Close();
 	AutoPlay::LeaveWorld();
+	QuestNavigator::StopWalk();
 	COINHANDLER->ClearDeliveries();
 }
 
@@ -164,6 +166,7 @@ EScreen CWorldScreen::Frame()
 
 	// The native world step also advances movement, attack and pickup traces.
 	AutoPlay::Update();
+	QuestNavigator::Walk();
 	COINHANDLER->UpdateDeliveries();
 	{
 		AutoPlay::FrameSkill binding;
