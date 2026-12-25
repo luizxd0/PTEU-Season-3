@@ -715,6 +715,32 @@ BOOL LootServer::DropDefinitionExistsForMonsterID( int iMonsterID )
 	return mDropTable.find( iMonsterID ) != mDropTable.end();
 }
 
+void LootServer::ReadDrops( int iMonsterId, const std::function<void( float, unsigned, int, int )> & fnDrop )
+{
+	std::lock_guard<std::mutex> guard( mDropTableMutex );
+
+	const auto it = mDropTable.find( iMonsterId );
+	if ( it == mDropTable.end() || it->second.iTotalDropChance <= 0 )
+		return;
+
+	for ( const BaseDropDefinition * v : it->second.vDropDefinitions )
+	{
+		const float fShare = static_cast<float>( v->iDropChance ) / static_cast<float>( it->second.iTotalDropChance );
+		if ( v->eDropType == DROPTYPE_GOLD )
+		{
+			const auto * gold = static_cast<const GoldDropDefinition *>( v );
+			fnDrop( fShare, 0, gold->iGoldMin, gold->iGoldMax );
+		}
+		else if ( v->eDropType == DROPTYPE_ITEMS )
+		{
+			const auto & codes = static_cast<const ItemDropDefinition *>( v )->vItemCodes;
+			for ( DWORD code : codes )
+				if ( code )
+					fnDrop( fShare / static_cast<float>( codes.size() ), code, 0, 0 );
+		}
+	}
+}
+
 LootServer::BaseDropDefinition * LootServer::GetRandomDropDefinition( int iMonsterId )
 {
 	//Only for game-server

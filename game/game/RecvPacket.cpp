@@ -7,6 +7,7 @@
 #include "AutoPlay.h"
 #include "../../shared/PartyFinder.h"
 #include "../../shared/OnlinePlayers.h"
+#include "Dex.h"
 #include "QuestNavigator.h"
 #include "../../shared/AutoPlayTime.h"
 #include "CDamageInfo.h"
@@ -176,6 +177,11 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
         case QuestNavigation::Opcode:
             if (pcSocketData == SOCKETG && reinterpret_cast<const QuestNavigation::Result*>(psPacket)->Valid(psPacket->iLength))
                 QuestNavigator::Receive(*reinterpret_cast<const QuestNavigation::Result*>(psPacket));
+            psPacket->iHeader = 0;
+            break;
+        case Dex::Opcode:
+            if (pcSocketData == SOCKETG && reinterpret_cast<const Dex::Reply*>(psPacket)->Valid(psPacket->iLength))
+                Dex::Receive(*reinterpret_cast<const Dex::Reply*>(psPacket));
             psPacket->iHeader = 0;
             break;
         case AutoPlayTimePacket::Opcode:

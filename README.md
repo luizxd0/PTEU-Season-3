@@ -99,6 +99,25 @@ IF NOT EXISTS (SELECT 1 FROM GameDB.dbo.RarityChanceMod WHERE [Type] = 5)
     VALUES (5, 0.857142857143, 1.25, 1.428571428571, 1.6, 2);
 ```
 
+## Dex
+
+Click the red book beside the Premium Shop icon in the upper right to open the Dex. At 1024x768 the book is below the Party Finder icon. The window can be dragged by its title bar and closes with **Esc**.
+
+- **Maps** lists every map that has monsters or NPCs. A map stays grey until the character visits it. A visited map shows its picture, monsters and NPCs. The first page follows the road from Ricarten on the left and the road from Pillai on the right, up to Ruinen Village. The maps after it are in order of entry level. The order is the `route` list in `game/game/Dex.cpp`.
+- **Monsters** lists every monster that lives on those maps. A monster stays grey until the character defeats it. The details show its stats, its drops with the chance per kill, and the maps where it lives. Grey monsters only show where they live.
+- **Items** lists every item with its requirements and stat ranges, the monsters that drop it with the chance per kill, and their maps. Items are never grey.
+
+Click a map, monster or item in the details to jump to it. Each tab has a search field and filters. The mouse wheel turns the pages and scrolls the details.
+
+Discoveries belong to one character and start with this version. Party members near the killer share the kill, as they do for quests. For a boss, everyone who fought it is credited. Drop chances come from `DropItem` and the drop count of the monster. They leave out Third Eye, Hunt Mode and similar bonuses. The game server reads its tables again every ten minutes, except for those it only loads at start-up.
+
+### Dex installation
+
+1. Run only the `CREATE TABLE dbo.[CharacterDex]` block of `db/UserDB.sql` on an existing UserDB. Fresh installs include it. Without the table the Dex works, but discoveries are lost at logout.
+2. Copy `game/assets/hud/dex.png` to `Client/game/images/hud`.
+3. Run `python game/assets/dex/make_pictures.py <client folder>`. It needs NumPy and Pillow, takes about half a minute and writes about 490 pictures (17 MB) to `game/images/dex` in the client. The monsters and NPCs are drawn from their own models, and the maps are small copies of the mini maps. Include that folder when you distribute the client.
+4. Deploy the matching game server and client together.
+
 ## Auto Play
 
 Build `game/game.sln` in Release for Win32. With the game closed, copy `bin/Game/game.dll` next to the matching executable in `Client`. Open `Client/Game.exe` directly.

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Dex.h"
 #include "SocialWindow.h"
 #include "QuestTracker.h"
 #include "GameCore.h"
@@ -574,6 +575,8 @@ BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 		return TRUE;
 	if ( SocialWindow::OnKeyPress( pcKeyboard ) )
 		return TRUE;
+	if ( Dex::OnKeyPress( pcKeyboard ) )
+		return TRUE;
 	if ( pcQuestBookHandler->OnKeyPress( pcKeyboard ) )
 		return TRUE;
 	if (pcNeverSinkHandler->OnKeyPress( pcKeyboard ) )
@@ -627,6 +630,8 @@ void GameCore::OnResolutionChanged()
 BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 {
 	if ( SocialWindow::OnMouseClick( pcMouse ) )
+		return TRUE;
+	if ( Dex::OnMouseClick( pcMouse ) )
 		return TRUE;
 	if ( AutoPlay::OnMouseClick( pcMouse ) )
 		return TRUE;
@@ -756,6 +761,8 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 		return TRUE;
 	if ( SocialWindow::OnMouseScroll( pcMouse ) )
 		return TRUE;
+	if ( Dex::OnMouseScroll( pcMouse ) )
+		return TRUE;
 	if ( AutoPlay::OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if( pcCoinHandler->GetWindow()->OnMouseScroll( pcMouse ) )
@@ -791,6 +798,7 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 void GameCore::OnMouseMove( class CMouse * pcMouse )
 {
 	AutoPlay::OnMouseMove( pcMouse );
+	Dex::OnMouseMove( pcMouse );
 	pcInputBox->OnMouseMove( pcMouse );
 	pcItemTimerHandler->OnMouseMove( pcMouse );
 	pcMessageBoxHandler->OnMouseMove( pcMouse );
@@ -972,6 +980,7 @@ void GameCore::Render2D()
 	pcEventGirlHandler->Render();
 	AutoPlay::Render();
 	SocialWindow::Render();
+	Dex::Render();
 	pcMessageBoxHandler->Render();
 	pcInputBox->Render();
 	pcTitleBoxHandler->Render();

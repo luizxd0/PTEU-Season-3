@@ -2,6 +2,7 @@
 #include "tier4/TrialServer.h"
 #include "unitserver.h"
 #include "ClanServer.h"
+#include "DexServer.h"
 #include "unitdataserver.h"
 #include "Logger.h"
 
@@ -1149,6 +1150,7 @@ BOOL UnitServer::HandleKill( UnitData * pcUnitData, UserData * pcUserData, int i
 
 	//Send EXP from Monster
 	OnSendExp( pcUserData, pcUnitData, iKillerUserDataId );
+	Dex::Killed( pcUser, pcUnitData );
 
 	if (pcUnitData->sCharacterData.sMonsterClass == EMonsterClass::Boss &&
 		pcMap->pcBaseMap->iMapID != MAPID_Bellatra)

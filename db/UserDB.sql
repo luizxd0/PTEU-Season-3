@@ -1,4 +1,13 @@
-﻿CREATE TABLE dbo.[CharacterExpDef] (
+﻿CREATE TABLE dbo.[CharacterDex] (
+    [CharacterID] int NOT NULL,
+    [Kind] tinyint NOT NULL,
+    [EntryID] int NOT NULL,
+    [Amount] int NOT NULL,
+    [FoundAt] datetime NOT NULL CONSTRAINT [DF_CharacterDex_FoundAt] DEFAULT (getdate()),
+    CONSTRAINT [PK_CharacterDex] PRIMARY KEY CLUSTERED ([CharacterID], [Kind], [EntryID])
+);
+GO
+CREATE TABLE dbo.[CharacterExpDef] (
     [Level] tinyint NOT NULL,
     [ExpRequired] bigint NOT NULL
 );

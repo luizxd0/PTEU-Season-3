@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ClanClient.h"
+#include "Dex.h"
 #include "SocialWindow.h"
 #include "HUDController.h"
 
@@ -959,7 +960,7 @@ BOOL HUDController::OnKeyPress( class CKeyboard * pcKeyboard )
 	}
 
 	// Give the visible panel Escape before an idle chat window hides itself.
-	if ( pcKeyboard->GetKey() == VK_ESCAPE && SocialWindow::OnKeyPress( pcKeyboard ) )
+	if ( pcKeyboard->GetKey() == VK_ESCAPE && ( SocialWindow::OnKeyPress( pcKeyboard ) || Dex::OnKeyPress( pcKeyboard ) ) )
 		return TRUE;
 
 	if( pcChatBox->OnKeyPress( pcKeyboard ) )

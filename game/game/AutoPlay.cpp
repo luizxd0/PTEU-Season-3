@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "HudPanel.h"
+#include "Dex.h"
 #include "SocialWindow.h"
 #include "AutoPlay.h"
 #include "QuestNavigator.h"
@@ -1515,6 +1516,27 @@ void DrawShopBadge()
     }
 }
 
+// At 1024 pixels wide the menu of the target bar reaches the shop icon, so the Dex takes the row below.
+Rectangle2D DexBadge()
+{
+    const auto next = ShopBadge();
+    if (RESOLUTION_WIDTH < 1200) return {FinderBadge().iX, next.iY + 50, 42, 42};
+    return {next.iX - 50, next.iY, 42, 42};
+}
+
+void DrawDexBadge()
+{
+    const auto b = DexBadge();
+    BadgePlate(b, Dex::IsOpen() ? mint : gold, 0xFF906130);
+    if (!DrawArt(DexIcon, b.iX+3, b.iY+3)) Label(b, "DX", gold, true, true);
+    if (Hover(b) && !Dex::IsOpen() && !finder.open && !panel)
+    {
+        Rectangle2D info(b.iX-4,b.iY+46,50,26);
+        Fill(info, 0xF0101E2B);
+        Label(info, "Dex", gold, true);
+    }
+}
+
 void ToggleShop()
 {
     ClosePanels();
@@ -1561,6 +1583,7 @@ void Render()
     const DWORD brass = exhausted ? 0xFF626262 : 0xFF906130;
     BadgePlate(b, accent, brass);
     Fill({b.iX+41,b.iY+6,1,b.iHeight-12}, brass);
+    DrawDexBadge();
     DrawFinderBadge();
     DrawShopBadge();
     if (!DrawArt(session.manualWalk ? WalkIcon : HuntIcon, b.iX+4, b.iY+3, exhausted ? 0xFF7A7A7A : 0xFFFFFFFF))
@@ -1574,11 +1597,13 @@ void Render()
 void ClosePanels()
 {
     panel = dragging = finder.open = finder.mapList = false;
+    Dex::Close();
 }
 
 void OpenFinder()
 {
     SocialWindow::Close();
+    Dex::Close();
     panel = dragging = false;
     finder.open = true;
     finder.opened = TICKCOUNT;
@@ -1619,12 +1644,22 @@ bool OnMouseClick(CMouse* mouse)
         }
         return true;
     }
+    if (showControls && Hover(DexBadge()) && !(panel && Hover(Panel())))
+    {
+        if (left)
+        {
+            capture = true;
+            Dex::Toggle();
+        }
+        return true;
+    }
     if (showControls && Hover(Badge()) && !(panel && Hover(Panel())))
     {
         if (left)
         {
             finder.open = false;
             SocialWindow::Close();
+            Dex::Close();
             panel = !panel;
             capture = true;
         }

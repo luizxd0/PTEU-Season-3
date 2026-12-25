@@ -204,6 +204,7 @@
         "collation":  "Latin1_General_CI_AS",
         "rows":  {
                      "AutoPlayAccount":  0,
+                     "CharacterDex":  0,
                      "CharacterExpDef":  150,
                      "CharacterInfo":  0,
                      "CharacterInfoDelete":  0,

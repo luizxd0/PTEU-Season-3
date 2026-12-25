@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 
 class LootServer
 {
@@ -51,6 +52,9 @@ public:
 	BOOL					GetRandomItemForMonster(UnitData * pcUnitData, User * pcUser, Item* psItem);
 
 	BOOL					DropDefinitionExistsForMonsterID ( int iMonsterDropId );
+
+	//For the Dex: share of one roll, item code (0 = gold), gold range
+	void					ReadDrops( int iMonsterId, const std::function<void( float, unsigned, int, int )> & fnDrop );
 
 	void					GenerateDropStats( std::string sMonsterName, const char * szSubFolder = "Test", int iRepeatCount = 10000);
 	void					GenerateDropStatsMap( int iMapID, const char * szSubFolder = "Test", int iRepeatCount = 10000);

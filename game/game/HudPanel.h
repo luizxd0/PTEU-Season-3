@@ -93,14 +93,14 @@ inline void Serif(Rectangle2D r, const char* text, DWORD color, int size = 17, i
 }
 
 // Shared artwork, made by game/assets/hud/make_art.py.
-enum ArtId { PanelArt, FinderArt, CloseArt, SlateButton, BrownButton, GreenButton, HuntIcon, WalkIcon, PartyIcon, ShopIcon, ArtCount };
+enum ArtId { PanelArt, FinderArt, CloseArt, SlateButton, BrownButton, GreenButton, HuntIcon, WalkIcon, PartyIcon, ShopIcon, DexIcon, ArtCount };
 inline UI::Image* art[ArtCount] = {};
 inline bool artTried[ArtCount] = {};
 
 inline UI::Image* Art(ArtId id)
 {
     static const char* files[] = { "panel_720", "panel_820", "close", "button", "button_brown", "button_green",
-        "hunt", "walk", "party", "shop" };
+        "hunt", "walk", "party", "shop", "dex" };
     if (!artTried[id])
     {
         artTried[id] = true;

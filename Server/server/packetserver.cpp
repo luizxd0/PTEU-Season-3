@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ClanServer.h"
+#include "DexServer.h"
 #include "FriendRequestServer.h"
 #include "packetserver.h"
 #include "PartyFinderServer.h"
@@ -177,6 +178,11 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
                 psPacket->iLength == sizeof(QuestNavigation::Request))
                 QuestNavigation::Handle(pcUser, *reinterpret_cast<const QuestNavigation::Request*>(psPacket));
+            return TRUE;
+        case Dex::Opcode:
+            if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
+                psPacket->iLength == sizeof(Dex::Request))
+                Dex::Handle(pcUser, *reinterpret_cast<const Dex::Request*>(psPacket));
             return TRUE;
         case AutoPlayTimePacket::Opcode:
         {

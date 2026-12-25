@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "DexServer.h"
 #include "FriendRequestServer.h"
 
 
@@ -835,6 +836,7 @@ void Server::Tick( ETickType iTickType )
 			if ( GAME_SERVER )
 			{
 				FriendRequests::Tick();
+				Dex::Tick();
 				ROLLDICEHANDLER->Tick ();
 			}
 		}

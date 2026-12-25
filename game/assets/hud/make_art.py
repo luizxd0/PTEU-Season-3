@@ -469,6 +469,43 @@ def shop(size=36):
     return s.image()
 
 
+def dex(size=36):
+    """A bestiary: a red tome with gold fittings, a blue lens and a jade ribbon."""
+    s = Sheet(size, size)
+    k = size / 36
+    halo(s, 18 * k, 17 * k, 19 * k, (226, 74, 58), .7)
+    def shape(points, stops, bevel, base=.5, gain=.7, outline=1.1, shadow=.5, soften=.4):
+        m = s.mask()
+        s.poly(m, [(px * k, py * k) for px, py in rotate([(px - 18, py - 18) for px, py in points], 7, 18, 18)])
+        s.metal(m, stops, bevel, base, gain, outline, shadow, soften)
+    # Back cover, the page block and the ribbon hanging out of it.
+    shape([(6.6, 5), (30.6, 5), (30.6, 33), (6.6, 33)], RUBY, 1.6, .3, .5)
+    shape([(20.4, 29), (24.6, 29), (24.6, 35.8), (22.5, 33.8), (20.4, 35.8)], JADE, 1.2, .6, .6, .8, .4)
+    paper = [(0, (120, 92, 58)), (.5, (226, 206, 164)), (1, (255, 248, 226))]
+    shape([(8, 27), (29.4, 27), (29.4, 31.6), (8, 31.6)], paper, 1.2, .62, .5, .7, 0)
+    for y in (28.9, 30.3):
+        shape([(8.6, y), (29.2, y), (29.2, y + .5), (8.6, y + .5)], LEATHER, .5, .5, .2, 0, 0)
+    # Front cover with a rounded spine.
+    shape([(5.6, 2.4), (30.2, 2.4), (30.2, 28.6), (5.6, 28.6)], RUBY, 3, .47, .6)
+    shape([(5, 2.2), (9.6, 2.2), (9.6, 28.8), (5, 28.8)], RUBY, 2.4, .36, .7, .9, 0)
+    for y in (6, 22.4):
+        shape([(4.6, y), (10, y), (10, y + 2.6), (4.6, y + 2.6)], GOLD, 1.1, .6, .6, .8, 0)
+    # Corner fittings.
+    shape([(24.4, 1.8), (30.8, 1.8), (30.8, 8.2)], GOLD, 1.4, .6, .6, .8, 0)
+    shape([(24.4, 29.2), (30.8, 29.2), (30.8, 22.8)], GOLD, 1.4, .6, .6, .8, 0)
+    # The lens.
+    (cx, cy), = rotate([(1.6, -2.6)], 7, 18, 18)
+    ring = s.mask()
+    s.stroke(ring, [(cx * k, cy * k)], [14.6 * k])
+    s.metal(ring, GOLD, 1.9, .6, .7, 1, .5)
+    glass = s.mask()
+    s.stroke(glass, [(cx * k, cy * k)], [10 * k])
+    s.metal(glass, AZURE, 4.2, .5, .8, .9, 0)
+    ys, xs = np.mgrid[0:s.h * S, 0:s.w * S]
+    s.over((255, 255, 255), np.clip((1.5 * k - np.hypot(xs / S - (cx - 1.8) * k, ys / S - (cy - 1.9) * k)) * S, 0, 1) * .9)
+    return s.image()
+
+
 def main():
     jobs = {
         "panel_720": lambda: frame(720, 492),
@@ -477,7 +514,7 @@ def main():
         "button": lambda: button(48, 32, [(0, (24, 42, 56)), (1, (52, 80, 100))]),
         "button_brown": lambda: button(48, 32, [(0, (52, 28, 16)), (1, (122, 76, 46))]),
         "button_green": lambda: button(48, 32, [(0, (20, 62, 30)), (1, (72, 138, 66))]),
-        "hunt": hunt, "walk": walk, "party": party, "shop": shop,
+        "hunt": hunt, "walk": walk, "party": party, "shop": shop, "dex": dex,
     }
     for name in sys.argv[1:] or jobs:
         jobs[name]().save(OUT / f"{name}.png", optimize=True)

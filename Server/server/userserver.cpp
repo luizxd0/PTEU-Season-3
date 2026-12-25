@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ClanServer.h"
+#include "DexServer.h"
 #include "FriendRequestServer.h"
 #include "userserver.h"
 #include "PartyFinderServer.h"
@@ -939,6 +940,7 @@ BOOL UserServer::OnUnLoadUser( User * pcUser )
     ClanServer::Disconnect(pcUser);
     FriendRequests::Disconnect(pcUser);
     PartyFinder::Disconnect(pcUser);
+    Dex::Disconnect(pcUser);
 	char * charName = CHARACTERSERVER->GetCharacterName( pcUser->pcUserData );
 
 	//no char loaded
