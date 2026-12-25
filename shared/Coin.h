@@ -193,6 +193,16 @@ struct PacketCoinBuy : Packet
 	int												iReturnCode;
 };
 
+//Answer to PKTHDR_CoinShopDeliver, which the client sends as PacketCoinOpenItemData
+struct PacketCoinDeliver : Packet
+{
+	int												iID;
+	int												iTabID;
+
+	BOOL											bItem;	//FALSE when none of them is left in the item box
+	Item											sItem;
+};
+
 struct PacketCoinServiceBuy : Packet
 {
 	int							iType;

@@ -45,14 +45,6 @@ CharacterGame::CharacterGame()
 	bPhoenixHealingSmall = FALSE;
 	bPhoenixLightningSmall = FALSE;
 
-	bSHPRegen = FALSE;
-	bSSPRegen = FALSE;
-	bSMPRegen = FALSE;
-	bSMPDown = FALSE;
-	bSSPDown = FALSE;
-	bSBonusDamage = FALSE;
-	bSBonusAbsorb = FALSE;
-	bSMoveSpeed = FALSE;
 
 	bIceResistanceBuff = FALSE;
 }
@@ -239,48 +231,6 @@ void CharacterGame::OnCharacterUpdateData()
 		{
 			UNITDATA->sCharacterData.iAttackSpeed += (UNITDATA->sCharacterData.iAttackSpeed * 50) / 100;
 		}*/
-
-		// SERVER WIDE BUFFS
-		if (bSHPRegen)
-		{
-			pcUnitData->sCharacterData.fHPRegen += 3.0f;
-		}
-		if (bSSPRegen)
-		{
-			pcUnitData->sCharacterData.fSPRegen += 3.0f;
-		}
-		if (bSMPRegen)
-		{
-			pcUnitData->sCharacterData.fMPRegen += 3.0f;
-		}
-		// SMPDown
-		if (bSMPDown)
-		{
-			WRITEDWORD(pdwMPDownTime, 1);
-			WRITEDWORD(pdwMPDownPercent, 10);
-		}
-		// SSPDown
-		if (bSSPDown)
-		{
-			WRITEDWORD(pdwSPDownTime, 1);
-			WRITEDWORD(pdwSPDownPercent, 10);
-		}
-		// SBonusDamage
-		if (bSBonusDamage)
-		{
-			UNITDATA->sCharacterData.iMinDamage += (UNITDATA->sCharacterData.iMinDamage * 5) / 100;
-			UNITDATA->sCharacterData.iMaxDamage += (UNITDATA->sCharacterData.iMaxDamage * 5) / 100;
-		}
-		// SBonusAbsorb
-		if (bSBonusAbsorb)
-		{
-			UNITDATA->sCharacterData.iAbsorbRating += (UNITDATA->sCharacterData.iAbsorbRating * 5) / 100;
-		}
-		// SMoveSpeed
-		if (bSMoveSpeed)
-		{
-			UNITDATA->sCharacterData.iMovementSpeed += 2;
-		}
 
 		if (bIceResistanceBuff && MAP_ID == MAPID_GallubiaValley )
 		{

@@ -1674,6 +1674,13 @@ BOOL MapServer::OnThrowItem( User * pcUser, struct PacketThrowItem * psPacket )
 		}
 	}
 
+	//The client already refuses to throw these
+	if ( psPacket->sItem.IsUndroppablePremium() )
+	{
+		WARN( "OnThrowItem - premium item refused: %s from '%s'", psPacket->sItem.szItemName, pcUserData->szCharacterName );
+		return TRUE;
+	}
+
 	bool l_IsDropableItem = ITEMSERVER->IsDropableItem(psPacket->sItem.sItemID.ToItemID());
 	if (l_IsDropableItem == FALSE)
 		return TRUE;

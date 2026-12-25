@@ -8,6 +8,10 @@
                      "BellatraPersonalScore":  0,
                      "BellatraPersonalScoreNew":  0,
                      "BellatraTeamScore":  0,
+                     "BuffPack":  3,
+                     "BuffPackEffect":  24,
+                     "BuffPackLog":  0,
+                     "BuffPackShopItem":  3,
                      "ChipLog":  0,
                      "CL":  0,
                      "ClanHome":  0,
@@ -68,7 +72,7 @@
                      "CheatList":  0,
                      "CheatModules":  0,
                      "CoinShop":  1,
-                     "CoinShopItem":  183,
+                     "CoinShopItem":  181,
                      "CoinShopTab":  9,
                      "DropItem":  2322,
                      "ItemAttribute":  0,
@@ -110,12 +114,7 @@
                      "QuestWindowList":  19,
                      "RarityChance":  10,
                      "RarityChanceGroup":  2,
-                     "RarityChanceMod":  0,
-                     "WorldBuff":  5,
-                     "WorldBuffActive":  0,
-                     "WorldBuffEffect":  76,
-                     "WorldBuffLog":  0,
-                     "WorldBuffShopItem":  5
+                     "RarityChanceMod":  0
                  },
         "procedures":  [
 

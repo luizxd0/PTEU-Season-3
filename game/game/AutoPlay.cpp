@@ -1103,20 +1103,31 @@ void ObservePickup(Item& item)
 
 bool CanFitOtherPage(ItemData* item)
 {
-    return allowance.Active(TICKCOUNT) && item && !InventoryBusy() && OtherPageSpace(*item).slot;
+    return allowance.Active(TICKCOUNT) && FitsOtherPage(item);
+}
+
+bool BagBusy() { return InventoryBusy(); }
+
+bool FitsOtherPage(ItemData* item)
+{
+    return item && !InventoryBusy() && OtherPageSpace(*item).slot;
 }
 
 bool PlaceOnOtherPage(ItemData* item)
 {
     if (!placingPickup || !item || !item->bValid || InventoryBusy()) return false;
+    if (StoreOnOtherPage(item)) return true;
     // A player may have switched pages or filled a gap while the reply was in flight.
+    if (!OtherPageSpace(*item).slot && session.running && item->sBaseItemID.ToInt() == session.dropID)
+        session.rejectedLayout[session.dropID] = LootCapacity().layout;
+    return false;
+}
+
+bool StoreOnOtherPage(ItemData* item)
+{
+    if (!item || !item->bValid || InventoryBusy()) return false;
     auto space = OtherPageSpace(*item);
-    if (!space.slot)
-    {
-        if (session.running && item->sBaseItemID.ToInt() == session.dropID)
-            session.rejectedLayout[session.dropID] = LootCapacity().layout;
-        return false;
-    }
+    if (!space.slot) return false;
     if (space.merge)
     {
         int count = item->sItem.iPotionCount;
@@ -1402,6 +1413,44 @@ const int Width = 720;
 using namespace HudPanel;
 Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 204, 8, 128, 42); }
 #include "PartyFinder.inl"
+
+Rectangle2D ShopBadge() { return {FinderBadge().iX - 50, FinderBadge().iY, 42, 42}; }
+
+void DrawShopBadge()
+{
+    const auto b = ShopBadge();
+    const bool open = COINHANDLER->GetWindow()->IsOpen();
+    BadgePlate(b, open ? mint : gold, 0xFF906130);
+    if (!DrawArt(ShopIcon, b.iX+3, b.iY+3)) Label(b, "PS", gold, true, true);
+    if (Hover(b) && !open && !finder.open && !panel)
+    {
+        Rectangle2D info(b.iX-40,b.iY+46,122,26);
+        Fill(info, 0xF0101E2B);
+        Label(info, "Premium Shop", gold, true);
+    }
+}
+
+void ToggleShop()
+{
+    ClosePanels();
+    if (COINHANDLER->GetWindow()->IsOpen())
+    {
+        COINHANDLER->GetWindow()->Close();
+        return;
+    }
+    // The shop closes itself while one of these is open.
+    if (WINDOW_ISOPEN_WAREHOUSE || WINDOW_ISOPEN_NPC_SHOP || WINDOW_ISOPEN_PERSONALSHOP_OTHERS || WINDOW_ISOPEN_TRADE)
+    {
+        TITLEBOX("Close the other shop, trade or warehouse first");
+        return;
+    }
+    static DWORD asked = 0;
+    if (asked && TICKCOUNT - asked < 1000) return;
+    asked = TICKCOUNT;
+    SocialWindow::Close();
+    COINHANDLER->OpenCoinShopNPC();
+}
+
 #include "AutoPlayPanel.inl"
 
 bool capture = false;
@@ -1428,6 +1477,7 @@ void Render()
     BadgePlate(b, accent, brass);
     Fill({b.iX+41,b.iY+6,1,b.iHeight-12}, brass);
     DrawFinderBadge();
+    DrawShopBadge();
     if (!DrawArt(session.manualWalk ? WalkIcon : HuntIcon, b.iX+4, b.iY+3, exhausted ? 0xFF7A7A7A : 0xFFFFFFFF))
         Label({b.iX+3,b.iY,35,b.iHeight}, ">", accent, true, true);
     Label({b.iX+38,b.iY+2,86,19}, session.manualWalk ? "WALK" :
@@ -1473,6 +1523,15 @@ bool OnMouseClick(CMouse* mouse)
             capture = true;
             if (finder.open) ClosePanels();
             else OpenFinder();
+        }
+        return true;
+    }
+    if (showControls && Hover(ShopBadge()) && !(panel && Hover(Panel())))
+    {
+        if (left)
+        {
+            capture = true;
+            ToggleShop();
         }
         return true;
     }

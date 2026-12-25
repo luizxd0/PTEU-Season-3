@@ -962,6 +962,10 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
 			COINSHOPHANDLER->HandlePacket( pcUser, (PacketCoinBuy*)psPacket );
 			break;
 
+		case PKTHDR_CoinShopDeliver:
+			COINSHOPHANDLER->HandleDelivery( pcUser, (PacketCoinOpenItemData*)psPacket );
+			break;
+
 		case PKTHDR_CoinServiceBuy:
 			COINSHOPHANDLER->HandlePacket( pcUser, (PacketCoinServiceBuy*)psPacket );
 			break;

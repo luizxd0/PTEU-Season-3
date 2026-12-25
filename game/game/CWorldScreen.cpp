@@ -32,6 +32,7 @@ void CWorldScreen::Shutdown()
 	FriendClient::Reset();
 	SocialWindow::Close();
 	AutoPlay::LeaveWorld();
+	COINHANDLER->ClearDeliveries();
 }
 
 void CWorldScreen::Render3D()
@@ -163,6 +164,7 @@ EScreen CWorldScreen::Frame()
 
 	// The native world step also advances movement, attack and pickup traces.
 	AutoPlay::Update();
+	COINHANDLER->UpdateDeliveries();
 	{
 		AutoPlay::FrameSkill binding;
 		CALL( 0x00416A20 );

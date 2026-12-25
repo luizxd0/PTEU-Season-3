@@ -1025,6 +1025,10 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
 			COINHANDLER->HandlePacket( (PacketCoinBuy*)psPacket );
 			break;
 
+		case PKTHDR_CoinShopDeliver:
+			COINHANDLER->HandlePacket( (PacketCoinDeliver*)psPacket );
+			break;
+
 		case PKTHDR_CoinServiceOpen:
 			COINHANDLER->HandlePacket( (PacketCoinOpenService*)psPacket );
 			break;

@@ -94,38 +94,8 @@ namespace TimedItems
             case ITEMID_SoccerHatSpeed:       return {ITEMTIMERTYPE_SoccerHatSpeed, ITEMTIMERTIME_3H};
             case ITEMID_ChelseaSoccerTimed:   return {ITEMTIMERTYPE_ChelseaSoccer, ITEMTIMERTIME_6H};
             case ITEMID_ManchesterSoccerTimed: return {ITEMTIMERTYPE_ManchesterSoccer, ITEMTIMERTIME_6H};
-
-            case ITEMID_SHPRegen:             return {ITEMTIMERTYPE_SHPRegen, ITEMTIMERTIME_1H};
-            case ITEMID_SSPRegen:             return {ITEMTIMERTYPE_SSPRegen, ITEMTIMERTIME_1H};
-            case ITEMID_SMPRegen:             return {ITEMTIMERTYPE_SMPRegen, ITEMTIMERTIME_1H};
-            case ITEMID_SMPDown:              return {ITEMTIMERTYPE_SMPDown, ITEMTIMERTIME_1H};
-            case ITEMID_SSPDown:              return {ITEMTIMERTYPE_SSPDown, ITEMTIMERTIME_1H};
-            case ITEMID_SBonusDamage:         return {ITEMTIMERTYPE_SBonusDamage, ITEMTIMERTIME_1H};
-            case ITEMID_SBonusAbsorb:         return {ITEMTIMERTYPE_SBonusAbsorb, ITEMTIMERTIME_1H};
-            case ITEMID_SMoveSpeed:           return {ITEMTIMERTYPE_SMoveSpeed, ITEMTIMERTIME_1H};
-            case ITEMID_SExpBuff:             return {ITEMTIMERTYPE_SExpBuff, ITEMTIMERTIME_1H};
-            case ITEMID_SDropBuff:            return {ITEMTIMERTYPE_SDropBuff, ITEMTIMERTIME_1H};
         }
         return {ITEMTIMERTYPE_None, 0};
-    }
-
-    // Name of a buff that covers every player online, or null for a personal one.
-    inline const char* ServerWideName(int type)
-    {
-        switch (type)
-        {
-            case ITEMTIMERTYPE_SHPRegen:     return "HP Regen";
-            case ITEMTIMERTYPE_SSPRegen:     return "SP Regen";
-            case ITEMTIMERTYPE_SMPRegen:     return "MP Regen";
-            case ITEMTIMERTYPE_SMPDown:      return "MP Down";
-            case ITEMTIMERTYPE_SSPDown:      return "SP Down";
-            case ITEMTIMERTYPE_SBonusDamage: return "Damage";
-            case ITEMTIMERTYPE_SBonusAbsorb: return "Absorb";
-            case ITEMTIMERTYPE_SMoveSpeed:   return "Move Speed";
-            case ITEMTIMERTYPE_SExpBuff:     return "Exp";
-            case ITEMTIMERTYPE_SDropBuff:    return "Drop";
-        }
-        return nullptr;
     }
 
     // Seconds on the clock after one more item. Remaining time is never lost, even above the limit.

@@ -28,6 +28,38 @@ CREATE TABLE dbo.[BaselineMod] (
     CONSTRAINT [PK_BaselineMod] PRIMARY KEY CLUSTERED ([Class])
 );
 GO
+CREATE TABLE dbo.[BuffPack] (
+    [ID] int NOT NULL,
+    [Name] varchar(64) NOT NULL,
+    [DurationMinutes] int NOT NULL,
+    [Active] bit NOT NULL CONSTRAINT [DF_BuffPack_Active] DEFAULT ((1)),
+    CONSTRAINT [PK_BuffPack] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[BuffPackEffect] (
+    [PackID] int NOT NULL,
+    [PremiumTimerType] int NOT NULL,
+    [PremiumItemID] int NOT NULL,
+    CONSTRAINT [PK_BuffPackEffect] PRIMARY KEY CLUSTERED ([PackID],[PremiumTimerType])
+);
+GO
+CREATE TABLE dbo.[BuffPackLog] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [PackID] int NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [CharacterName] varchar(32) NULL,
+    [DurationMinutes] int NOT NULL,
+    [Price] int NOT NULL,
+    [ActivateDate] datetime NOT NULL CONSTRAINT [DF_BuffPackLog_ActivateDate] DEFAULT (getdate()),
+    CONSTRAINT [PK_BuffPackLog] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE TABLE dbo.[BuffPackShopItem] (
+    [CoinShopItemID] int NOT NULL,
+    [PackID] int NOT NULL,
+    CONSTRAINT [PK_BuffPackShopItem] PRIMARY KEY CLUSTERED ([CoinShopItemID])
+);
+GO
 CREATE TABLE dbo.[CharacterClass] (
     [ID] int NOT NULL,
     [ID2] int NOT NULL,
@@ -888,57 +920,6 @@ CREATE TABLE dbo.[RarityChanceMod] (
     CONSTRAINT [PK_RarityChanceMod] PRIMARY KEY CLUSTERED ([Type])
 );
 GO
-CREATE TABLE dbo.[WorldBuff] (
-    [ID] int NOT NULL,
-    [Name] varchar(64) NOT NULL,
-    [Description] varchar(255) NULL,
-    [DurationMinutes] int NOT NULL CONSTRAINT [DF__WorldBuff__Durat__7F16D496] DEFAULT ((0)),
-    [PriceCoins] int NOT NULL CONSTRAINT [DF__WorldBuff__Price__000AF8CF] DEFAULT ((0)),
-    [Active] bit NOT NULL CONSTRAINT [DF__WorldBuff__Activ__00FF1D08] DEFAULT ((1)),
-    CONSTRAINT [PK__WorldBuf__3214EC2795A0391C] PRIMARY KEY CLUSTERED ([ID])
-);
-GO
-CREATE TABLE dbo.[WorldBuffActive] (
-    [ID] int IDENTITY(1,1) NOT NULL,
-    [BuffID] int NOT NULL,
-    [ExpPercent] int NOT NULL CONSTRAINT [DF__WorldBuff__ExpPe__08A03ED0] DEFAULT ((0)),
-    [PremiumItemID] int NOT NULL CONSTRAINT [DF__WorldBuff__Premi__09946309] DEFAULT ((0)),
-    [PremiumTimerType] int NOT NULL CONSTRAINT [DF__WorldBuff__Premi__0A888742] DEFAULT ((0)),
-    [ExpireDate] datetime NOT NULL,
-    [ActivatedBy] varchar(32) NULL,
-    [ActivateDate] datetime NULL,
-    CONSTRAINT [PK__WorldBuf__3214EC27058BAE3F] PRIMARY KEY CLUSTERED ([ID])
-);
-GO
-CREATE TABLE dbo.[WorldBuffEffect] (
-    [ID] int IDENTITY(1,1) NOT NULL,
-    [BuffID] int NOT NULL,
-    [ExpPercent] int NOT NULL CONSTRAINT [DF__WorldBuff__ExpPe__03DB89B3] DEFAULT ((0)),
-    [PremiumItemID] int NOT NULL CONSTRAINT [DF__WorldBuff__Premi__04CFADEC] DEFAULT ((0)),
-    [PremiumTimerType] int NOT NULL CONSTRAINT [DF__WorldBuff__Premi__05C3D225] DEFAULT ((0)),
-    CONSTRAINT [PK__WorldBuf__3214EC27F76ECB33] PRIMARY KEY CLUSTERED ([ID])
-);
-GO
-CREATE TABLE dbo.[WorldBuffLog] (
-    [ID] int IDENTITY(1,1) NOT NULL,
-    [BuffID] int NOT NULL,
-    [Kind] char(1) NOT NULL,
-    [AccountName] varchar(32) NOT NULL,
-    [CharacterName] varchar(32) NULL,
-    [ExpPercent] int NOT NULL,
-    [DurationMinutes] int NOT NULL,
-    [Price] int NOT NULL,
-    [ActivateDate] datetime NOT NULL CONSTRAINT [DF__WorldBuff__Activ__0D64F3ED] DEFAULT (getdate()),
-    CONSTRAINT [PK__WorldBuf__3214EC2753156AE5] PRIMARY KEY CLUSTERED ([ID])
-);
-GO
-CREATE TABLE dbo.[WorldBuffShopItem] (
-    [CoinShopItemID] int NOT NULL,
-    [BuffID] int NOT NULL,
-    [Kind] char(1) NOT NULL,
-    CONSTRAINT [PK__WorldBuf__53FDF616C9FB0F8A] PRIMARY KEY CLUSTERED ([CoinShopItemID])
-);
-GO
 SET IDENTITY_INSERT dbo.[AgeList] ON;
 INSERT INTO dbo.[AgeList] ([ID],[AgeNumber],[FailChance],[Plus2Chance],[Minus2Chance],[Minus1Chance],[BrokenChance],[AgeStone]) VALUES
 (1,1,0,60,0,0,0,0),
@@ -963,6 +944,42 @@ INSERT INTO dbo.[AgeList] ([ID],[AgeNumber],[FailChance],[Plus2Chance],[Minus2Ch
 (20,20,60,0,30,55,15,0);
 GO
 SET IDENTITY_INSERT dbo.[AgeList] OFF;
+GO
+INSERT INTO dbo.[BuffPack] ([ID],[Name],[DurationMinutes],[Active]) VALUES
+(3,N'Buff Pack 12H',720,1),
+(4,N'Buff Pack 24H',1440,1),
+(5,N'Buff Pack 48H',2880,1);
+GO
+INSERT INTO dbo.[BuffPackEffect] ([PackID],[PremiumTimerType],[PremiumItemID]) VALUES
+(3,1,134941952),
+(3,2,134941696),
+(3,8,134945792),
+(3,9,134946048),
+(3,10,134943488),
+(3,11,134944000),
+(3,13,134964224),
+(3,59,134946304),
+(4,1,134941952),
+(4,2,134941696),
+(4,8,134945792),
+(4,9,134946048),
+(4,10,134943488),
+(4,11,134944000),
+(4,13,134964224),
+(4,59,134946304),
+(5,1,134941952),
+(5,2,134941696),
+(5,8,134945792),
+(5,9,134946048),
+(5,10,134943488),
+(5,11,134944000),
+(5,13,134964224),
+(5,59,134946304);
+GO
+INSERT INTO dbo.[BuffPackShopItem] ([CoinShopItemID],[PackID]) VALUES
+(327,3),
+(328,4),
+(330,5);
 GO
 SET IDENTITY_INSERT dbo.[CoinShop] ON;
 INSERT INTO dbo.[CoinShop] ([ID],[Name],[Message],[Discount],[Active]) VALUES
@@ -1136,12 +1153,10 @@ INSERT INTO dbo.[CoinShopItem] ([ID],[TabID],[Name],[Description],[Code],[Image]
 (310,20,N'SP Down',N'Reduces 25% Stamina Usage',N'bi129',N'image\Sinimage\Items\Premium\itbi129.bmp',150,0,0,0,0,1,0,22,12),
 (311,49,N'Chelsea Soccer Suit',N'Perfect Item',N'CA549',N'image\Sinimage\Items\Defense\itca549.bmp',1000,0,0,0,1,0,0,2,0),
 (312,49,N'Manchester City Soccer Suit',N'Perfect Item',N'CA550',N'image\Sinimage\Items\Defense\itca550.bmp',1000,0,0,0,1,0,0,3,0),
-(325,20,N'World Buff Pack (24h)',N'ALL buffs for EVERYONE during 24 hours.',N'bi113',N'game\images\coinshop\pack_world_24h.png',5000,0,0,0,0,0,1,425,0),
-(326,20,N'World Buff Pack (6h)',N'ALL buffs for EVERYONE during 6 hours.',N'bi125',N'game\images\coinshop\pack_world_6h.png',1500,0,0,0,0,0,1,426,0),
-(327,20,N'Buff Pack',N'All buffs at once, with EXP, Third Eye and Auto Play. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',1250,0,0,0,0,1,0,1,12),
-(328,20,N'Buff Pack',N'All buffs at once, with EXP, Third Eye and Auto Play. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',2500,0,0,0,0,1,0,2,24),
+(327,20,N'Buff Pack',N'EXP, Third Eye, Auto Play, HP and MP Regen, MP and SP Down, Gravity Stone. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',800,0,0,0,0,1,0,1,12),
+(328,20,N'Buff Pack',N'EXP, Third Eye, Auto Play, HP and MP Regen, MP and SP Down, Gravity Stone. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',1600,0,0,0,0,1,0,2,24),
 (329,20,N'Auto Play',N'Unlimited Auto Play',N'bi130',N'image\Sinimage\Items\Premium\itbi130.bmp',150,0,0,0,0,1,0,10,12),
-(330,20,N'Buff Pack',N'All buffs at once, with EXP, Third Eye and Auto Play. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',4900,0,0,0,0,1,0,3,48),
+(330,20,N'Buff Pack',N'EXP, Third Eye, Auto Play, HP and MP Regen, MP and SP Down, Gravity Stone. Starts right away.',N'bi124',N'game\images\coinshop\pack_buffs.png',3100,0,0,0,0,1,0,3,48),
 (331,20,N'EXP Potion',N'30% Additional Experience',N'bi701',N'image\Sinimage\Items\Premium\itbi113.bmp',100,0,5,25,0,1,0,4,12),
 (332,20,N'Third Eye',N'1 Additional Drop',N'bi702',N'image\Sinimage\Items\Premium\itbi112.bmp',100,0,0,0,0,1,0,7,12),
 (333,20,N'Auto Play',N'Unlimited Auto Play',N'bi711',N'image\Sinimage\Items\Premium\itbi130.bmp',300,0,0,0,0,1,0,11,24),
@@ -4129,11 +4144,11 @@ INSERT INTO dbo.[ItemList] ([ID],[IDCode],[Name],[nullcode],[CodeIMG1],[CodeIMG2
 (599,134938880,N'Blue Stone',N'Premium',N'BI101',N'BI101',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (600,134939136,N'Red Stone',N'Premium',N'BI102',N'BI102',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (601,134939392,N'Green Stone',N'Premium',N'BI103',N'BI103',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
-(602,134939648,N'Rebirth Scroll',N'Premium',N'BI104',N'BI104',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,150000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
+(602,134939648,N'Rebirth Scroll',N'Premium',N'BI104',N'BI104',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,150000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (603,134939904,N'Eternal Life',N'Premium',N'BI105',N'BI105',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (604,134940160,N'Fatal Edge',N'Premium',N'BI106',N'BI106',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (605,134940416,N'Avert Scroll',N'Premium',N'BI107',N'BI107',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
-(606,134940672,N'Teleport Core',N'Premium',N'BI108',N'BI108',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
+(606,134940672,N'Teleport Core',N'Premium',N'BI108',N'BI108',44,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (607,134940928,N'Blank Potion',N'Premium',N'BI109',N'BI109',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (608,134941184,N'Aging Stone',N'Premium',N'BI110',N'BI110',22,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (609,134941440,N'Copper Ore',N'Premium',N'BI111',N'BI111',22,22,N'Premium',1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
@@ -4144,7 +4159,7 @@ INSERT INTO dbo.[ItemList] ([ID],[IDCode],[Name],[nullcode],[CodeIMG1],[CodeIMG2
 (615,134943744,N'Vampire Teeth (30D)',N'Premium',N'BI120',N'BI120',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (616,134944000,N'Mana Aura 12H',N'Premium',N'BI121',N'BI121',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (617,134944256,N'Mana Aura (30D)',N'Premium',N'BI122',N'BI122',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
-(618,134944512,N'Fireworks',N'Premium',N'BI123',N'BI123',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
+(618,134944512,N'Fireworks',N'Premium',N'BI123',N'BI123',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (619,134944768,N'EXP Potion 48H',N'Premium',N'BI124',N'BI124',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (620,134945024,N'EXP Potion 72H',N'Premium',N'BI125',N'BI125',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (621,134956032,N'Phoenix - Fire Element',N'Premium',N'BI152',N'BI152',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
@@ -4280,8 +4295,8 @@ INSERT INTO dbo.[ItemList] ([ID],[IDCode],[Name],[nullcode],[CodeIMG1],[CodeIMG2
 (757,33641216,N'Female Armor',N'Event',N'da183',N'da183',66,88,N'Defense',8,8,9,0,0,0,0,0,0,0,0,0,0,0,0,0,1000,1000,1,100000000,100,100,100,100,100,100,100,100,100,100,0,0,0,0,0,0,0,0,0,50E0,50E0,5000E0,5000E0,20000,20000,0,0,100E0,100E0,100E0,100E0,100E0,100E0,5000,5000,5000,5000,5000,5000,0,0,0,0,0,0,20E0,20E0,0,1,1,1,1,1,1,0,0,0,0,0,0,0E0,0E0,1000E0,1000E0,1000,1000,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (762,34605312,N'Vampire Suit',N'Suit',N'CA509',N'CA509',66,88,N'Defense',16384,8,9,0,0,0,0,0,0,0,0,0,0,0,0,0,100,100,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,5E0,5E0,100,100,0,0,0E0,0E0,0E0,0E0,0E0,0E0,30,30,0,0,0,0,0,0,0,0,0,0,5E0,5E0,0,1,1,0,1,0,1,1,0,0,1,0,0,2E0,2E0,0E0,0E0,50,50,0,0,0,0,0,0,0E0,2.5E0,2.5E0,0E0,0E0,0,0),
 (763,34605824,N'Succubus Suit',N'Suit',N'CA511',N'CA511',66,88,N'Defense',16384,8,9,0,0,0,0,0,0,0,0,0,0,0,0,0,100,100,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,5E0,5E0,100,100,0,0,0E0,0E0,0E0,0E0,0E0,0E0,30,30,0,0,0,0,0,0,0,0,0,0,5E0,5E0,0,0,0,1,0,1,0,0,1,1,0,0,0,2E0,2E0,0E0,0E0,50,50,0,0,0,0,0,0,0E0,2.5E0,2.5E0,0E0,0E0,0,0),
-(764,134964480,N'Magician Hat',N'Hat',N'BI185',N'BI185',44,44,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
-(765,134964736,N'Witch Hat',N'Hat',N'BI186',N'BI186',44,44,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
+(764,134964480,N'Magician Hat',N'Hat',N'BI185',N'BI185',44,44,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
+(765,134964736,N'Witch Hat',N'Hat',N'BI186',N'BI186',44,44,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (766,51404804,N'Toilet Paper',N'Halloween',N'HW104',N'HW104',22,22,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
 (767,51404805,N'Hopy Toy',N'Halloween',N'HW105',N'HW105',22,22,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
 (768,51404806,N'Spider Toy',N'Halloween',N'HW106',N'HW106',22,22,N'Event',1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,0),
@@ -5856,10 +5871,10 @@ INSERT INTO dbo.[MapNPC] ([ID],[Stage],[X],[Y],[Z],[Angle],[IDNPC],[Enabled],[On
 (121,21,1296,545,74321,3196,135,1,0),
 (122,45,-38847,1218,-17918,2112,19,1,0),
 (123,3,480,205,-17138,2112,110,0,1),
-(126,3,114,205,-17090,1908,137,1,0),
-(127,21,1097,544,74799,5142,137,1,0),
-(128,45,-40142,1203,-16870,5048,137,1,0),
-(129,9,20738,783,-1347,5096,137,1,0),
+(126,3,114,205,-17090,1908,137,0,0),
+(127,21,1097,544,74799,5142,137,0,0),
+(128,45,-40142,1203,-16870,5048,137,0,0),
+(129,9,20738,783,-1347,5096,137,0,0),
 (130,9,20738,783,-1244,5096,15,1,0),
 (131,45,-39865,1203,-17246,3999,15,1,0),
 (133,52,-35333,1743,-2487,5267,138,1,0),
@@ -5881,7 +5896,7 @@ INSERT INTO dbo.[MapNPC] ([ID],[Stage],[X],[Y],[Z],[Angle],[IDNPC],[Enabled],[On
 (154,59,-19249,434,-3455,2622,153,1,0),
 (155,59,-18809,470,-3559,2876,154,1,0),
 (156,16,-200103,193,199997,5119,155,1,0),
-(157,16,-200208,201,200751,6112,137,1,0),
+(157,16,-200208,201,200751,6112,137,0,0),
 (158,16,-200161,201,200761,6112,156,1,0),
 (160,16,-200112,201,200759,6112,160,1,0),
 (161,3,1829,211,-17834,5270,161,0,0),
@@ -17410,99 +17425,4 @@ GO
 INSERT INTO dbo.[RarityChanceGroup] ([ID],[MinLevel],[MaxLevel]) VALUES
 (0,0,150),
 (1,0,150);
-GO
-INSERT INTO dbo.[WorldBuff] ([ID],[Name],[Description],[DurationMinutes],[PriceCoins],[Active]) VALUES
-(1,N'World Buff Pack (24h)',N'ALL server buffs for EVERYONE during 24 hours: EXP, drop, regen, damage, speed and more.',1440,5000,1),
-(2,N'World Buff Pack (6h)',N'ALL server buffs for EVERYONE during 6 hours: EXP, drop, regen, damage, speed and more.',360,1500,1),
-(3,N'Buff Pack 12H',N'ALL buffs for YOU during 12 hours: EXP, Third Eye, Auto Play, drop, regen, damage, speed and more.',720,1250,1),
-(4,N'Buff Pack 24H',N'ALL buffs for YOU during 24 hours: EXP, Third Eye, Auto Play, drop, regen, damage, speed and more.',1440,2500,1),
-(5,N'Buff Pack 48H',N'ALL buffs for YOU during 48 hours: EXP, Third Eye, Auto Play, drop, regen, damage, speed and more.',2880,4900,1);
-GO
-SET IDENTITY_INSERT dbo.[WorldBuffEffect] ON;
-INSERT INTO dbo.[WorldBuffEffect] ([ID],[BuffID],[ExpPercent],[PremiumItemID],[PremiumTimerType]) VALUES
-(1,1,50,0,0),
-(2,1,0,135205122,47),
-(3,1,0,135205123,48),
-(4,1,0,135205124,49),
-(5,1,0,135205125,50),
-(6,1,0,135205126,51),
-(7,1,0,135205127,52),
-(8,1,0,135205128,53),
-(9,1,0,135205129,54),
-(10,1,0,135205136,55),
-(11,1,0,135205137,56),
-(12,2,25,0,0),
-(13,2,0,135205122,47),
-(14,2,0,135205123,48),
-(15,2,0,135205124,49),
-(16,2,0,135205125,50),
-(17,2,0,135205126,51),
-(18,2,0,135205127,52),
-(19,2,0,135205128,53),
-(20,2,0,135205129,54),
-(21,2,0,135205136,55),
-(22,2,0,135205137,56),
-(23,3,30,134941952,1),
-(24,3,0,134941696,2),
-(25,3,0,135205122,47),
-(26,3,0,135205123,48),
-(27,3,0,135205124,49),
-(28,3,0,135205125,50),
-(29,3,0,135205126,51),
-(30,3,0,135205127,52),
-(31,3,0,135205128,53),
-(32,3,0,135205129,54),
-(33,3,0,135205136,55),
-(34,3,0,135205137,56),
-(35,3,0,134946304,59),
-(36,3,0,134943488,10),
-(37,3,0,134944000,11),
-(38,3,0,134945792,8),
-(39,3,0,134946048,9),
-(40,3,0,134964224,13),
-(41,4,30,134941952,1),
-(42,4,0,134941696,2),
-(43,4,0,135205122,47),
-(44,4,0,135205123,48),
-(45,4,0,135205124,49),
-(46,4,0,135205125,50),
-(47,4,0,135205126,51),
-(48,4,0,135205127,52),
-(49,4,0,135205128,53),
-(50,4,0,135205129,54),
-(51,4,0,135205136,55),
-(52,4,0,135205137,56),
-(53,4,0,134946304,59),
-(54,4,0,134943488,10),
-(55,4,0,134944000,11),
-(56,4,0,134945792,8),
-(57,4,0,134946048,9),
-(58,4,0,134964224,13),
-(59,5,30,134941952,1),
-(60,5,0,134941696,2),
-(61,5,0,135205122,47),
-(62,5,0,135205123,48),
-(63,5,0,135205124,49),
-(64,5,0,135205125,50),
-(65,5,0,135205126,51),
-(66,5,0,135205127,52),
-(67,5,0,135205128,53),
-(68,5,0,135205129,54),
-(69,5,0,135205136,55),
-(70,5,0,135205137,56),
-(71,5,0,134946304,59),
-(72,5,0,134943488,10),
-(73,5,0,134944000,11),
-(74,5,0,134945792,8),
-(75,5,0,134946048,9),
-(76,5,0,134964224,13);
-GO
-SET IDENTITY_INSERT dbo.[WorldBuffEffect] OFF;
-GO
-INSERT INTO dbo.[WorldBuffShopItem] ([CoinShopItemID],[BuffID],[Kind]) VALUES
-(325,1,N'G'),
-(326,2,N'G'),
-(327,3,N'P'),
-(328,4,N'P'),
-(330,5,N'P');
 GO

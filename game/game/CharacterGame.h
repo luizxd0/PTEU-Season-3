@@ -72,14 +72,6 @@ public:
 	BOOL										bPhoenixHealingSmall;
 	BOOL										bPhoenixLightningSmall;
 
-	BOOL										bSHPRegen;
-	BOOL										bSSPRegen;
-	BOOL										bSMPRegen;
-	BOOL										bSMPDown;
-	BOOL										bSSPDown;
-	BOOL										bSBonusDamage;
-	BOOL										bSBonusAbsorb;
-	BOOL										bSMoveSpeed;
 
 	BOOL										bIceResistanceBuff;
 

@@ -1105,17 +1105,12 @@ BOOL CItemWindowHandler::IsTradeUse( int iItemID )
 		case ITEMID_PhoenixLightningSmall:
 		case ITEMID_RecipeChristmas01:
 		case ITEMID_RecipeEaster01:
-		case ITEMID_SHPRegen:
-		case ITEMID_SSPRegen:
-		case ITEMID_SMPRegen:
-		case ITEMID_SMPDown:
-		case ITEMID_SSPDown:
-		case ITEMID_SBonusDamage:
-		case ITEMID_SBonusAbsorb:
-		case ITEMID_SMoveSpeed:
-		case ITEMID_SExpBuff:
-		case ITEMID_SDropBuff:
 		case ITEMID_IceResistance:
+		case ITEMID_RebirthScroll:
+		case ITEMID_TeleportCore:
+		case ITEMID_Fireworks:
+		case ITEMID_CartolaHat:
+		case ITEMID_WitchHat:
 
 		//Costumes
 		case ITEMID_PartyCostumeMale:

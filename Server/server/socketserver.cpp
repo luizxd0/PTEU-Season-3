@@ -170,6 +170,7 @@ SocketServer::SocketServer()
 	ADD_OPCODE_NAME(PKTHDR_CoinServiceOpen			   );
 	ADD_OPCODE_NAME(PKTHDR_CoinServiceBuy			   );
 	ADD_OPCODE_NAME(PKTHDR_CoinServiceAgingRecoveryOpen);
+	ADD_OPCODE_NAME(PKTHDR_CoinShopDeliver			   );
 	ADD_OPCODE_NAME(PKTHDR_CoinTraded				   );
 	ADD_OPCODE_NAME(PKTHDR_CoinTradeSet				   );
 	ADD_OPCODE_NAME(PKTHDR_PlayerInfo2				   );

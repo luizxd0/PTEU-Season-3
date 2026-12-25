@@ -382,7 +382,9 @@ public:
 	void										SQLItemLogBox( char * pszAccountName, ItemLogBox * psItemLogBox );
 	void										SQLItemLogBox( User * pcUser, Item * psItem, int iID, int iCount );
 	int											SQLItemBoxCount( char * pszAccountName );
+	BOOL										CreateItemBoxItem( UserData * pcUserData, const ItemBoxItem & sBoxItem, Item & sItem );
 	BOOL										OpenItemBox( UserData * pcUserData, BOOL bRetrieveItem );
+	BOOL										TakeCoinShopItem( User * pcUser, const char * pszCode, Item & sItem );
 	BOOL										GetItemBoxItem( char * pszAccountName, int iID, Item * psItem );
 
 	BOOL										AddItemOpenBox( UserData * pcUserData, char * pszItemName, int iSpec = 0, int iQuantity = 1, BOOL bCoinShop = FALSE, Item * psItem = NULL );

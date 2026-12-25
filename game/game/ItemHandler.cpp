@@ -229,6 +229,19 @@ ItemData * ItemHandler::FindItemTableByCode( DWORD dwCode )
 	return NULL;
 }
 
+//By its code in items.dat, such as BI130
+ItemData * ItemHandler::FindItemTableByName( const char * pszInventoryName )
+{
+	for ( int i = 0; i < *(int*)0x04B06B98; i++ )
+	{
+		ItemData * psItemData = (ItemData*)((DWORD)allocIT + (i * 0x314));
+
+		if ( psItemData->sBaseItemID.ToInt() && _stricmp( psItemData->szInventoryName, pszInventoryName ) == 0 )
+			return psItemData;
+	}
+	return NULL;
+}
+
 ItemData * ItemHandler::GetMouseItemHover()
 {
 	if (ITEMINDEX_INVENTORY >= 0)
@@ -2359,9 +2372,6 @@ int ItemHandler::OnUseItem ( ItemData * pcItemData )
 		case ITEMID_HONEYDAMAGE: case ITEMID_HONEYFAST: case ITEMID_HONEYSMART: case ITEMID_HONEYDEFENSE:
 		case ITEMID_PhoenixEgg: case ITEMID_PhoenixFire: case ITEMID_PhoenixIce: case ITEMID_PhoenixHealing: case ITEMID_PhoenixLightning: case ITEMID_PhoenixFireSmall: case ITEMID_PhoenixIceSmall: case ITEMID_PhoenixHealingSmall: case ITEMID_PhoenixLightningSmall:
 		case ITEMID_GravityStone12H: case ITEMID_GravityStone24H: case ITEMID_GravityStone48H: case ITEMID_GravityStone72H: case ITEMID_SixthSense1H: case ITEMID_IceResistance:
-
-		// Server Wide Buffs
-		case ITEMID_SHPRegen: case ITEMID_SSPRegen: case ITEMID_SMPRegen: case ITEMID_SMPDown: case ITEMID_SSPDown: case ITEMID_SBonusDamage: case ITEMID_SBonusAbsorb: case ITEMID_SMoveSpeed: case ITEMID_SExpBuff: case ITEMID_SDropBuff:
 
 		// Create Window to ask player to confirm Premium Item usage
 		if ( std::string strText; DescribePremiumUse ( pcItemData, strText ) )

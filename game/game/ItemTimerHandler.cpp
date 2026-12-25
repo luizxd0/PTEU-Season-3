@@ -168,59 +168,6 @@ void CItemTimerHandler::Init()
 	pcSS->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SixthSense_.png");
 	pcaItemTimerPrefab.push_back(pcSS);
 
-	// SERVER WIDE BUFFS
-	// SHPRegen
-	ItemTimer* pcSHPR = new ItemTimer(ITEMTIMERTYPE_SHPRegen, ITEMID_None, "World HP Regen", "Adds 3 HP Regen \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSHPR->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\HPUp.png");
-	pcSHPR->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\HPUp_.png");
-	pcaItemTimerPrefab.push_back(pcSHPR);
-	// SSPRegen
-	ItemTimer* pcSSPR = new ItemTimer(ITEMTIMERTYPE_SSPRegen, ITEMID_None, "World SP Regen", "Adds 3 SP Regen \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSSPR->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SPUp.png");
-	pcSSPR->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SPUp_.png");
-	pcaItemTimerPrefab.push_back(pcSSPR);
-	// SMPRegen
-	ItemTimer* pcSMPR = new ItemTimer(ITEMTIMERTYPE_SMPRegen, ITEMID_None, "World MP Regen", "Adds 3 MP Regen to all players \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSMPR->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\MPUp.png");
-	pcSMPR->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\MPUp_.png");
-	pcaItemTimerPrefab.push_back(pcSMPR);
-	// SMPDown
-	ItemTimer* pcSMPD = new ItemTimer(ITEMTIMERTYPE_SMPDown, ITEMID_None, "World MP Down", "10% reduced MP cost on skills \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSMPD->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\MPDown.png");
-	pcSMPD->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\MPDown_.png");
-	pcaItemTimerPrefab.push_back(pcSMPD);
-	// SSPDown
-	ItemTimer* pcSSPD = new ItemTimer(ITEMTIMERTYPE_SSPDown, ITEMID_None, "World SP Down", "10% reduced SP cost on skills \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSSPD->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SPDown.png");
-	pcSSPD->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SPDown_.png");
-	pcaItemTimerPrefab.push_back(pcSSPD);
-	// SBonusDamage
-	ItemTimer* pcSBD = new ItemTimer(ITEMTIMERTYPE_SBonusDamage, ITEMID_None, "World Bonus Damage", "5% Increased Damage \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSBD->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\TopPvp.png");
-	pcSBD->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\TopPvp_.png");
-	pcaItemTimerPrefab.push_back(pcSBD);
-	// SBonusAbsorb
-	ItemTimer* pcSBA = new ItemTimer(ITEMTIMERTYPE_SBonusAbsorb, ITEMID_None, "World Bonus Absorb", "5% Increased Absorb \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSBA->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\Gravity.png");
-	pcSBA->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\Gravity_.png");
-	pcaItemTimerPrefab.push_back(pcSBA);
-	// SMoveSpeed
-	ItemTimer* pcSMS = new ItemTimer(ITEMTIMERTYPE_SMoveSpeed, ITEMID_None, "World Move Speed", "+3 Move Speed \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSMS->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SoccerHat.png");
-	pcSMS->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SoccerHat_.png");
-	pcaItemTimerPrefab.push_back(pcSMS);
-	// SEXPBuff
-	ItemTimer* pcSEB = new ItemTimer(ITEMTIMERTYPE_SExpBuff, ITEMID_None, "Server EXP Buff", "5% Increased EXP Gained \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSEB->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\EXP.png");
-	pcSEB->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\EXP_.png");
-	pcaItemTimerPrefab.push_back(pcSEB);
-	// SDropBuff
-	ItemTimer* pcSDB = new ItemTimer(ITEMTIMERTYPE_SDropBuff, ITEMID_None, "World Drop Buff", "15% chance for one additional drop \nDOES NOT PAUSE!", 0, 0, NULL, NULL);
-	pcSDB->pcImage = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SixthSense.png");
-	pcSDB->pcImageBackground = UI::ImageLoader::LoadImage("game\\images\\items\\premium\\SixthSense_.png");
-	pcaItemTimerPrefab.push_back(pcSDB);
-	// END SERVER SIDE BUFFS
-
 	// Resistance Flasks
 	// IceResistanceBuff
 	ItemTimer* pcIRB = new ItemTimer(ITEMTIMERTYPE_IceResistanceBuff, ITEMID_None, "Ice Resistance", "Raises your Ice resistance. \n+70 Ice Resistance", 0, 0, NULL, NULL);
@@ -664,33 +611,6 @@ void CItemTimerHandler::EventTimerStart( ItemTimer * pcTimer )
 			CHARACTERGAME->bHoneyDefense = TRUE;
 			break;
 
-		// SERVER WIDE BUFFS
-		case ITEMTIMERTYPE_SHPRegen:
-			CHARACTERGAME->bSHPRegen = TRUE;
-			break;
-		case ITEMTIMERTYPE_SSPRegen:
-			CHARACTERGAME->bSSPRegen = TRUE;
-			break;
-		case ITEMTIMERTYPE_SMPRegen:
-			CHARACTERGAME->bSMPRegen = TRUE;
-			break;
-		case ITEMTIMERTYPE_SMPDown:
-			CHARACTERGAME->bSMPDown = TRUE;
-			break;
-		case ITEMTIMERTYPE_SSPDown:
-			CHARACTERGAME->bSSPDown = TRUE;
-			break;
-		case ITEMTIMERTYPE_SBonusDamage:
-			CHARACTERGAME->bSBonusDamage = TRUE;
-			break;
-		case ITEMTIMERTYPE_SBonusAbsorb:
-			CHARACTERGAME->bSBonusAbsorb = TRUE;
-			break;
-		case ITEMTIMERTYPE_SMoveSpeed:
-			CHARACTERGAME->bSMoveSpeed = TRUE;
-			break;
-		// END SERVER WIDE BUFFS
-
 		case ITEMTIMERTYPE_IceResistanceBuff:
 			CHARACTERGAME->bIceResistanceBuff = true;
 			break;
@@ -781,33 +701,6 @@ void CItemTimerHandler::EventTimerStop( ItemTimer * pcTimer )
 		case ITEMTIMERTYPE_HoneyDefense:
 			CHARACTERGAME->bHoneyDefense = FALSE;
 			break;
-
-			// SERVER WIDE BUFFS
-		case ITEMTIMERTYPE_SHPRegen:
-			CHARACTERGAME->bSHPRegen = FALSE;
-			break;
-		case ITEMTIMERTYPE_SSPRegen:
-			CHARACTERGAME->bSSPRegen = FALSE;
-			break;
-		case ITEMTIMERTYPE_SMPRegen:
-			CHARACTERGAME->bSMPRegen = FALSE;
-			break;
-		case ITEMTIMERTYPE_SMPDown:
-			CHARACTERGAME->bSMPDown = FALSE;
-			break;
-		case ITEMTIMERTYPE_SSPDown:
-			CHARACTERGAME->bSSPDown = FALSE;
-			break;
-		case ITEMTIMERTYPE_SBonusDamage:
-			CHARACTERGAME->bSBonusDamage = FALSE;
-			break;
-		case ITEMTIMERTYPE_SBonusAbsorb:
-			CHARACTERGAME->bSBonusAbsorb = FALSE;
-			break;
-		case ITEMTIMERTYPE_SMoveSpeed:
-			CHARACTERGAME->bSMoveSpeed = FALSE;
-			break;
-			// END SERVER WIDE BUFFS
 
 		case ITEMTIMERTYPE_IceResistanceBuff:
 			CHARACTERGAME->bIceResistanceBuff = FALSE;
@@ -1192,21 +1085,6 @@ ItemTimer::ItemTimer( EItemTimerType iType, EItemID iItemID, char * pszName, cha
 	iColumn					= 0;
 
 	vFreezeMaps.clear();
-
-	if (   iType == ITEMTIMERTYPE_SHPRegen
-		|| iType == ITEMTIMERTYPE_SSPRegen
-		|| iType == ITEMTIMERTYPE_SMPRegen
-		|| iType == ITEMTIMERTYPE_SMPDown
-		|| iType == ITEMTIMERTYPE_SSPDown
-		|| iType == ITEMTIMERTYPE_SBonusDamage
-		|| iType == ITEMTIMERTYPE_SBonusAbsorb
-		|| iType == ITEMTIMERTYPE_SMoveSpeed
-		|| iType == ITEMTIMERTYPE_SExpBuff
-		|| iType == ITEMTIMERTYPE_SDropBuff)
-	{
-		//don't freeze these items in towns
-		return;
-	}
 
 	vFreezeMaps.push_back(MAPID_RicartenTown);
 	vFreezeMaps.push_back(MAPID_PillaiTown);

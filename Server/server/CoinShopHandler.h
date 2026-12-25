@@ -15,27 +15,6 @@ static char * pszaNotAllowedNamesChangeNick[]
 	"gamemaster"
 };
 
-struct WorldBuffEffect
-{
-	int													iExpPercent = 0;
-	int													iPremiumItemID = 0;
-	int													iPremiumTimerType = 0;
-};
-
-struct WorldBuffDef
-{
-	int													iBuffID = 0;
-	char												szName[64] = { 0 };
-	int													iDurationMinutes = 0;
-	std::vector<WorldBuffEffect>						vEffects;
-};
-
-struct WorldBuffPurchase
-{
-	int													iBuffID = 0;
-	BOOL												bGlobal = FALSE;
-};
-
 class CCoinShopHandler
 {
 protected:
@@ -44,29 +23,14 @@ protected:
 	int													iChangeNickPrice = 0;
 	int													iAgingRecoveryPrice = 0;
 
-	std::map<int, WorldBuffDef>							mWorldBuffDefs;
-	std::map<int, WorldBuffPurchase>					mWorldBuffShop;
-	int													iWorldBuffExpPercent = 0;
-	BOOL												bWorldBuffExpCacheValid = FALSE;
-	DWORD												dwWorldBuffExpCacheTick = 0;
-
+	std::map<int, BuffPacks::Pack>						mBuffPacks;
+	std::map<int, int>									mBuffPackShop;		//CoinShopItem ID -> pack ID
 	BuffPacks::Purchases								cBuffPackPurchases;
 
-	struct ActiveWorldBuff
-	{
-		int												iItemID;
-		int												iTimerType;
-		int												iSeconds;
-	};
-
-	int													GetWorldBuffTimeLeft( int iBuffID );
-	BOOL												SaveWorldBuffActive( const WorldBuffDef & sBuff, int iSeconds, const char * pszAccount );
-	void												LogWorldBuff( const WorldBuffDef & sBuff, BOOL bGlobal, const char * pszAccount, const char * pszCharacter, int iQuantity, int iPrice );
-	int													BuyBuffPack( User * pcUser, const WorldBuffDef & sBuff, BOOL bGlobal, int iQuantity, int iPrice, int iItemID, int iTabID );
-	BuffPacks::EStatus									GrantBuffPack( int iObjectID, int iCharacterID, int iBuffID, int iQuantity );
-	std::vector<ActiveWorldBuff>						GetActiveWorldBuffs();
-	void												ApplyWorldBuffs( User * pcUser, const std::vector<ActiveWorldBuff> & vActive );
-	void												ApplyWorldBuffsOnline();
+	const BuffPacks::Pack *								GetBuffPack( int iPackID );
+	void												LogBuffPack( const BuffPacks::Pack & sPack, const BuffPacks::Purchase & sPurchase );
+	int													BuyBuffPack( User * pcUser, const BuffPacks::Pack & sPack, int iQuantity, int iPrice, int iItemID, int iTabID );
+	BuffPacks::EStatus									GrantBuffPack( int iObjectID, int iCharacterID, int iPackID, int iQuantity );
 
 public:
 	CCoinShopHandler();
@@ -76,15 +40,9 @@ public:
 
 	void												LoadCoinShop( int iCoinShopID = -1 );
 
-	void												LoadWorldBuffShop();
-
-	int													GetWorldBuffExpPercent();
-
-	const WorldBuffDef *								GetWorldBuffDef( int iBuffID );
+	void												LoadBuffPacks();
 
 	void												HandleBuffPack( class SocketData * pcSender, BuffPacks::GrantPacket * psPacket );
-
-	void												ApplyWorldBuffsOnLogin( User * pcUser );
 
 	void												Init();
 
@@ -118,6 +76,7 @@ public:
 	void												HandlePacket( User * pcUser, struct PacketCoinAmount * psPacket );
 	void												HandlePacket( User * pcUser, struct PacketCoinOpenItemData * psPacket );
 	void												HandlePacket( User * pcUser, struct PacketCoinBuy * psPacket );
+	void												HandleDelivery( User * pcUser, struct PacketCoinOpenItemData * psPacket );
 	void												HandlePacket( User * pcUser, struct PacketCoinServiceBuy * psPacket );
 
 	void												HandlePacket( User * pcUser, struct PacketTradeCoinSet * psPacket );

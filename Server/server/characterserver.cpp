@@ -2353,8 +2353,6 @@ void CharacterServer::OnCharacterSyncData( UserData * pcUserData )
 
 	ITEMSERVER->OnLoadUser ( pcUser );
 
-	COINSHOPHANDLER->ApplyWorldBuffsOnLogin ( pcUser );
-
 	BELLATRASERVER->OnLoadUser ( pcUser );
 
 	HALLOWEENHANDLER->SendEventStatusToUser ( pcUser );

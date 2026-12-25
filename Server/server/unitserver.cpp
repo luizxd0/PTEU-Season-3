@@ -631,7 +631,6 @@ void UnitServer::OnSendExp( UserData * pcUserData, UnitData * pcUnitData, int iK
 			//	iExp = GetExpLevelDiference( iAvgPartyLevelWeighed, pcUnitData->sCharacterData.iLevel, iExp );
 
 			//Send EXP to Users
-			int iWorldBuffExp = COINSHOPHANDLER->GetWorldBuffExpPercent();
 			for( size_t i = 0; i < MAX_PARTY_MEMBERS; i++ )
 			{
 				User * p = i == 0 ? psParty->pcLeader : psParty->pcaMembers[i-1];
@@ -645,10 +644,6 @@ void UnitServer::OnSendExp( UserData * pcUserData, UnitData * pcUnitData, int iK
 
 					//get adjusted experience based on this party member vs party weighted average level
 					INT64 iExpMember = GetExpLevelDiferenceVsPlayer( iAvgPartyLevelWeighed, p->pcUserData->sCharacterData.iLevel, iExp );
-
-					//World Buff (global EXP)
-					if( iWorldBuffExp > 0 )
-						iExpMember += (iExpMember * iWorldBuffExp) / 100;
 
 					//EXP Pot
 					if( p->iEXPPotion > 0 )
@@ -732,11 +727,6 @@ void UnitServer::OnSendExp( UserData * pcUserData, UnitData * pcUnitData, int iK
 				iExp += iGain;
 			}
 
-			//World Buff (global EXP)
-			int iWorldBuffExp = COINSHOPHANDLER->GetWorldBuffExpPercent();
-			if ( iWorldBuffExp > 0 )
-				iExp += (iExp * iWorldBuffExp) / 100;
-
 			//Quest Increase EXP
 			iExp += QUESTSERVER->GetQuestEXPOnKill( pcUser, pcUnitData, iExp );
 
@@ -781,19 +771,6 @@ void UnitServer::OnSetDrop( UserData * pcUserData, UnitData * pcUnitData )
 				pcUnitData->sUnitInfo.iNumDrops++;
 
 				CHATSERVER->SendDebugChat(pcUser, CHATCOLOR_Error, "> SixthSense +1 Drop [ %d -> %d ]", iDropCount, pcUnitData->sUnitInfo.iNumDrops);
-			}
-		}
-
-		//Server Wide Drop Buff
-		ItemPremium* pssdbPremium = ITEMSERVER->GetPremiumUse(pcUser, ITEMTIMERTYPE_SDropBuff);
-		if (pssdbPremium && pssdbPremium->dwTimeLeft)
-		{
-			if (Dice::RandomI(0, 99) < 15) //15% chance
-			{
-				int iDropCount = pcUnitData->sUnitInfo.iNumDrops;
-				pcUnitData->sUnitInfo.iNumDrops++;
-
-				CHATSERVER->SendDebugChat(pcUser, CHATCOLOR_Error, "> Server Wide Drop Buff +1 Drop [ %d -> %d ]", iDropCount, pcUnitData->sUnitInfo.iNumDrops);
 			}
 		}
 

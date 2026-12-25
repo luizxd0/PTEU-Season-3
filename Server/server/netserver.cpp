@@ -810,7 +810,7 @@ void NetServer::OnReceiveFromGameServer( UserData * pcUserDataServer, void * pPa
 		case PKTHDR_NetReloadCoinShop:
 		{
 			COINSHOPHANDLER->LoadCoinShop ();
-			COINSHOPHANDLER->LoadWorldBuffShop ();
+			COINSHOPHANDLER->LoadBuffPacks ();
 			CHATSERVER->SendChat ( pcUser, CHATCOLOR_Error, "> Coin Shop Reloaded!" );
 		}
 		break;

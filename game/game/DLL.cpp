@@ -2193,45 +2193,66 @@ int __fastcall CustomSetTransItem(DropItemView * pDropItemView, void * pEmptyPla
 
 
 
-/// <summary>
-/// Custom sinThrowItemToFeild function
-/// to bypass the assembly one.
-/// See int sinThrowItemToFeild(sITEM *pItem) in leaked code
-/// Address of function is 4605B0
-/// </summary>
-/// <param name="p_Money"></param>
-/// <returns></returns>
-signed int __cdecl CustomThrowItemToField(ItemData * pItem)
+static BOOL __cdecl IsUndroppablePremium( ItemData * psItemData )
 {
-	//CHATBOX->AddMessage(FormatString("Caught item: %s, %d", pItem->szBaseName, pItem.));
-	return 1;
+	return psItemData && psItemData->sItem.IsUndroppablePremium() ? TRUE : FALSE;
 }
 
 /// <summary>
-/// Patch all 64 calls in assembly for sinThrowItemToFeild
+/// Entry of int sinThrowItemToFeild(sITEM *pItem) in leaked code, which every way of throwing an item
+/// goes through. Returns 0, "not thrown", for items from the Premium Store.
 /// </summary>
-void PatchThrowItemToFieldFunctions()
+static NAKED void ThrowItemToField()
 {
-	//disable for now.
-	return;
-
-	//these are all the calls to sinThrowItemToFeild
-	DWORD l_Calls[] = {
-
-		0x00419077,0x00493351,0x004962A9,0x00496521,0x004B84AB,0x004B8815,0x004B88E7,0x004B90AC,0x004B93F9,0x004B9651,
-		0x004B983B,0x004B9F38,0x004BA627,0x004BBC51,0x004BBD90,0x004BBF7C,0x004BC753,0x004BC7AA,0x004BC7DC,0x004BC891,
-		0x004C16AA,0x004C19A0,0x004C1CD2,0x004C1F6B,0x004C1FF0,0x004C253D,0x004C260C,0x004C292E,0x004C338D,0x004C38EB,
-		0x004CE679,0x004CE6C1,0x004CE716,0x004CE763,0x004D3905,0x004D4CFD,0x004D4D63,0x004D4ED9,0x00509C4B,0x0050A49C,
-		0x0050A4E9,0x0050A551,0x0050C288,0x0050C398,0x0050C3AB,0x0050C479,0x0050DA6B,0x0050E772,0x00510016,0x005102ED,
-		0x005104F1,0x005105A0,0x00510624,0x005115C1,0x005117F2,0x0051190D,0x00511E92,0x0051253B,0x00512F62,0x00513B72,
-		0x00519AC9,0x006226DF,0x0062D87E,0x0062F0D1
-	};
-	int l_CallsCount = sizeof(l_Calls) / sizeof(l_Calls[0]);
-
-	for (int l_I = 0; l_I < l_CallsCount; ++l_I)
+	__asm
 	{
-		PatchCallToThisFunction(l_Calls[l_I], (DWORD)CustomThrowItemToField);
+		push dword ptr [esp + 4]
+		call IsUndroppablePremium
+		add esp, 4
+		test eax, eax
+		jnz Refuse
+
+		// The replaced start of the function
+		push ebp
+		mov ebp, esp
+		and esp, 0FFFFFFF8h
+		push 0x004605B6
+		ret
+
+	Refuse:
+		xor eax, eax
+		ret
 	}
+}
+
+/// <summary>
+/// Click outside of the windows with an item on the cursor. Runs before the bDisallowDrop check at
+/// 45A4C2 and does the same with items from the Premium Store: they stay on the cursor.
+/// </summary>
+static NAKED void ThrowCursorItem()
+{
+	__asm
+	{
+		pushad
+		push esi
+		call IsUndroppablePremium
+		add esp, 4
+		test eax, eax
+		popad
+		jnz Refuse
+		push 0x0045A4C2
+		ret
+
+	Refuse:
+		push 0x004BC8B7
+		ret
+	}
+}
+
+static void PatchJump( DWORD dwAddress, void * pTarget )
+{
+	PatchSingleByte( (PVOID)dwAddress, 0xE9 );
+	PatchInt( (PVOID)( dwAddress + 1 ), (DWORD)pTarget - dwAddress - 5 );
 }
 
 #define RECV_TRANSITEM_QUE_MASK 255
@@ -3857,7 +3878,9 @@ BOOL APIENTRY DllMain( HMODULE hModule, DWORD  ul_reason_for_call, LPVOID lpRese
 		//////////////////////////////////////////////////////////////////////////
 
 
-		PatchThrowItemToFieldFunctions();
+		//Items from the Premium Store cannot be dropped
+		PatchJump( 0x004605B0, ThrowItemToField );
+		PatchJump( 0x004BC648, ThrowCursorItem );
 
 		//Patch Buy Item FN
 		PatchWord( (PVOID)(0x004E7830), 0x25FF );

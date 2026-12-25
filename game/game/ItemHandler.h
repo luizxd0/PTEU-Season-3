@@ -45,6 +45,7 @@ public:
 
 	class ItemData *							FindItemTable( UINT uPosition );
 	class ItemData *							FindItemTableByCode( DWORD dwCode );
+	class ItemData *							FindItemTableByName( const char * pszInventoryName );
 	class ItemData *							GetMouseItemHover();
 	class ItemData *							GetItemEquippedByType( enum EItemType eType );
 	int 										GetItemLevelRequirementById( DWORD dwItemID );

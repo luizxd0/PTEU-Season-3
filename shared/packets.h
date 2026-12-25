@@ -518,6 +518,7 @@ enum PacketsHeader
 	PKTHDR_CoinServiceAgingRecoveryOpen				= 0x48476A0B,
 	PKTHDR_CoinTraded								= 0x48476A0C,
 	PKTHDR_CoinTradeSet								= 0x48476A0D,
+	PKTHDR_CoinShopDeliver							= 0x48476A0E, //bought item from the item box to the inventory
 	PKTHDR_PlayerInfo2								= 0x48470032, //smTRANSCODE_PLAYERINFO2
 
 	//Packets Event

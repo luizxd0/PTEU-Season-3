@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CoinHandler.h"
+#include "AutoPlay.h"
 
 
 CCoinHandler::CCoinHandler()
@@ -212,11 +213,34 @@ void CCoinHandler::HandlePacket( struct PacketCoinBuy * psPacket )
 			break;
 
 		case 1:
-			ChatGame::AddChatBoxText( "> Item bought! Please visit the item distributor to receive your item.", CHATCOLOR_Global );
-			TITLEBOX( "Item bought! Please visit the item distributor to receive your item." );
+		{
 			PLAYMINISOUND( 25 );
 			pcCoinShopWindow->ClearQuantity();
+
+			CCoinShopTab * pcTab	= pcCoinShop ? pcCoinShop->GetTabByID( psPacket->iTabID ) : NULL;
+			CCoinShopItem * pcItem	= pcTab ? pcTab->GetItemByID( psPacket->iID ) : NULL;
+			ItemData * psTable		= pcItem ? ITEMHANDLER->FindItemTableByName( pcItem->GetCode() ) : NULL;
+
+			if ( psTable == NULL )
+			{
+				ChatGame::AddChatBoxText( "> Item bought! It is waiting at the Item Distributor.", CHATCOLOR_Global );
+				TITLEBOX( "Item bought! It is waiting at the Item Distributor." );
+				break;
+			}
+
+			//A stack of potions is one entry of the item box
+			const int iCount	= pcItem->GetIsQuantity() ? max( 1, psPacket->iParam2 ) : 1;
+			const bool bStack	= psTable->sBaseItemID.ToItemBase() == ITEMBASE_Potion;
+
+			Delivery sDelivery{};
+			sDelivery.iID		= psPacket->iID;
+			sDelivery.iTabID	= psPacket->iTabID;
+			sDelivery.psTable	= psTable;
+			sDelivery.iLeft		= bStack ? 1 : iCount;
+			sDelivery.iWeight	= bStack ? iCount : psTable->sItem.iWeight;
+			vDeliveries.push_back( sDelivery );
 			break;
+		}
 
 		//Buff packs, see Server/server/BuffPacks.h
 		case 2:
@@ -249,6 +273,147 @@ void CCoinHandler::HandlePacket( struct PacketCoinBuy * psPacket )
 	}
 	if ( pcCoinShopWindow->IsBuying() )
 		pcCoinShopWindow->SetBuying( FALSE );
+}
+
+//Why the next item cannot go to the inventory, or NULL
+const char * CCoinHandler::DeliveryProblem( const Delivery & sDelivery )
+{
+	const auto & sWeight = UNITDATA->sCharacterData.sWeight;
+
+	if ( sWeight.sCur + sDelivery.iWeight > sWeight.sMax )
+		return "You cannot carry more weight.";
+
+	if ( !CHARACTERGAME->CheckInventorySpace( sDelivery.psTable ) && !AutoPlay::FitsOtherPage( sDelivery.psTable ) )
+		return "Your inventory is full.";
+
+	return NULL;
+}
+
+//Puts an item in the bag, on either page. It is never equipped or dropped.
+BOOL CCoinHandler::PlaceItem( Item & sItem )
+{
+	ItemData sItemData;
+	ZeroMemory( &sItemData, sizeof( sItemData ) );
+	if ( !ITEMHANDLER->LoadItemImage( &sItem, &sItemData ) )
+		return FALSE;
+
+	ITEMHANDLER->CheckRequireItemToSet( &sItemData );
+
+	BOOL bPlaced = FALSE;
+	if ( sItemData.sBaseItemID.ToItemBase() == ITEMBASE_Potion )
+		bPlaced = ITEMHANDLER->BackItemToInventory( &sItemData );
+	else
+	{
+		CALLT_WITH_ARG1( 0x004B1130, 0x035EBB20, 2 );	//back from the special items, they share the positions
+		bPlaced = CALLT_WITH_ARG1( 0x004BB7B0, 0x035EBB20, (DWORD)&sItemData );
+	}
+
+	if ( !bPlaced && !AutoPlay::StoreOnOtherPage( &sItemData ) )
+		return FALSE;
+
+	PLAYMINISOUND( sItemData.iInvItemSound );
+	ITEMHANDLER->ResetInventoryItemChecksum();
+	CHARACTERGAME->UpdateWeight();
+	ITEMHANDLER->UpdateItemCharacterStatus();
+	SAVE;
+	return TRUE;
+}
+
+void CCoinHandler::EndDelivery( const char * pszProblem )
+{
+	const Delivery sDelivery = vDeliveries.front();
+	vDeliveries.pop_front();
+	dwDeliveryAsked = 0;
+
+	std::string strText;
+	if ( sDelivery.iReceived > 0 )
+		strText = FormatString( "%d x %s added to your inventory. ", sDelivery.iReceived, sDelivery.psTable->szBaseName );
+	if ( pszProblem )
+		strText += FormatString( "%s %d x %s waiting at the Item Distributor.", pszProblem, sDelivery.iLeft, sDelivery.psTable->szBaseName );
+	if ( strText.empty() )
+		return;
+
+	ChatGame::AddChatBoxText( (char*)( "> " + strText ).c_str(), CHATCOLOR_Global );
+	TITLEBOX( "%s", strText.c_str() );
+}
+
+void CCoinHandler::ClearDeliveries()
+{
+	vDeliveries.clear();
+	vArrived.clear();
+	dwDeliveryAsked = 0;
+}
+
+//Every frame. Items leave the item box only when there is room, so whatever is left can be collected
+//from the Item Distributor.
+void CCoinHandler::UpdateDeliveries()
+{
+	if ( vDeliveries.empty() && vArrived.empty() )
+		return;
+
+	if ( UNITDATA == NULL || UNITDATA->iID == 0 || AutoPlay::BagBusy() )
+		return;
+
+	//The bag was filled while the item was on its way
+	if ( !vArrived.empty() )
+	{
+		static DWORD dwTried = 0;
+		if ( TICKCOUNT - dwTried < 500 )
+			return;
+		dwTried = TICKCOUNT;
+
+		if ( PlaceItem( vArrived.back() ) )
+			vArrived.pop_back();
+		else
+			TITLEBOX( "Make room in your inventory for the item you bought" );
+		return;
+	}
+
+	Delivery & sDelivery = vDeliveries.front();
+
+	if ( dwDeliveryAsked )
+	{
+		if ( TICKCOUNT - dwDeliveryAsked > 10000 )
+			EndDelivery( "The server did not answer." );
+		return;
+	}
+
+	if ( const char * pszProblem = DeliveryProblem( sDelivery ) )
+	{
+		EndDelivery( pszProblem );
+		return;
+	}
+
+	PacketCoinOpenItemData sPacket;
+	sPacket.iLength	= sizeof( sPacket );
+	sPacket.iHeader	= PKTHDR_CoinShopDeliver;
+	sPacket.iID		= sDelivery.iID;
+	sPacket.iTabID	= sDelivery.iTabID;
+	SENDPACKETL( &sPacket );
+	dwDeliveryAsked = max( (DWORD)1, TICKCOUNT );
+}
+
+void CCoinHandler::HandlePacket( PacketCoinDeliver * psPacket )
+{
+	if ( psPacket->bItem )
+		if ( AutoPlay::BagBusy() || !PlaceItem( psPacket->sItem ) )
+			vArrived.push_back( psPacket->sItem );
+
+	//An answer after the timeout still brings its item
+	if ( vDeliveries.empty() || vDeliveries.front().iID != psPacket->iID )
+		return;
+
+	Delivery & sDelivery = vDeliveries.front();
+	dwDeliveryAsked = 0;
+
+	if ( psPacket->bItem )
+	{
+		sDelivery.iReceived++;
+		sDelivery.iLeft--;
+	}
+
+	if ( !psPacket->bItem || sDelivery.iLeft <= 0 )
+		EndDelivery( NULL );
 }
 
 void CCoinHandler::HandlePacket( PacketCoinOpenService * psPacket )

@@ -54,17 +54,7 @@ enum EItemTimerType
 	ITEMTIMERTYPE_PetSystem = 58,
 	ITEMTIMERTYPE_AutoPlay			= 59,
 
-	//Server Wide Buffs
-	ITEMTIMERTYPE_SHPRegen			= 47,
-	ITEMTIMERTYPE_SSPRegen			= 48,
-	ITEMTIMERTYPE_SMPRegen			= 49,
-	ITEMTIMERTYPE_SMPDown			= 50,
-	ITEMTIMERTYPE_SSPDown			= 51,
-	ITEMTIMERTYPE_SBonusDamage		= 52,
-	ITEMTIMERTYPE_SBonusAbsorb		= 53,
-	ITEMTIMERTYPE_SMoveSpeed		= 54,
-	ITEMTIMERTYPE_SExpBuff			= 55,
-	ITEMTIMERTYPE_SDropBuff			= 56,
+	//47 to 56 were buffs for everyone online. Old rows may still use them.
 
 	//Resistance Flaks
 	ITEMTIMERTYPE_IceResistanceBuff = 57,

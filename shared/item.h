@@ -188,18 +188,6 @@ enum EItemID
 
 	ITEMID_SixthSense1H									= 0x080F1101,
 
-	// SERVER WIDE BUFFS
-	ITEMID_SHPRegen										= 0x080F1102,
-	ITEMID_SSPRegen										= 0x080F1103,
-	ITEMID_SMPRegen										= 0x080F1104,
-	ITEMID_SMPDown										= 0x080F1105,
-	ITEMID_SSPDown										= 0x080F1106,
-	ITEMID_SBonusDamage									= 0x080F1107,
-	ITEMID_SBonusAbsorb									= 0x080F1108,
-	ITEMID_SMoveSpeed									= 0x080F1109,
-	ITEMID_SExpBuff										= 0x080F1110,
-	ITEMID_SDropBuff									= 0x080F1111,
-
 	// Resistance Flasks
 	ITEMID_IceResistance								= 0x080F1112,
 
@@ -1702,6 +1690,14 @@ struct Item
 	int										iItemSpecialType;		//1 = perfect, 2 = quest reward
 
 	int										iPadding666;
+
+	//Bought in the Premium Store, so it never goes to the ground. Throwing an active Force Orb
+	//(count 100) or a monster crystal is how those are used.
+	bool IsUndroppablePremium()
+	{
+		return eItemOriginalSource == EItemSource::CoinShop && iPotionCount != 100 &&
+			( sItemID.ToInt() & 0xFFFF0000 ) != ITEMTYPE_MonsterCrystal;
+	}
 };
 
 //struct sITEM

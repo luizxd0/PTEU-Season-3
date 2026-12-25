@@ -431,6 +431,44 @@ def party(size=36):
     return s.image()
 
 
+def shop(size=36):
+    """A treasure chest full of coins with a gem on its lock."""
+    s = Sheet(size, size)
+    k = size / 36
+    halo(s, 18 * k, 14 * k, 19 * k, (240, 190, 70), .75)
+    def shape(points, stops, bevel, base=.5, gain=.7, outline=1.1, shadow=.5, soften=.4):
+        m = s.mask()
+        s.poly(m, [(px * k, py * k) for px, py in points])
+        s.metal(m, stops, bevel, base, gain, outline, shadow, soften)
+    def arc(p0, p1, p2, p3):
+        return [tuple(p) for p in bezier(p0, p1, p2, p3, 30)]
+    # Open lid behind the coins.
+    shape(arc((4.4, 15), (4.6, 1.2), (31.4, 1.2), (31.6, 15)), GOLD, 2)
+    shape(arc((7, 15), (7.4, 4.2), (28.6, 4.2), (29, 15)), [(0, (20, 8, 6)), (.5, (74, 26, 20)), (1, (120, 52, 34))], 3, .4, .5, .6, 0)
+    # Coins, back to front.
+    for cx, cy, r in ((11, 14.6, 3.6), (25.4, 14.4, 3.6), (18.2, 11.4, 4.2), (14.4, 16, 3.8), (22, 16, 3.8)):
+        coin = s.mask()
+        s.stroke(coin, [(cx * k, cy * k)], [2 * r * k])
+        s.metal(coin, GOLD, 1.3, .66, .6, .9, .3)
+        face = s.mask()
+        s.stroke(face, [(cx * k, cy * k)], [1.1 * r * k])
+        s.metal(face, GOLD, .8, .8, .5, 0, 0)
+    # Box with metal bands.
+    shape([(3.6, 17.4), (32.4, 17.4), (31, 31.6), (5, 31.6)], LEATHER, 3)
+    shape([(2.8, 16), (33.2, 16), (33, 19.6), (3, 19.6)], GOLD, 1.5, .56)
+    for x0, x1 in ((6.6, 10), (26, 29.4)):
+        shape([(x0, 19), (x1, 19), (x1 - .2, 31.8), (x0 + .2, 31.8)], GOLD, 1.2, .56, .6, .8, 0)
+    shape([(4.6, 29.6), (31.4, 29.6), (31.1, 32.6), (4.9, 32.6)], GOLD, 1.3, .52, .6, .9, .3)
+    # Lock.
+    lock = s.mask()
+    s.stroke(lock, [(18 * k, 22 * k)], [9.6 * k])
+    s.metal(lock, GOLD, 1.8, .6, .7, 1, .5)
+    gem = s.mask()
+    s.stroke(gem, [(18 * k, 22 * k)], [5.6 * k])
+    s.metal(gem, RUBY, 2.2, .52, .8, .8, 0)
+    return s.image()
+
+
 def main():
     jobs = {
         "panel_720": lambda: frame(720, 492),
@@ -439,7 +477,7 @@ def main():
         "button": lambda: button(48, 32, [(0, (24, 42, 56)), (1, (52, 80, 100))]),
         "button_brown": lambda: button(48, 32, [(0, (52, 28, 16)), (1, (122, 76, 46))]),
         "button_green": lambda: button(48, 32, [(0, (20, 62, 30)), (1, (72, 138, 66))]),
-        "hunt": hunt, "walk": walk, "party": party,
+        "hunt": hunt, "walk": walk, "party": party, "shop": shop,
     }
     for name in sys.argv[1:] or jobs:
         jobs[name]().save(OUT / f"{name}.png", optimize=True)

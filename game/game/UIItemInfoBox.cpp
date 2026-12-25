@@ -1552,22 +1552,6 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			AddString( 1, "" );
 			break;
 
-		// SERVER WIDE BUFFS
-		case ITEMID_SHPRegen:
-		case ITEMID_SSPRegen:
-		case ITEMID_SMPRegen:
-		case ITEMID_SMPDown:
-		case ITEMID_SSPDown:
-		case ITEMID_SBonusDamage:
-		case ITEMID_SBonusAbsorb:
-		case ITEMID_SMoveSpeed:
-		case ITEMID_SExpBuff:
-		case ITEMID_SDropBuff:
-			AddString(0, "Starts a 1 hour server wide buff!\nOther players will appreciate you!", D3DCOLOR_ARGB(255, 245, 240, 218));
-			AddString(1, "");
-			break;
-		// END SERVER WIDE BUFFS
-
 		// Resistance Flasks
 		case ITEMID_IceResistance:
 			AddString(0, "Starts a 1 hour Ice resistance buff", D3DCOLOR_ARGB(255, 245, 240, 218));
@@ -1924,7 +1908,8 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 	}
 
 
-	if ( ( pcItemData->sItem.eItemFlags & EItemFlag::ForceAllowDrop ) == EItemFlag::ForceAllowDrop )
+	if ( ( pcItemData->sItem.eItemFlags & EItemFlag::ForceAllowDrop ) == EItemFlag::ForceAllowDrop &&
+		 !pcItemData->sItem.IsUndroppablePremium() )
 	{
 		//Break Line
 		AddString( 0, " " );

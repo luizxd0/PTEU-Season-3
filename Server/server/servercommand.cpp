@@ -1285,6 +1285,44 @@ BOOL ServerCommand::OnGameMasterAdminCommand( User * pcUser, const char * pszBuf
 		}
 		return TRUE;
 	}
+	else if ((iLen = COMMAND("/GetCredits", pszBuff)) || (iLen = COMMAND("/getcredits", pszBuff)))
+	{
+		//The login server owns the Premium Store credits
+		if (GAME_SERVER)
+		{
+			NETSERVER->SendGMCommandToLoginServer(pcUser, pszBuff);
+			return TRUE;
+		}
+
+		const int iMaxCredits = 1000000000;
+		int iCredits = 0;
+
+		//Digits only, so that "100k" is not read as 100
+		if (GetParameterString(pszBuff, 1, szCommandParam1) && strspn(szCommandParam1, "0123456789") == strlen(szCommandParam1) && strlen(szCommandParam1) <= 9)
+			iCredits = atoi(szCommandParam1);
+
+		char * pszAccount = pcUserData->szAccountName;
+
+		if (iCredits <= 0)
+			CHATSERVER->SendChat(pcUser, CHATCOLOR_Error, "> Use: /GetCredits <amount>, for example /GetCredits 100000");
+		else if (COINSHOPHANDLER->GetCoinAmount(pszAccount) > iMaxCredits - iCredits)
+			CHATSERVER->SendChatEx(pcUser, CHATCOLOR_Error, "> You cannot have more than %d credits.", iMaxCredits);
+		else
+		{
+			const int iBefore = COINSHOPHANDLER->GetCoinAmount(pszAccount);
+			PacketCoinAmount sAmount(COINSHOPHANDLER->AddCoin(pszAccount, iCredits));
+
+			if (sAmount.iCoinAmount == iBefore)
+				CHATSERVER->SendChat(pcUser, CHATCOLOR_Error, "> The credits could not be added.");
+			else
+			{
+				COINSHOPHANDLER->SQLCoinLog(pszAccount, (char*)FormatString("AccountName[%s] GM[GetCredits] Added[%d] CoinAmount[%d]", pszAccount, iCredits, sAmount.iCoinAmount));
+				COINSHOPHANDLER->ProcessPacket(pcUser, &sAmount);
+				CHATSERVER->SendChatEx(pcUser, CHATCOLOR_Error, "> %d credits added. You now have %d.", iCredits, sAmount.iCoinAmount);
+			}
+		}
+		return TRUE;
+	}
 	if ( iLen = COMMAND( "/UpdateQuestActiveEvent", pszBuff ) )
 	{
 		//QUESTSERVER->UpdateQuestActiveMonsterKill();
@@ -2351,7 +2389,7 @@ BOOL ServerCommand::OnGameMasterAdminCommand( User * pcUser, const char * pszBuf
 	}
 	if ( iLen = COMMAND( "/ReloadCoinShop", pszBuff ) )
 	{
-		COINSHOPHANDLER->LoadWorldBuffShop ();
+		COINSHOPHANDLER->LoadBuffPacks ();
 		NETSERVER->SendCommandToLoginServer ( PKTHDR_NetReloadCoinShop );
 		return TRUE;
 	}
@@ -5134,30 +5172,6 @@ BOOL ServerCommand::OnGameMasterLevel2Command( User * pcUser, const char * pszBu
 		{
 			TESTMAPHANDLER->GetExperienceRatePerFlag ( pcUser, szCommandParam1, szCommandParam2 );
 		}
-	}
-
-	if (COMMAND("/BONUSALL", pszBuff))
-	{
-		for (int i=0; i < PLAYERS_MAX; i++)
-		{
-			if (USERSDATA[i].pcSocketData && USERSDATA[i].iMapID >= 0 && USERSDATA[i].iMapID < NUM_MAPS)
-			{
-				User* pcUser = USERDATATOUSER(&USERSDATA[i]);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SHPRegen, ITEMTIMERTYPE_SHPRegen, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SSPRegen, ITEMTIMERTYPE_SSPRegen, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SMPRegen, ITEMTIMERTYPE_SMPRegen, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SMPDown, ITEMTIMERTYPE_SMPDown, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SSPDown, ITEMTIMERTYPE_SSPDown, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SBonusDamage, ITEMTIMERTYPE_SBonusDamage, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SBonusAbsorb, ITEMTIMERTYPE_SBonusAbsorb, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SMoveSpeed, ITEMTIMERTYPE_SMoveSpeed, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SExpBuff, ITEMTIMERTYPE_SExpBuff, 600, true);
-				ITEMSERVER->CreatePremium(pcUser, ITEMID_SDropBuff, ITEMTIMERTYPE_SDropBuff, 600, true);
-
-				CHATSERVER->SendTitleBox(pcUserData, "> ALL Bonuses ACTIVE!");
-			}
-		}
-		return TRUE;
 	}
 
 	if (COMMAND("/fieldlist1", pszBuff))

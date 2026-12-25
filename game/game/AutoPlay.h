@@ -20,6 +20,11 @@ namespace AutoPlay
     bool CanFitOtherPage(ItemData* item);
     bool PlaceOnOtherPage(ItemData* item);
 
+    // The inventory page that is not selected, for items from outside the hunt.
+    bool BagBusy();
+    bool FitsOtherPage(ItemData* item);
+    bool StoreOnOtherPage(ItemData* item);
+
     // Only native ground pickup dispatch can route items to the other bag.
     class PickupScope
     {

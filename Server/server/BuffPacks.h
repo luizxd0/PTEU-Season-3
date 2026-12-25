@@ -1,6 +1,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <vector>
 // Include after packets.h, which has no include guard.
 
 // Buff packs of the Premium Store. The login server owns the credits and the game server owns the
@@ -26,14 +27,28 @@ namespace BuffPacks
 		RETURNCODE_Unavailable	= 4,
 	};
 
+	//One buff of a pack: the timer it adds to and the item that timer belongs to
+	struct Effect
+	{
+		int						iItemID;
+		int						iTimerType;
+	};
+
+	struct Pack
+	{
+		int						iID = 0;
+		int						iMinutes = 0;
+		std::string				strName;
+		std::vector<Effect>		vEffects;
+	};
+
 	struct GrantPacket : Packet
 	{
 		int		iToken;
 		int		iObjectID;
 		int		iCharacterID;
-		int		iBuffID;
+		int		iPackID;
 		int		iQuantity;		//packs bought at once, their time adds up
-		BOOL	bGlobal;		//every player online, without a reply
 		EStatus	eStatus;
 	};
 
@@ -43,7 +58,7 @@ namespace BuffPacks
 		std::string	strCharacter;
 		int			iObjectID;
 		int			iCharacterID;
-		int			iBuffID;
+		int			iPackID;
 		int			iQuantity;
 		int			iItemID;
 		int			iTabID;

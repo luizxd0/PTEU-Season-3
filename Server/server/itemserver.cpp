@@ -3560,18 +3560,6 @@ void ItemServer::OnLoadUser( User * pcUser )
 	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_ChelseaSoccer );
 	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_ManchesterSoccer );
 
-	//Server wide Buff Loading
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SHPRegen);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SSPRegen);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SMPRegen);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SMPDown);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SSPDown);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SBonusDamage);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SBonusAbsorb);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SMoveSpeed);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SExpBuff);
-	SQLLoadPremiumData(pcUser, ITEMTIMERTYPE_SDropBuff);
-
 	if (EVENT_VALENTINESDAY)
 	{
 		int eventType = CEventServer::ServerEventID::Valentine;
@@ -6825,6 +6813,84 @@ BOOL ItemServer::GetItemBoxItem( char * pszAccountName, int iID, Item * psItem )
 	return bResult;
 }
 
+//Creates the item of an item box entry
+BOOL ItemServer::CreateItemBoxItem( UserData * pcUserData, const ItemBoxItem & sBoxItem, Item & sItem )
+{
+	DefinitionItem * psDefinition = FindItemDefByCode( sBoxItem.iItemID );
+	if ( psDefinition == NULL )
+		return FALSE;
+
+	const EItemSource eSource = sBoxItem.bCoinShop ? EItemSource::CoinShop : EItemSource::ItemBox;
+
+	if ( ( sBoxItem.iItemID & 0xFF000000 ) == ITEMBASE_Potion )
+	{
+		CreateItem( &sItem, psDefinition, eSource, 0 );
+		sItem.iPotionCount = sBoxItem.iSpecialization;
+		return TRUE;
+	}
+
+	if ( sBoxItem.bHasItem )
+	{
+		if ( GetItemBoxItem( pcUserData->szAccountName, sBoxItem.iID, &sItem ) == FALSE )
+		{
+			LOGERROR( "Failed to get item (%d) from ItemBox for account %s", sBoxItem.iID, pcUserData->szAccountName );
+			return FALSE;
+		}
+	}
+	else
+		CreateItem( &sItem, psDefinition, eSource, sBoxItem.iSpecialization );
+
+	if ( sBoxItem.bCoinShop )
+	{
+		sItem.iSalePrice = 0;
+		ReformItem( &sItem );
+	}
+
+	return TRUE;
+}
+
+/// <summary>
+/// Login server: takes the newest item with this code that the account bought in the Premium Store and
+/// has not received yet out of the item box, for the player's inventory.
+/// </summary>
+BOOL ItemServer::TakeCoinShopItem( User * pcUser, const char * pszCode, Item & sItem )
+{
+	UserData * pcUserData = pcUser->pcUserData;
+
+	ItemBoxItem sBoxItem{};
+	sBoxItem.iItemID	= GetItemIDByItemCode( (char*)pszCode );
+	sBoxItem.bCoinShop	= TRUE;
+	if ( sBoxItem.iItemID == 0 )
+		return FALSE;
+
+	SQLConnection * pcDB = SQLCONNECTION( DATABASEID_UserDB_LocalServer_ItemBox );
+
+	if ( pcDB->Open() )
+	{
+		if ( pcDB->Prepare( "SELECT TOP 1 ID, ItemSpec, CAST(CASE WHEN Item IS NULL THEN 0 ELSE 1 END AS INT) FROM ItemBox WHERE AccountName=? AND ItemCode=? AND CoinShop=1 AND DateReceived IS NULL ORDER BY ID DESC" ) )
+		{
+			pcDB->BindParameterInput( 1, PARAMTYPE_String, pcUserData->szAccountName, _countof( pcUserData->szAccountName ) );
+			pcDB->BindParameterInput( 2, PARAMTYPE_String, (char*)pszCode, lstrlenA( pszCode ) );
+
+			if ( pcDB->Execute() && pcDB->Fetch() )
+			{
+				pcDB->GetData( 1, PARAMTYPE_Integer, &sBoxItem.iID );
+				pcDB->GetData( 2, PARAMTYPE_Integer, &sBoxItem.iSpecialization );
+				pcDB->GetData( 3, PARAMTYPE_Integer, &sBoxItem.bHasItem );
+			}
+		}
+		pcDB->Close();
+	}
+
+	if ( sBoxItem.iID == 0 || CreateItemBoxItem( pcUserData, sBoxItem, sItem ) == FALSE )
+		return FALSE;
+
+	//Received before it is sent, so it can never be handed out twice
+	AddItemInventory( pcUserData, sItem.sItemID.ToItemID(), sItem.iChk1, sItem.iChk2 );
+	SQLItemLogBox( pcUser, &sItem, sBoxItem.iID, 1 );
+	return TRUE;
+}
+
 BOOL ItemServer::OpenItemBox( UserData * pcUserData, BOOL bRetrieveItem )
 {
 	//LOGIN_SERVER only
@@ -6889,48 +6955,14 @@ BOOL ItemServer::OpenItemBox( UserData * pcUserData, BOOL bRetrieveItem )
 						DefinitionItem * itm = ITEMSERVER->FindItemDefByCode( psItemBoxItem->iItemID );
 						if( itm != NULL )
 						{
+							if ( CreateItemBoxItem( pcUserData, *psItemBoxItem, p.sItem ) == FALSE )
+								continue;
+
 							p.bItem		= TRUE;
 							p.sWeight	= (short)itm->sItem.iWeight;
 
-							if( (psItemBoxItem->iItemID & 0xFF000000) == ITEMBASE_Potion )
-							{
-								CreateItem( &p.sItem, itm, psItemBoxItem->bCoinShop ? EItemSource::CoinShop : EItemSource::ItemBox, 0 );
-								p.sItem.iPotionCount	= psItemBoxItem->iSpecialization;
-								p.sWeight				= p.sItem.iPotionCount;
-							}
-							else
-							{
-								if ( psItemBoxItem->bHasItem )
-								{
-									if ( GetItemBoxItem( pcUserData->szAccountName, psItemBoxItem->iID, &p.sItem ) == FALSE )
-									{
-										LOGERROR( "Failed to get item (%d) from ItemBox for account %s", psItemBoxItem->iID, pcUserData->szAccountName );
-										continue;
-									}
-								}
-								else
-								{
-									CreateItem( &p.sItem, itm, psItemBoxItem->bCoinShop ? EItemSource::CoinShop : EItemSource::ItemBox, psItemBoxItem->iSpecialization );
-								}
-
-
-								if ( psItemBoxItem->bCoinShop )
-								{
-									INFO( "Set sale price of coin shop item to 0 for: %s", p.sItem.szItemName );
-
-									p.sItem.iSalePrice = 0;
-
-									if ( pcUser->GetGameLevel() >= GAMELEVEL_One &&
-										 p.sItem.bDisallowDrop == TRUE)
-									{
-										DEBUG( "Force allow for item: %s", p.szItemName );
-										p.sItem.bDisallowDrop = FALSE;
-										p.sItem.eItemFlags |= EItemFlag::ForceAllowDrop;
-									}
-
-									ITEMSERVER->ReformItem(&p.sItem);
-								}
-							}
+							if ( p.sItem.sItemID.ToItemBase() == ITEMBASE_Potion )
+								p.sWeight = p.sItem.iPotionCount;
 
 							//Put Item In Server Inventory
 							ITEMSERVER->AddItemInventory( pcUserData, p.sItem.sItemID.ToItemID(), p.sItem.iChk1, p.sItem.iChk2 );
@@ -8051,27 +8083,9 @@ void ItemServer::GrantTimedItem( User * pcUser, const TimedItems::UsePacket & us
 		iItemID		= pcPhoenix->second;
 	}
 
-	auto Grant = [&]( User * pcTarget )
-	{
-		const ItemPremium * psActive = GetPremiumUse( pcTarget, effect.type );
-		const DWORD dwTime = TimedItems::Extended( psActive ? psActive->dwTimeLeft : 0, effect.seconds );
-		const bool bOwner = pcTarget == pcUser;
-		return SetTimedItem( pcTarget, effect.type, iItemID, dwTime, bOwner ? use.chk1 : 0, bOwner ? use.chk2 : 0 );
-	};
-
-	const char * pszWorldBuff = TimedItems::ServerWideName( effect.type );
-	if ( pszWorldBuff == NULL )
-	{
-		Grant( pcUser );
-		return;
-	}
-
-	for ( int i = 0; i < PLAYERS_MAX; i++ )
-	{
-		User * pcTarget = USERDATATOUSER( &USERSDATA[i] );
-		if ( pcTarget && pcTarget->IsValidAndInGame() && Grant( pcTarget ) )
-			CHATSERVER->SendTitleBox( pcTarget, "Player %s activated a server wide %s buff!", CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ), pszWorldBuff );
-	}
+	const ItemPremium * psActive = GetPremiumUse( pcUser, effect.type );
+	const DWORD dwTime = TimedItems::Extended( psActive ? psActive->dwTimeLeft : 0, effect.seconds );
+	SetTimedItem( pcUser, effect.type, iItemID, dwTime, use.chk1, use.chk2 );
 }
 
 void ItemServer::HandlePacket( User * pcUser, PacketCancelItemTimer * psPacket )
@@ -8351,22 +8365,6 @@ BOOL ItemServer::SendItemShopList( User * pcUser, UnitData * pcUnitData )
 
 bool ItemServer::IsItemTimerFreezedMap( EMapID iMapID, EItemTimerType iType )
 {
-	//special cases, don't freeze these timers.. ever
-	switch ( iType )
-	{
-		case EItemTimerType::ITEMTIMERTYPE_SHPRegen:
-		case EItemTimerType::ITEMTIMERTYPE_SSPRegen:
-		case EItemTimerType::ITEMTIMERTYPE_SMPRegen:
-		case EItemTimerType::ITEMTIMERTYPE_SMPDown:
-		case EItemTimerType::ITEMTIMERTYPE_SSPDown:
-		case EItemTimerType::ITEMTIMERTYPE_SBonusDamage:
-		case EItemTimerType::ITEMTIMERTYPE_SBonusAbsorb:
-		case EItemTimerType::ITEMTIMERTYPE_SMoveSpeed:
-		case EItemTimerType::ITEMTIMERTYPE_SExpBuff:
-		case EItemTimerType::ITEMTIMERTYPE_SDropBuff:
-			return false;
-	}
-
 	bool bRet = false;
 
 	//Otherwise if in town, freeze everything else (including force orb)
@@ -8497,7 +8495,7 @@ void ItemServer::RemoveForceOrb( User * pcUser )
 void ItemServer::UpdateUserEXPBuff( User* pcUser )
 {
 	int iExpBuffValue = 0;
-	const int iMaxValue = 45;
+	const int iMaxValue = 40;
 
 	for ( int i = 0; i < PREMIUM_ITEM_TOTAL; i++ )
 	{
@@ -8509,10 +8507,6 @@ void ItemServer::UpdateUserEXPBuff( User* pcUser )
 		else if ( pcUser->sPremiumData.saItemList[i].eType == ITEMTIMERTYPE_HoneyFast )
 		{
 			iExpBuffValue += 10;
-		}
-		else if ( pcUser->sPremiumData.saItemList[i].eType == ITEMTIMERTYPE_SExpBuff )
-		{
-			iExpBuffValue += 5;
 		}
 	}
 
