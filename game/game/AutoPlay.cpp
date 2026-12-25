@@ -343,16 +343,11 @@ unsigned PassLeft()
     return timer ? timer->dwTimeLeft : 0;
 }
 
-const char* TimeLabel()
+// The free daily hour gets the same icon as the item. A negative balance is not a time.
+void ShowFreeTime()
 {
-    const int left = allowance.Remaining(TICKCOUNT);
-    // The icon of the Auto Play item shows its time. Only the free hour is counted here.
-    if (left == TimePacket::Unlimited) return "";
-    if (left == TimePacket::Busy) return "In use";
-    if (left < 0) return allowance.pending ? "Checking" : "Offline";
-    if (!left) return "Reset 00:00";
-    const int seconds = (left + 999) / 1000;
-    return FormatString("%02d:%02d", seconds / 60, seconds % 60);
+    const int left = max(0, allowance.Remaining(TICKCOUNT));
+    ITEMTIMERHANDLER->ShowFreeAutoPlay((left + 999) / 1000, TimePacket::DailyMs / 1000);
 }
 
 bool InWorld()
@@ -1223,6 +1218,7 @@ void Update()
         status = "Ready";
     }
     FlushFinder();
+    ShowFreeTime();
     if (!session.running)
     {
         // Using, cancelling or running out of the item changes the time at once.
@@ -1467,10 +1463,8 @@ void Render()
     DrawShopBadge();
     if (!DrawArt(session.manualWalk ? WalkIcon : HuntIcon, b.iX+4, b.iY+3, exhausted ? 0xFF7A7A7A : 0xFFFFFFFF))
         Label({b.iX+3,b.iY,35,b.iHeight}, ">", accent, true, true);
-    const char* time = TimeLabel();
-    Label({b.iX+38,b.iY+(*time ? 2 : 11),86,19}, session.manualWalk ? "WALK" :
+    Label({b.iX+38,b.iY+11,86,19}, session.manualWalk ? "WALK" :
         session.running ? "HUNTING" : "AUTO PLAY", accent, true);
-    if (*time) Label({b.iX+38,b.iY+20,86,19}, time, exhausted ? accent : pale, true);
     if (finder.open) { FinderPanel(false); return; }
     if (panel) DrawPanel();
 }

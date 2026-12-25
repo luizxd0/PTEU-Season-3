@@ -16,11 +16,56 @@ ItemTimer * CItemTimerHandler::GetItemTimerByType( int iType )
 {
 	for ( ItemTimer * timer : pcaItemTimer )
 	{
+		if ( timer->bFree )
+			continue;
+
 		if ( ((timer->iType == iType) || (ItemTimerIsSame( timer->iType, iType ) == TRUE)) )
 			return timer;
 	}
 
 	return NULL;
+}
+
+void CItemTimerHandler::ShowFreeAutoPlay( DWORD dwTimeLeft, DWORD dwTimeTotal )
+{
+	ItemTimer * pcFree = NULL;
+
+	for ( ItemTimer * timer : pcaItemTimer )
+	{
+		if ( timer->bFree )
+			pcFree = timer;
+	}
+
+	ItemTimer * pcItem = GetItemTimerByType( ITEMTIMERTYPE_AutoPlay );
+
+	if ( dwTimeLeft == 0 || ( pcItem && pcItem->IsAlive() ) )
+	{
+		if ( pcFree )
+		{
+			RemoveTimer( pcFree );
+			SAFE_DELETE( pcFree );
+		}
+		return;
+	}
+
+	if ( pcFree == NULL )
+	{
+		ItemTimer * pcPrefab = GetPrefab( ITEMTIMERTYPE_AutoPlay );
+		if ( pcPrefab == NULL )
+			return;
+
+		pcFree = new ItemTimer( ITEMTIMERTYPE_AutoPlay, ITEMID_None, pcPrefab->szName, "Free daily time", dwTimeLeft, dwTimeTotal, pcPrefab->pcImage, pcPrefab->pcImageBackground );
+		pcFree->bFree		= TRUE;
+		pcFree->vFreezeMaps	= pcPrefab->GetFreezeMaps();
+		pcFree->iColumn		= pcaItemTimer.size() / DEFAULT_ITEMS_PER_COLUMN;
+		pcFree->sPosition.iY = POS_ITMTMRBASEY;
+		pcFree->CheckFreeze( MAP_ID );
+
+		pcaItemTimer.push_back( pcFree );
+		UpdateTimerPositions();
+	}
+
+	pcFree->dwTimeLeft = min( dwTimeLeft, dwTimeTotal );
 }
 
 BOOL CItemTimerHandler::CanStack( int iType )
@@ -509,7 +554,7 @@ BOOL CItemTimerHandler::OnMouseClick( CMouse * pcMouse )
 	{
 		for ( ItemTimer * timer : pcaItemTimer )
 		{
-			if ( timer && timer->IsAlive() && timer->IsViewing() )
+			if ( timer && timer->IsAlive() && timer->IsViewing() && !timer->bFree )
 			{
 				MESSAGEBOX->SetBoxType( CMessageBox::BOXTYPEID_YesNo );
 				MESSAGEBOX->SetTitle( "Are you sure?" );
@@ -1193,6 +1238,10 @@ void ItemTimer::Loop()
 
 void ItemTimer::Tick()
 {
+	//Auto Play sets this one
+	if ( bFree )
+		return;
+
 	if ( dwTimeLeft != 0 )
 	{
 		if ( (bFreeze == FALSE && bDisable == FALSE) && (bAlive == TRUE) )

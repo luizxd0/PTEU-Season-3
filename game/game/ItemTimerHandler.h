@@ -33,6 +33,7 @@ public:
 	BOOL				bFreeze;
 	BOOL				bDisable;
 	BOOL				bAlive;
+	BOOL				bFree = FALSE;	//The free daily Auto Play time, which is not an item
 	int					iFade;
 	Rectangle2D			sPosition;
 	Rectangle2D			sMoveTo;
@@ -95,6 +96,9 @@ public:
 	ItemTimer			* GetPrefab( EItemTimerType iType );
 
 	ItemTimer			* GetItemTimerByType( int iType );
+
+	//Shows the free daily Auto Play time while no Auto Play item is active. 0 hides it
+	void				ShowFreeAutoPlay( DWORD dwTimeLeft, DWORD dwTimeTotal );
 
 	ItemTimer			* GetHead();
 
