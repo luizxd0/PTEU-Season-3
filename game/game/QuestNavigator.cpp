@@ -4,6 +4,8 @@
 #include "HudPanel.h"
 #include "AutoWalk.h"
 #include "AutoPlay.h"
+#include "QuestTracker.h"
+#include <set>
 #include "CQuestGame.h"
 #include "../../shared/MorionPromotion.h"
 #include "../../shared/RoyalAmulet.h"
@@ -55,7 +57,10 @@ struct AutoWalkState
     bool hunting = false;       // Together with Auto Play
     bool paused = false;        // Auto Play goes on after a map that does not allow it
     DWORD arrived = 0, told = 0;
-    DWORD busy = 0, changed = 0, excluded = 0;
+    DWORD busy = 0, changed = 0, excluded = 0, lost = 0;
+    std::set<int> over;         // Quests that are done or cannot be hunted for
+    std::vector<int> distant;   // Quests that need a teleport, for the end
+    bool chained = false;       // Not the quest the player selected
     int failures = 0;
     std::string message;
     std::vector<Place> portals; // Without a walkable way
@@ -534,6 +539,27 @@ Rectangle2D WalkButton()
     return {RESOLUTION_WIDTH / 2 - 60, RESOLUTION_HEIGHT / 5 + ArrowHeight + 48, 120, 22};
 }
 
+// Selects another quest without ending the walk.
+void Follow(int id)
+{
+    auto* goal = CQUESTGAME->GetQuestInstance()->GetQuest(id);
+    if (!goal) return;
+    quest = id;
+    monster = OwnMonster(*goal);
+    received = false;
+    attempts = 0;
+    requested = updated = 0;
+    unitID = 0;
+    target = Target{};
+    hunted.clear();
+    walk.portals.clear();
+    walk.monsters.clear();
+    walk.excluded = walk.arrived = walk.lost = 0;
+    walk.failures = 0;
+    AutoWalk::Stop();
+    QuestTracker::Show(id);
+}
+
 bool ButtonShown() { return walk.active || (received && target.arrow); }
 
 void Tell(const char* message)
@@ -555,6 +581,34 @@ void StartWalk()
     if (!AutoPlay::Running()) CHARACTERGAME->CancelAttack();
     AutoWalk::Stop();
     AutoWalk::ManualMove(); // Forget the clicks before this one
+}
+
+// The quest is done or cannot be hunted for: goes on with the next one, or to the NPC after the last.
+void Advance()
+{
+    walk.over.insert(quest);
+    walk.lost = 0;
+    int next = AutoPlay::NextQuest() ? QuestTracker::NextHunt(walk.over) : 0;
+    walk.chained = next != 0;
+    while (!next && !walk.distant.empty())
+    {
+        if (CQUESTGAME->GetQuestInstance()->GetQuest(walk.distant.front())) next = walk.distant.front();
+        walk.distant.erase(walk.distant.begin());
+    }
+    if (next)
+    {
+        Follow(next);
+        Tell("Going on with the next quest");
+        return;
+    }
+    const int ready = QuestTracker::ReadyQuest(quest);
+    if (!ready) return StopWalk("No quest left to hunt for");
+    if (!AutoPlay::HandIn()) return StopWalk("Quest done. The hunt goes on here");
+    AutoPlay::Finish("Quests done");
+    walk.hunting = false;
+    walk.changed = TICKCOUNT;
+    if (ready != quest) Follow(ready);
+    updated = 0;
 }
 
 // Leaves out what cannot be reached, so the next choice is another one. False when nothing is left.
@@ -615,6 +669,14 @@ void StopWalk(const char* reason)
     if (*reason) Tell(reason);
 }
 
+bool Ready(QuestData& goal)
+{
+    if (const auto* recipe = MorionPromotion::Delivery(goal.GetID()))
+        return ITEMHANDLER->GetItemAmountByCode(recipe->product) ||
+            ITEMHANDLER->GetItemAmountByCode(recipe->ingredient) >= recipe->amount;
+    return goal.IsFinished() != FALSE;
+}
+
 bool Pathing() { return walk.active && (walk.hunting || target.hunt); }
 
 bool Hunts(const UnitData& unit)
@@ -649,8 +711,9 @@ void Walk()
         resume = false;
         return StopWalk("Auto pathing stopped");
     }
-    if (!Refresh(quest)) return StopWalk();
-    if (!received) { AutoWalk::Stop(); return; }
+    const bool gone = !Refresh(quest);
+    if (gone && !walk.hunting) return StopWalk();
+    if (!received && !walk.hunting) { AutoWalk::Stop(); return; }
     if (playing && !walk.hunting)
     {
         if (!target.hunt) return StopWalk("Auto Play is running");
@@ -658,7 +721,7 @@ void Walk()
         walk.paused = false;
         updated = 0;
     }
-    if (walk.paused && target.hunt && !AutoPlay::Unavailable())
+    if (walk.paused && target.hunt && target.firstGate < 0 && !AutoPlay::Unavailable())
     {
         walk.paused = false;
         AutoPlay::Begin();
@@ -676,14 +739,22 @@ void Walk()
             return;
         }
         // Give the next target or the loot a moment. After the last kill all the loot comes first.
-        if (walk.busy && now - walk.busy < DWORD(target.hunt ? 400 : 2500)) return;
-        if (!target.hunt && target.arrow)
+        const bool waiting = !gone && !received && (attempts < 3 || now - requested < 5000);
+        const bool lost = gone || (!waiting && !(received && target.hunt && target.arrow));
+        if (walk.busy && now - walk.busy < DWORD(lost ? 2500 : 400)) return;
+        if (waiting) { AutoWalk::Stop(); return; }
+        if (lost)
         {
-            AutoPlay::Finish("Quest goal reached");
-            walk.hunting = false;
-            walk.changed = now;
-            updated = 0;
+            // Not only for a moment, as during a change of the map.
+            if (!walk.lost) walk.lost = now;
+            if (now - walk.lost >= 2500) Advance();
             return;
+        }
+        walk.lost = 0;
+        if (walk.chained && target.firstGate >= 0)
+        {
+            walk.distant.push_back(quest);
+            return Advance();
         }
         if (walk.excluded && now - walk.excluded > 60 * 1000)
         {
@@ -692,18 +763,31 @@ void Walk()
             walk.excluded = 0;
         }
     }
-    if (!target.arrow) return StopWalk(walk.failures || walk.hunting ? "No walkable way found" : "");
+    if (!target.arrow) return StopWalk(walk.failures ? "No walkable way found" : "");
 
     const auto state = AutoWalk::Go(target.walk);
     walk.planning = state == AutoWalk::State::Planning;
     if (state == AutoWalk::State::Blocked)
     {
-        if (!Exclude()) StopWalk("No walkable way found");
+        if (Exclude()) return;
+        if (walk.hunting) Advance();
+        else StopWalk("No walkable way found");
         return;
     }
     if (state != AutoWalk::State::Arrived) { walk.arrived = 0; return; }
     // At a Warp Gate the player chooses the destination and the walk goes on after it.
-    if (target.gate) return;
+    if (target.gate)
+    {
+        // The time of Auto Play does not run out while waiting.
+        if (walk.hunting)
+        {
+            AutoPlay::Finish("Choose the destination at the Warp Gate");
+            walk.hunting = false;
+            walk.paused = true;
+            walk.changed = now;
+        }
+        return;
+    }
     if (!walk.arrived) walk.arrived = now;
     if (walk.hunting)
     {

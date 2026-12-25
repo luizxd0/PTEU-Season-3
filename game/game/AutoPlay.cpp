@@ -160,6 +160,7 @@ struct Settings
     int radius = 300, threshold = 3, hp = 60, mp = 30, sp = 20;
     int gold = 1, items = 0, bosses = 0;
     int autoAccept = 0, autoInvite = 0;
+    int nextQuest = 1, handIn = 1;
     int potionMask = 0, limits[PotionKinds] = {}; // Zero limit means unlimited.
     int skills[2] = { -1, -1 }; // -1 selects a learned attack skill.
     int buffSkills[MaxBuffSlots] = {};
@@ -193,6 +194,8 @@ struct Settings
         field("Bosses", bosses, 0, 1);
         field("AutoAcceptParty", autoAccept, 0, 1);
         field("AutoInviteParty", autoInvite, 0, 1);
+        field("NextQuest", nextQuest, 0, 1);
+        field("HandInQuests", handIn, 0, 1);
         field("Single", skills[Single], -1, INT_MAX);
         field("Area", skills[Area], -1, INT_MAX);
         if (write)
@@ -301,7 +304,8 @@ struct Session
     int coins = 0;
     int initialGold = 0;
     int hp = 0;
-    DWORD hurt = 0, loading = 0;
+    DWORD hurt = 0, loading = 0, settled = 0;
+    Point3D spot; // Where auto pathing last made progress
 } session;
 
 std::map<DWORD, UI::Image*> skillIcons;
@@ -586,10 +590,12 @@ int QuestPriority(const std::vector<KillObjective>& objectives, UnitData& unit)
     return priority;
 }
 
-// With auto pathing only the monsters of the tracked quest count, and whatever is hurting the character.
+// With auto pathing only the monsters of the tracked quest count. New monsters keep appearing, so the
+// character walks on when others attack. It only fights back when it cannot move or its health is low.
 UnitData* QuestTarget(DWORD now)
 {
-    const bool hurt = session.hurt && now - session.hurt < 4000;
+    const bool hurt = session.hurt && now - session.hurt < 4000 &&
+        (now - session.settled > 3000 || NeedsPotion(CHARACTERGAME->GetCurrentHP(), UNITDATA->GetMaxHealth(), 35));
     const int reach = max(100, int(UNITDATA->sCharacterData.iAttackRange));
     std::vector<std::pair<int, UnitData*>> quest;
     UnitData* attacker = nullptr;
@@ -1007,6 +1013,8 @@ void Begin()
 }
 
 void Finish(const char* reason) { Stop(reason); }
+bool NextQuest() { return config.nextQuest != 0; }
+bool HandIn() { return config.handIn != 0; }
 
 void ReceiveTime(const AutoPlayTimePacket& reply)
 {
@@ -1389,6 +1397,11 @@ void Update()
         const int left = DistanceSquared(UNITDATA->sPosition, session.origin);
         if ((session.target || session.drop >= 0) && left > config.radius * config.radius) Release();
         if (!session.target && session.drop < 0) session.origin = UNITDATA->sPosition;
+        if (session.target || session.drop >= 0 || DistanceSquared(UNITDATA->sPosition, session.spot) > 40 * 40)
+        {
+            session.spot = UNITDATA->sPosition;
+            session.settled = now;
+        }
     }
     int home = DistanceSquared(UNITDATA->sPosition, session.origin);
     if (home == INT_MAX) { Stop("Outside hunting area"); return; }
@@ -1414,7 +1427,7 @@ void Update()
 
 namespace
 {
-enum PanelTab { CombatTab, PotionsTab, LootTab, PartyTab, SessionTab };
+enum PanelTab { CombatTab, PotionsTab, LootTab, PartyTab, QuestsTab, SessionTab };
 const DWORD huntColor = 0xFFFFC35F;
 
 bool ShowRanges()

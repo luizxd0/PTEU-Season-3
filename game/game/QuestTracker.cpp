@@ -124,6 +124,17 @@ void Track(int quest)
     config.Profile(true);
 }
 
+// Quests of the current map come first.
+std::vector<QuestData*> Ordered()
+{
+    std::vector<QuestData*> ordered;
+    if (!CQUESTGAME || !CQUESTGAME->GetQuestInstance()) return ordered;
+    for (const bool here : {true, false})
+        for (auto* quest : CQUESTGAME->GetQuestInstance()->GetData())
+            if (quest && (quest->GetMapID() == MAP_ID) == here) ordered.push_back(quest);
+    return ordered;
+}
+
 // Measuring text is slow, so the list is only rebuilt a few times per second.
 void Build()
 {
@@ -131,19 +142,16 @@ void Build()
     built = TICKCOUNT;
     lines.clear();
     count = 0;
-    auto& quests = CQUESTGAME->GetQuestInstance()->GetData();
-    // Quests of the current map come first.
-    for (const bool here : {true, false})
-        for (auto* quest : quests)
-            if (quest && (quest->GetMapID() == MAP_ID) == here)
-            {
-                ++count;
-                AddQuest(*quest);
-            }
+    for (auto* quest : Ordered())
+    {
+        ++count;
+        AddQuest(*quest);
+    }
     if (!config.tracked) return;
     if (std::any_of(lines.begin(), lines.end(), [](const Line& line) { return line.quest == config.tracked; }))
         trackedSeen = true;
-    else if (trackedSeen) Track(0); // Handed in or cancelled
+    // Handed in or cancelled. Auto pathing chooses the next quest by itself.
+    else if (trackedSeen && !QuestNavigator::Pathing()) Track(0);
 }
 
 // Leaves room for the chat, and for the party window when it is below the list.
@@ -294,6 +302,38 @@ void Render()
         Caption(hint, hovered == config.tracked ? "Left click: stop navigation    Right click: cancel" :
             "Left click: navigate    Right click: cancel", gold, DT_CENTER);
     }
+}
+
+int NextHunt(const std::set<int>& except)
+{
+    const auto& party = PARTYHANDLER->GetPartyData();
+    for (auto* quest : Ordered())
+    {
+        if (except.count(quest->GetID()) || QuestNavigator::Ready(*quest) ||
+            (quest->IsTimeQuest() && !quest->GetTimeQuest())) continue;
+        if (party.iRaidCount > 0 ? quest->QuestAllowsRaid() :
+            party.iMembersCount > 0 ? quest->QuestAllowsParty() : quest->QuestAllowsSolo()) return quest->GetID();
+    }
+    return 0;
+}
+
+int ReadyQuest(int first)
+{
+    int ready = 0;
+    for (auto* quest : Ordered())
+        if (QuestNavigator::Ready(*quest))
+        {
+            if (quest->GetID() == first) return first;
+            if (!ready) ready = quest->GetID();
+        }
+    return ready;
+}
+
+void Show(int quest)
+{
+    config.tracked = quest;
+    trackedSeen = true;
+    config.Profile(true);
 }
 
 bool OnMouseClick(CMouse* mouse)

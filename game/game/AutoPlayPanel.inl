@@ -1,7 +1,7 @@
 // The settings panel, included by AutoPlay.cpp. Each tab is one function that
 // either draws it or handles a click, so both always use the same rectangles.
 const int Height = 492;
-const char* tabs[] = { "Combat", "Potions", "Loot", "Party", "Session" };
+const char* tabs[] = { "Combat", "Potions", "Loot", "Party", "Quests", "Session" };
 const int TabCount = _countof(tabs);
 
 Rectangle2D Panel()
@@ -450,6 +450,20 @@ void PartyOptions(Rectangle2D r, bool click)
     Caption({x, r.iY + 320, width, 20}, "Raid requests always wait for your answer.", muted, DT_CENTER);
 }
 
+void QuestOptions(Rectangle2D r, bool click)
+{
+    const int x = r.iX + 26, width = Width - 52;
+    if (!click) Card({r.iX + 16, r.iY + 92, Width - 32, 302}, "WHEN A QUEST IS DONE", "With auto pathing");
+    SwitchRow({x, r.iY + 126, width, 58}, "Next quest", "Goes on with the next quest in the list that still needs monsters.", config.nextQuest, click);
+    SwitchRow({x, r.iY + 192, width, 58}, "Go to the NPC", "When no quest is left, stops the hunt and walks to the NPC.", config.handIn, click);
+    if (click) return;
+    Label({x, r.iY + 270, width, 22}, config.nextQuest ?
+        config.handIn ? "Finishes every quest, then walks to the NPC." : "Finishes every quest, then keeps hunting there." :
+        config.handIn ? "Finishes the selected quest, then walks to the NPC." : "Finishes the selected quest, then keeps hunting there.", gold, true);
+    Caption({x, r.iY + 300, width, 20}, "Select a quest on the left side of the screen and turn on Auto pathing below the arrow.", muted, DT_CENTER);
+    Caption({x, r.iY + 320, width, 20}, "Quests that need a teleport come last. You choose the destination at the Warp Gate.", muted, DT_CENTER);
+}
+
 void SessionOptions(Rectangle2D r)
 {
     const int x = r.iX + 26, width = Width - 52;
@@ -509,6 +523,7 @@ void Options(Rectangle2D r, bool click)
         case PotionsTab: PotionOptions(r, click); break;
         case LootTab: LootOptions(r, click); break;
         case PartyTab: PartyOptions(r, click); break;
+        case QuestsTab: QuestOptions(r, click); break;
         case SessionTab: if (!click) SessionOptions(r); break;
     }
 }

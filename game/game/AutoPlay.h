@@ -21,6 +21,8 @@ namespace AutoPlay
     bool Unavailable(); // This map does not allow it, such as a town
     void Begin();
     void Finish(const char* reason);
+    bool NextQuest();   // Settings for when the tracked quest is done
+    bool HandIn();
     void ReceiveFinder(const PartyFinder::Result& result);
     void ReceiveTime(const AutoPlayTimePacket& reply);
     bool AutoAcceptParty();

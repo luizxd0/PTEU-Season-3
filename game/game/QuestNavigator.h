@@ -1,6 +1,8 @@
 #pragma once
 #include "../../shared/QuestNavigation.h"
 
+class QuestData;
+
 // The arrow that leads to the goal of the quest selected in the quest tracker.
 namespace QuestNavigator
 {
@@ -11,6 +13,7 @@ namespace QuestNavigator
     void Walk();
     void StopWalk(const char* reason = "");
     bool OnMouseClick();
+    bool Ready(QuestData& goal);        // Only an NPC is left to visit
     bool Pathing();                     // On, with monsters as the goal
     bool Hunts(const UnitData& unit);   // The goal needs this monster
 
