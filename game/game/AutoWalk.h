@@ -1,5 +1,7 @@
 #pragma once
 
+class Point3D;
+
 // Walks the character to a place around walls and cliffs. The caller decides where to go.
 namespace AutoWalk
 {
@@ -19,7 +21,10 @@ namespace AutoWalk
 
     // Call every frame before the world step.
     State Go(const Destination& to);
-    void Stop();
+    void Stop(bool halt = true);
+
+    // A straight line leads there without walls or cliffs.
+    bool Direct(const Point3D& to);
 
     // The player clicked on the world since the last call.
     bool ManualMove();

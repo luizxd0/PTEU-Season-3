@@ -6,10 +6,13 @@ namespace QuestNavigator
 {
     void Render(int quest);
 
-    // Auto walk: the character goes to the goal by itself. Walk runs every frame before the world step.
+    // Auto pathing: the character goes to the goal by itself. Together with Auto Play it goes from one
+    // spawn area to the next until the quest is done. Walk runs every frame before the world step.
     void Walk();
     void StopWalk(const char* reason = "");
     bool OnMouseClick();
+    bool Pathing();                     // On, with monsters as the goal
+    bool Hunts(const UnitData& unit);   // The goal needs this monster
 
     void SetCamera(int x, int z);
     void Receive(const QuestNavigation::Result& result);

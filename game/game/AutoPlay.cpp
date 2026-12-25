@@ -3,6 +3,7 @@
 #include "SocialWindow.h"
 #include "AutoPlay.h"
 #include "QuestNavigator.h"
+#include "AutoWalk.h"
 #include "../../shared/PartyFinder.h"
 #include "AutoPlayRules.h"
 #include "AutoPlayAllowance.h"
@@ -299,6 +300,8 @@ struct Session
     INT64 initialExp = 0, exp = 0;
     int coins = 0;
     int initialGold = 0;
+    int hp = 0;
+    DWORD hurt = 0, loading = 0;
 } session;
 
 std::map<DWORD, UI::Image*> skillIcons;
@@ -531,7 +534,7 @@ bool Monster(UnitData& unit)
     if (!unit.bActive || !unit.iID || unit.iID == session.player || !unit.IsNonPlayerMonster() || !unit.psModelAnimation ||
         unit.psModelAnimation->iType == ANIMATIONTYPE_Die || unit.GetCurrentHealth() <= 0 ||
         (unit.sCharacterData.iClanID && unit.sCharacterData.iClanID == UNITDATA->sCharacterData.iClanID) ||
-        (!config.bosses && (unit.sCharacterData.bExclusiveBoss || unit.sCharacterData.sMonsterClass == EMonsterClass::Boss)))
+        (!config.bosses && !(QuestNavigator::Pathing() && QuestNavigator::Hunts(unit)) && (unit.sCharacterData.bExclusiveBoss || unit.sCharacterData.sMonsterClass == EMonsterClass::Boss)))
         return false;
     return InHuntRange(unit.sPosition);
 }
@@ -583,8 +586,38 @@ int QuestPriority(const std::vector<KillObjective>& objectives, UnitData& unit)
     return priority;
 }
 
+// With auto pathing only the monsters of the tracked quest count, and whatever is hurting the character.
+UnitData* QuestTarget(DWORD now)
+{
+    const bool hurt = session.hurt && now - session.hurt < 4000;
+    const int reach = max(100, int(UNITDATA->sCharacterData.iAttackRange));
+    std::vector<std::pair<int, UnitData*>> quest;
+    UnitData* attacker = nullptr;
+    int nearest = 250 * 250;
+    for (int i = 0; i < MAX_UNITS; ++i)
+    {
+        auto& unit = UNITGAME->pcaUnitData[i];
+        if (!Monster(unit) || (unit.iID == session.skipped && now - session.skipTime < 15000)) continue;
+        if (unit.iID == session.target) return &unit;
+        const int distance = DistanceSquared(UNITDATA->sPosition, unit.sPosition);
+        if (QuestNavigator::Hunts(unit)) quest.push_back({distance, &unit});
+        else if (hurt && distance < nearest)
+        {
+            nearest = distance;
+            attacker = &unit;
+        }
+    }
+    std::sort(quest.begin(), quest.end());
+    if (quest.size() > 3) quest.resize(3);
+    // The engine walks to a target in a straight line. Auto pathing goes around walls first.
+    for (const auto& [distance, unit] : quest)
+        if (distance <= reach * reach || AutoWalk::Direct(unit->sPosition)) return unit;
+    return attacker;
+}
+
 UnitData* Target(DWORD now)
 {
+    if (QuestNavigator::Pathing()) return QuestTarget(now);
     const auto objectives = KillObjectives();
     UnitData* best = nullptr;
     int bestPriority = -1;
@@ -905,6 +938,12 @@ bool Loot(DWORD now)
         if (!ValidDrop(item) || !stock.Wanted(item.iItemID) || (session.retry[i] && now - session.retry[i] < 5000)) continue;
         int distance = DistanceSquared(UNITDATA->sPosition, item.sPosition);
         if (distance >= nearest) continue;
+        // Auto pathing moves on instead of pushing against a wall.
+        if (distance > 100 * 100 && QuestNavigator::Pathing() && !AutoWalk::Direct(item.sPosition))
+        {
+            session.retry[i] = now;
+            continue;
+        }
         const int code = item.iItemID.ToInt();
         if (item.iItemID.ToItemID() != ITEMID_Gold && (!capacity.room || capacity.remaining <= 0)) continue;
         if (blocked.count(code)) continue;
@@ -944,6 +983,30 @@ void ReturnHome(DWORD now, int distance)
 
 bool Running() { return session.running; }
 bool Hunting() { return session.running && !session.manualWalk; }
+bool ManualWalk() { return session.manualWalk; }
+
+bool Busy()
+{
+    if (!session.running || !InWorld()) return false;
+    const auto acts = [](int type)
+    {
+        return type == ANIMATIONTYPE_Attack || type == ANIMATIONTYPE_Skill || type == ANIMATIONTYPE_Potion;
+    };
+    return session.manualWalk || session.target || session.drop >= 0 ||
+        acts(UNITDATA->psModelAnimation->iType) || acts(UNITDATA->eNextMotionCode);
+}
+
+bool Unavailable()
+{
+    return InWorld() && CHARACTERGAME->GetCurrentHP() > 0 && BlockReason();
+}
+
+void Begin()
+{
+    if (!session.running && !BlockReason()) Start();
+}
+
+void Finish(const char* reason) { Stop(reason); }
 
 void ReceiveTime(const AutoPlayTimePacket& reply)
 {
@@ -1201,6 +1264,14 @@ void LeaveWorld()
 
 void Update()
 {
+    // Auto pathing can lead through a portal. The next map takes a moment to load.
+    if (session.running && QuestNavigator::Pathing() && !InWorld() && Game::GetGameMode() == GAMEMODE_InGame &&
+        UNITDATA && UNITDATA->iID == session.player)
+    {
+        if (!session.loading) session.loading = TICKCOUNT;
+        if (TICKCOUNT - session.loading < 10000) return;
+    }
+    session.loading = 0;
     if (!InWorld() || profileID != UNITDATA->iID)
     {
         Stop("Character changed");
@@ -1246,6 +1317,13 @@ void Update()
         EndManualWalk();
         if (!session.running) return;
     }
+    const bool pathing = QuestNavigator::Pathing();
+    if (session.map != MAP_ID && pathing)
+    {
+        Release();
+        session.map = MAP_ID;
+        session.origin = UNITDATA->sPosition;
+    }
     if (session.map != MAP_ID)
     {
         Stop("Map changed. Start a new hunt here");
@@ -1284,6 +1362,9 @@ void Update()
             if (item.bActive && Engine::WorldTime() - item.dwLastUpdate > ITEM_TRANS_LIMIT_TIME)
                 CloseDropItemView(&item);
     }
+    const int hp = CHARACTERGAME->GetCurrentHP();
+    if (hp < session.hp) session.hurt = now;
+    session.hp = hp;
     InviteNearbyPlayer(now);
     if (Drink(now)) return;
     switch (UNITDATA->psModelAnimation->iType)
@@ -1301,6 +1382,14 @@ void Update()
         default: return;
     }
 
+    if (pathing)
+    {
+        // The hunting area moves along and only holds still during a fight.
+        session.returning = false;
+        const int left = DistanceSquared(UNITDATA->sPosition, session.origin);
+        if ((session.target || session.drop >= 0) && left > config.radius * config.radius) Release();
+        if (!session.target && session.drop < 0) session.origin = UNITDATA->sPosition;
+    }
     int home = DistanceSquared(UNITDATA->sPosition, session.origin);
     if (home == INT_MAX) { Stop("Outside hunting area"); return; }
     if (session.returning && home <= 32 * 32) Release();
@@ -1315,11 +1404,11 @@ void Update()
     // without resetting the progress timer for a blocked target.
     if (!session.target && Loot(now)) return;
     if (auto target = Target(now)) AttackTarget(*target, now);
-    else if (home > 48 * 48) ReturnHome(now, home);
+    else if (home > 48 * 48 && !pathing) ReturnHome(now, home);
     else
     {
         if (session.target) Release();
-        status = "Waiting for monsters";
+        status = pathing ? "Following the quest" : "Waiting for monsters";
     }
 }
 

@@ -14,6 +14,13 @@ namespace AutoPlay
 {
     bool Running();
     bool Hunting(); // Running and not paused by a manual walk
+
+    // For auto pathing, which moves the character while Auto Play has nothing to do.
+    bool Busy();
+    bool ManualWalk();
+    bool Unavailable(); // This map does not allow it, such as a town
+    void Begin();
+    void Finish(const char* reason);
     void ReceiveFinder(const PartyFinder::Result& result);
     void ReceiveTime(const AutoPlayTimePacket& reply);
     bool AutoAcceptParty();

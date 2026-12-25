@@ -294,10 +294,17 @@ State Go(const Destination& to)
     return t.state;
 }
 
-void Stop()
+void Stop(bool halt)
 {
-    if (trip) Halt();
+    if (trip && halt) Halt();
     trip.reset();
+}
+
+bool Direct(const Point3D& to)
+{
+    Spot at = Here();
+    const Spot end{to.iX, to.iY, to.iZ};
+    return Straight(EngineStep, at, end) && std::abs(at.y - end.y) <= 48 * Fraction;
 }
 
 bool ManualMove()

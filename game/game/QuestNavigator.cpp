@@ -31,6 +31,7 @@ struct Target
     bool arrow = false;
     bool gate = false;      // The waypoint is a Warp Gate
     int spawn = -1;         // The spawn point, when no monster is in sight
+    bool hunt = false;      // Monsters are the goal, not an NPC
     bool search = false;    // On the right map, but no monster is in sight
     int firstGate = -1;     // The map of the first teleport on the way
     std::string name, note;
@@ -51,12 +52,17 @@ DWORD turned = 0;
 struct AutoWalkState
 {
     bool active = false, planning = false;
+    bool hunting = false;       // Together with Auto Play
+    bool paused = false;        // Auto Play goes on after a map that does not allow it
     DWORD arrived = 0, told = 0;
+    DWORD busy = 0, changed = 0, excluded = 0;
     int failures = 0;
     std::string message;
     std::vector<Place> portals; // Without a walkable way
     std::vector<int> monsters;
 } walk;
+bool resume = false;            // Start again together with Auto Play
+bool played = false;            // Auto Play was running in the last frame
 
 // Which Warp Gates count: the ones the player can use, none while walking, or all to give advice.
 enum class Gates { Usable, None, All } gates = Gates::Usable;
@@ -66,6 +72,7 @@ struct Want
     int monster;
     std::string name;
 };
+std::vector<Want> hunted;       // The monsters the goal needs now
 
 Place Player()
 {
@@ -272,6 +279,7 @@ void FindNpc(int role)
 
 void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
 {
+    hunted = wants;
     std::string name;
     if (auto* unit = Nearest(goal, wants, name))
     {
@@ -279,7 +287,7 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
         target = Target{};
         target.place = target.waypoint = {MAP_ID, unit->sPosition.iX / 256.0f, unit->sPosition.iZ / 256.0f};
         target.name = name;
-        target.arrow = true;
+        target.arrow = target.hunt = true;
         target.walk.map = MAP_ID;
         target.walk.x = target.place.x;
         target.walk.z = target.place.z;
@@ -300,6 +308,7 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
     constexpr float Sight = 40 * UnitsPerMetre;
     constexpr DWORD Settle = 3000, Again = 90 * 1000;
     const DWORD now = max(DWORD(1), DWORD(TICKCOUNT));
+    const bool once = walk.active && !walk.hunting;
     bool here = false;
     int oldest = -1;
     bool canRevisit = false;
@@ -314,7 +323,7 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
             if (distance > Sight) inSight[j] = 0;
             else if (!inSight[j]) inSight[j] = now;
             else if (now - inSight[j] >= Settle) visited[j] = now;
-            if (j == revisit && !walk.active && distance < 250) revisit = -1;
+            if (j == revisit && !once && distance < 250) revisit = -1;
             canRevisit |= j == revisit;
             if (oldest < 0 || now - visited[j] > now - visited[oldest]) oldest = j;
         }
@@ -344,8 +353,8 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
             }
             for (int j = hunt.first; j < hunt.first + hunt.count; ++j)
             {
-                // Auto walk looks at each point once, so it comes to an end.
-                const bool open = !visited[j] || (!walk.active && now - visited[j] > Again);
+                // Without Auto Play each point is looked at once, so auto pathing comes to an end.
+                const bool open = !visited[j] || (!once && now - visited[j] > Again);
                 if (all ? !here || j == revisit : open)
                     choice.Try({hunt.map, float(data.point[j].x), float(data.point[j].z)}, want->name, j);
             }
@@ -357,6 +366,7 @@ void FindMonsters(QuestData& goal, const std::vector<Want>& wants)
         }
     }
     choice.next.search = choice.next.arrow && here;
+    choice.next.hunt = true;
     if (choice.next.name.empty())
     {
         choice.next.name = wants.front().name;
@@ -375,6 +385,7 @@ int OwnMonster(QuestData& goal)
 
 void Update(QuestData& goal)
 {
+    hunted.clear();
     std::vector<Want> wants;
     if (const auto* recipe = MorionPromotion::Delivery(goal.GetID()))
     {
@@ -416,7 +427,7 @@ void Update(QuestData& goal)
     target.note = missing == "Equip your trial weapon" ? "" : "Location unknown";
 }
 
-// Walking comes first while auto walk is on. Otherwise the shortest way counts.
+// Walking comes first while auto pathing is on. Otherwise the shortest way counts.
 void Choose(QuestData& goal)
 {
     const Target last = target;
@@ -446,7 +457,11 @@ void Ask(QuestData& goal)
     const int own = OwnMonster(goal);
     if (quest != goal.GetID() || monster != own)
     {
-        if (quest != goal.GetID()) StopWalk();
+        if (quest != goal.GetID())
+        {
+            StopWalk();
+            resume = false;
+        }
         quest = goal.GetID();
         monster = own;
         received = false;
@@ -529,14 +544,15 @@ void Tell(const char* message)
 
 void StartWalk()
 {
-    if (AutoPlay::Running()) { Tell("Stop Auto Play first"); return; }
+    if (AutoPlay::Running() && !target.hunt) { Tell("Stop Auto Play first"); return; }
     walk = AutoWalkState{};
-    walk.active = walk.planning = true;
+    walk.active = walk.planning = resume = true;
+    walk.changed = TICKCOUNT;
     std::fill(visited.begin(), visited.end(), 0);
     std::fill(inSight.begin(), inSight.end(), 0);
     revisit = -1;
     updated = 0;
-    CHARACTERGAME->CancelAttack();
+    if (!AutoPlay::Running()) CHARACTERGAME->CancelAttack();
     AutoWalk::Stop();
     AutoWalk::ManualMove(); // Forget the clicks before this one
 }
@@ -545,6 +561,7 @@ void StartWalk()
 bool Exclude()
 {
     if (++walk.failures > 6) return false;
+    walk.excluded = TICKCOUNT;
     if (Distance(target.waypoint, target.place) > 0 || target.waypoint.map != target.place.map)
         walk.portals.push_back(target.waypoint);
     else if (unitID && target.walk.height) walk.monsters.push_back(unitID);
@@ -590,6 +607,7 @@ void Receive(const QuestNavigation::Result& result)
 
 void StopWalk(const char* reason)
 {
+    if (!*reason) resume = false; // Another quest, death or leaving the world
     if (!walk.active) return;
     walk = AutoWalkState{};
     AutoWalk::Stop();
@@ -597,19 +615,84 @@ void StopWalk(const char* reason)
     if (*reason) Tell(reason);
 }
 
+bool Pathing() { return walk.active && (walk.hunting || target.hunt); }
+
+bool Hunts(const UnitData& unit)
+{
+    return Reported(unit) && unit.sCharacterData.sMapID == MAP_ID &&
+        std::any_of(hunted.begin(), hunted.end(), [&](const Want& want) { return Matches(want, unit); });
+}
+
 void Walk()
 {
+    const bool playing = AutoPlay::Running();
+    if (playing && !played && resume && !walk.active && received && target.hunt && target.arrow) StartWalk();
+    played = playing;
     if (!walk.active) return;
     if (Game::GetGameMode() != GAMEMODE_InGame || !SOCKETG || !SOCKETG->bConnected || DISCONNECT_TIME) return StopWalk();
     // Without a map for a moment after a teleport.
     if (!UNITDATA->psModelAnimation || UNITDATA->iLoadedMapIndex < 0 || UNITDATA->iLoadedMapIndex > 1 ||
         !FIELDGAME[UNITDATA->iLoadedMapIndex]) return;
     if (UNITDATA->IsDead() || CHARACTERGAME->GetCurrentHP() <= 0) return StopWalk();
-    if (AutoPlay::Running()) return StopWalk("Auto Play is running");
-    if (AutoWalk::ManualMove()) return StopWalk("Auto walk stopped");
+    const DWORD now = TICKCOUNT;
+    if (walk.hunting && !playing)
+    {
+        if (!AutoPlay::Unavailable()) return StopWalk("Auto pathing stopped with Auto Play");
+        // The way leads through a town. Auto Play goes on behind it.
+        walk.hunting = false;
+        walk.paused = true;
+        walk.changed = now;
+    }
+    // Auto Play has its own way to let the player walk, and its attacks look like clicks here.
+    if (AutoWalk::ManualMove() && !playing && now - walk.changed > 500)
+    {
+        resume = false;
+        return StopWalk("Auto pathing stopped");
+    }
     if (!Refresh(quest)) return StopWalk();
     if (!received) { AutoWalk::Stop(); return; }
-    if (!target.arrow) return StopWalk(walk.failures ? "No walkable way found" : "");
+    if (playing && !walk.hunting)
+    {
+        if (!target.hunt) return StopWalk("Auto Play is running");
+        walk.hunting = true;
+        walk.paused = false;
+        updated = 0;
+    }
+    if (walk.paused && target.hunt && !AutoPlay::Unavailable())
+    {
+        walk.paused = false;
+        AutoPlay::Begin();
+        return;
+    }
+    if (walk.hunting)
+    {
+        if (AutoPlay::Busy())
+        {
+            AutoWalk::Stop(!AutoPlay::ManualWalk());
+            walk.busy = now;
+            walk.failures = 0;
+            walk.arrived = 0;
+            walk.planning = false;
+            return;
+        }
+        // Give the next target or the loot a moment. After the last kill all the loot comes first.
+        if (walk.busy && now - walk.busy < DWORD(target.hunt ? 400 : 2500)) return;
+        if (!target.hunt && target.arrow)
+        {
+            AutoPlay::Finish("Quest goal reached");
+            walk.hunting = false;
+            walk.changed = now;
+            updated = 0;
+            return;
+        }
+        if (walk.excluded && now - walk.excluded > 60 * 1000)
+        {
+            walk.portals.clear();
+            walk.monsters.clear();
+            walk.excluded = 0;
+        }
+    }
+    if (!target.arrow) return StopWalk(walk.failures || walk.hunting ? "No walkable way found" : "");
 
     const auto state = AutoWalk::Go(target.walk);
     walk.planning = state == AutoWalk::State::Planning;
@@ -621,16 +704,34 @@ void Walk()
     if (state != AutoWalk::State::Arrived) { walk.arrived = 0; return; }
     // At a Warp Gate the player chooses the destination and the walk goes on after it.
     if (target.gate) return;
-    if (!walk.arrived) walk.arrived = TICKCOUNT;
+    if (!walk.arrived) walk.arrived = now;
+    if (walk.hunting)
+    {
+        walk.failures = 0;
+        if (target.spawn >= 0) visited[target.spawn] = now;
+        else if (unitID && now - walk.arrived > 5000)
+        {
+            // Auto Play does not attack this one.
+            walk.monsters.push_back(unitID);
+            walk.excluded = now;
+            walk.arrived = 0;
+            updated = 0;
+        }
+        return;
+    }
     // At a spawn point the monsters may take a moment to appear.
     if (target.spawn < 0) StopWalk("You have arrived");
-    else if (TICKCOUNT - walk.arrived > 3000) StopWalk("No monsters here yet");
+    else if (now - walk.arrived > 3000) StopWalk("No monsters here yet");
 }
 
 bool OnMouseClick()
 {
     if (!ButtonShown() || !HudPanel::Hover(WalkButton())) return false;
-    if (walk.active) StopWalk("Auto walk stopped");
+    if (walk.active)
+    {
+        resume = false;
+        StopWalk("Auto pathing stopped");
+    }
     else StartWalk();
     return true;
 }
@@ -661,7 +762,7 @@ void Render(int id)
         HudPanel::Caption({x - 300, top, 600, 18}, text.c_str(), HudPanel::pale, DT_CENTER);
     };
     line(y + ArrowHeight + 26, note);
-    if (ButtonShown()) HudPanel::Chip(WalkButton(), walk.active ? "Stop walking" : "Auto walk", walk.active);
+    if (ButtonShown()) HudPanel::Chip(WalkButton(), walk.active ? "Stop pathing" : "Auto pathing", walk.active);
     if (walk.active && walk.planning) line(y + ArrowHeight + 73, "Finding the way...");
     else if (walk.told && TICKCOUNT - walk.told < 5000) line(y + ArrowHeight + 73, walk.message);
 }
