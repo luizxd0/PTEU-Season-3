@@ -12,6 +12,12 @@ public:
 	void								Clear() {}
 	void								AddSkillElement( EElementID eElementID );
 
+	//Label and value of each stat line in the skill's own tooltip section, without drawing it.
+	//pChainLines receives the lines of the skills it is chained with.
+	typedef std::vector<std::pair<std::string, std::string>> SkillLines;
+	SkillLines							DescribeSkill( int iSkillID, int iSkillLevelZeroBased, SkillLines * pChainLines = nullptr );
+	BOOL								IsDescribing() { return bDescribing; }
+
 	BOOL								IsDifferentSkill ( Skill * psSkill );
 	BOOL								CanPrepareShowSkill( Skill * psSkill, Rectangle2D sBox );
 	BOOL								IsViewingSkillTimer() { return bInfoBoxSkillTimer; }
@@ -79,5 +85,10 @@ protected:
 	int									iExtraWidth = 0;
 	int									iSkillInfoOffset = 0;
 	BOOL								bInvalidate = FALSE;
+
+	//While describing, lines go to pDescribeLines (null in a section that is not collected)
+	BOOL								bDescribing = FALSE;
+	SkillLines							* pDescribeLines = nullptr;
+	SkillLines							* pDescribeChainLines = nullptr;
 };
 }

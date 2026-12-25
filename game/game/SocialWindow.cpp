@@ -12,10 +12,11 @@ namespace
 using namespace HudPanel;
 enum Tab { Friends, Party, Recent, Clan };
 constexpr int Rows = FriendRequests::Rows;
-constexpr int Width = 648, Height = 466;
+constexpr int Width = 720, Height = 492;
 constexpr DWORD coral = 0xFFFFB6A0;
 constexpr DWORD offlineRed = 0xFFFF6068;
-bool open = false, capture = false;
+bool open = false, capture = false, dragging = false;
+int panelX = -1, panelY = -1, dragX = 0, dragY = 0;
 Tab tab = Friends;
 unsigned clanNpcToken = 0;
 int clanNpcId = 0, clanAtOpen = 0;
@@ -24,7 +25,14 @@ int page = 0;
 
 Rectangle2D Box()
 {
-    return {(RESOLUTION_WIDTH - Width) / 2, max(0, (RESOLUTION_HEIGHT - Height) / 2 - 18), Width, Height};
+    if (panelX < 0 || panelY < 0)
+    {
+        panelX = (RESOLUTION_WIDTH - Width) / 2;
+        panelY = (RESOLUTION_HEIGHT - Height) / 2 - 18;
+    }
+    panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
+    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - Height)));
+    return {panelX, panelY, Width, Height};
 }
 
 bool Available()
@@ -51,31 +59,107 @@ void Whisper(const char* name)
     Close();
 }
 
-void Invite(const char* name)
+// Only players on the same map can be invited to a party.
+UnitData* Nearby(const char* name)
 {
     for (int i = 0; i < MAX_UNITS; ++i)
     {
         auto& player = UNITGAME->pcaUnitData[i];
-        if (!player.bActive || !player.iID || !player.IsPlayer() ||
-            player.iLoadedMapIndex != UNITDATA->iLoadedMapIndex || _stricmp(player.GetName(), name))
-            continue;
-        if (PARTYHANDLER->IsPartyMember(player.iID) || PARTYHANDLER->IsRaidMember(player.iID))
-        {
-            TITLEBOX("This player is already in your group.");
-            return;
-        }
-        PacketRequestParty request(player.iID);
-        PARTYHANDLER->ProcessPacket(&request);
-        return;
+        if (player.bActive && player.iID && player.IsPlayer() &&
+            player.iLoadedMapIndex == UNITDATA->iLoadedMapIndex && !_stricmp(player.GetName(), name))
+            return &player;
     }
-    TITLEBOX("Move closer to the player to send an invitation.");
+    return nullptr;
+}
+
+void Invite(const char* name)
+{
+    auto* player = Nearby(name);
+    if (!player) TITLEBOX("Move closer to the player to send an invitation.");
+    else if (PARTYHANDLER->IsPartyMember(player->iID) || PARTYHANDLER->IsRaidMember(player->iID))
+        TITLEBOX("This player is already in your group.");
+    else
+    {
+        PacketRequestParty request(player->iID);
+        PARTYHANDLER->ProcessPacket(&request);
+    }
 }
 
 // Draw and hit-test the same rectangles, including after resolution changes.
-bool Action(bool click, Rectangle2D r, const char* text, DWORD color = pale)
+enum Look { Plain, Faded, Primary, Danger };
+bool Action(bool click, Rectangle2D r, const char* text, Look look = Plain)
 {
-    if (!click) Button(r, text, color == mint, color);
-    return click && Hover(r);
+    const bool lit = Hover(r);
+    if (click) return lit;
+    Rounded(r, look == Primary ? (lit ? 0xFF2A8877 : 0xFF1D6658) :
+        look == Danger && lit ? 0xFF9A4B42 : lit ? 0xFF406075 : 0xFF2B4659);
+    Caption(r, text, look == Primary ? 0xFFE6FFF5 : look == Danger ? coral : look == Faded && !lit ? 0xFF8FA5B2 : pale, DT_CENTER);
+    return false;
+}
+
+void Pill(Rectangle2D r, const char* text, DWORD color, DWORD textColor)
+{
+    Rounded(r, color);
+    Caption(r, text, textColor, DT_CENTER);
+}
+
+void Row(Rectangle2D r, bool bright)
+{
+    Rounded(r, bright ? (Hover(r) ? 0xFF26535A : 0xFF1C3F43) : Hover(r) ? rowHover : rowColor);
+}
+
+void Status(int x, int middle, bool online)
+{
+    const DWORD color = online ? mint : offlineRed;
+    Rounded({x, middle - 4, 8, 8}, color);
+    Caption({x + 14, middle - 10, 50, 20}, online ? "Online" : "Offline", color);
+}
+
+const char* ClassName(int job)
+{
+    return GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)job));
+}
+
+// Portrait, name and a line below it. The name is centered without that line.
+void Person(Rectangle2D r, int job, const char* name, const char* detail, bool self)
+{
+    const int top = r.iY + (r.iHeight - 34) / 2;
+    if (job) Portrait(job, r.iX + 6, top);
+    else
+    {
+        Rounded({r.iX + 6, top, 34, 34}, trackColor);
+        const char initial[] = { *name, 0 }; // FormatString would overwrite the caller's detail
+        Label({r.iX + 6, top, 34, 34}, initial, gold, true, true);
+    }
+    const DWORD color = self ? mint : pale;
+    if (!detail) { Label({r.iX + 50, r.iY, 180, r.iHeight}, name, color); return; }
+    Caption({r.iX + 50, r.iY + r.iHeight / 2, 180, 18}, detail);
+    Label({r.iX + 50, r.iY + r.iHeight / 2 - 19, 180, 20}, name, color);
+}
+
+void Empty(int x, int y, const char* title, const char* note)
+{
+    Label({x + 26, y, Width - 52, 30}, title, gold, true, true);
+    Label({x + 26, y + 32, Width - 52, 24}, note, muted, true);
+}
+
+void Pager(int x, int y, int pages, bool click)
+{
+    if (pages < 2) return;
+    if (!click) Caption({x + 620, y + 442, 44, 26}, FormatString("%d / %d", page + 1, pages), pale, DT_CENTER);
+    if (Action(click, {x + 590, y + 442, 28, 26}, "<", page > 0 ? Plain : Faded) && page > 0) --page;
+    else if (Action(click, {x + 666, y + 442, 28, 26}, ">", page + 1 < pages ? Plain : Faded) && page + 1 < pages) ++page;
+}
+
+// Shows where a request stands, or offers to send one.
+void Friendship(bool click, Rectangle2D r, const char* name)
+{
+    const char* state = MANAGEWINDOW->FindFriend(name) >= 0 ? "Friends" : FriendClient::WaitingFor(name) ? "Pending" : nullptr;
+    if (!state)
+    {
+        if (Action(click, r, "Add friend", Primary)) AddFriend(name);
+    }
+    else if (!click) Caption(r, state, *state == 'P' ? gold : mint, DT_CENTER);
 }
 
 void Contacts(int x, int y, bool click)
@@ -100,13 +184,13 @@ void Contacts(int x, int y, bool click)
         party.iMembersCount < MAX_PARTY_MEMBERS);
     if (!click)
     {
-        Label({x+22,y+89,285,30}, tab == Recent ? "RECENT WHISPERS" :
-            FormatString("%d online   /   %d friends", online, count), gold);
+        Card({x + 16, y + 92, Width - 32, 334}, tab == Recent ? "RECENT WHISPERS" : "FRIENDS",
+            !count ? nullptr : tab == Recent ? "Latest players you whispered with" :
+            FormatString("%d of %d online", online, count));
         if (!count)
         {
-            Label({x+15,y+198,Width-30,32}, tab == Recent ? "No recent whispers" : "Your friends list is empty", pale, true, true);
-            Label({x+15,y+232,Width-30,28}, tab == Recent ? "Players you whisper will appear here." :
-                    "Select a player and choose Add Friend, or add someone from Recent.", muted, true);
+            if (tab == Recent) Empty(x, y + 220, "No recent whispers", "Players you whisper will appear here.");
+            else Empty(x, y + 220, "Your friends list is empty", "Select a player in the world, or add someone from Recent.");
         }
     }
 
@@ -117,85 +201,54 @@ void Contacts(int x, int y, bool click)
         for (int i = 0; i < visible; ++i) names[i] = list[page * Rows + i].name;
         FriendClient::Lookup(names, visible);
     }
-    for (int row = 0; row < visible; ++row)
+    for (int i = 0; i < visible; ++i)
     {
-        const auto& person = list[page * Rows + row];
-        const int top = y + 120 + row * 42;
+        const auto& person = list[page * Rows + i];
+        const Rectangle2D row(x + 26, y + 126 + i * 42, Width - 52, 39);
+        const int top = row.iY + 7;
         const bool self = !_stricmp(person.name, UNITDATA->GetName());
         if (!click)
         {
-            Fill({x+14,top,Width-28,40}, row % 2 ? 0xFF192F40 : 0xFF152838);
-            const DWORD status = person.online ? mint : offlineRed;
             const int job = FriendClient::Job(person.name);
-            if (job) Portrait(job, x+21, top+3);
-            else
+            Row(row, person.online);
+            Person(row, job, person.name, job ? ClassName(job) : nullptr, self);
+            if (tab == Friends)
             {
-                Fill({x+21,top+3,34,34}, 0xFF243D50);
-                Label({x+21,top+3,34,34}, FormatString("%.1s", person.name), gold, true, true);
-            }
-            Label({x+66,top,166,40}, person.name, pale);
-            if (tab == Recent && job)
-                Label({x+235,top,102,40}, GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)job)), muted);
-            if (tab != Recent)
-            {
-                if (tab == Friends) MANAGEWINDOW->RefreshFriendStatus(person.slot);
-                Fill({x+238,top+17,7,7}, status);
-                Label({x+253,top,80,40}, person.online ? "Online" : "Offline", status);
+                MANAGEWINDOW->RefreshFriendStatus(person.slot);
+                Status(x + 330, row.iY + 20, person.online);
             }
         }
+        const Rectangle2D change(x + 598, top, 88, 26);
         if (self)
         {
-            if (!click) Label({x+524,top,102,40}, "You", gold, true);
+            if (!click) Caption(change, "You", gold, DT_CENTER);
             continue;
         }
-        if (Action(click, {x+339,top+5,90,30}, "Whisper"))
+        if (Action(click, {x + 440, top, 78, 26}, "Whisper"))
         {
             Whisper(person.name);
             return;
         }
-        if (canInvite && Action(click, {x+435,top+5,82,30}, "Invite"))
+        if (canInvite && Action(click, {x + 524, top, 68, 26}, "Invite", !click && !Nearby(person.name) ? Faded : Plain))
             Invite(person.name);
-        Rectangle2D change(x+523,top+5,103,30);
-        if (tab == Friends)
-        {
-            if (Action(click, change, "Remove", coral)) FriendClient::ConfirmRemoval(person.name);
-        }
-        else if (MANAGEWINDOW->FindFriend(person.name) >= 0)
-        {
-            if (!click) Label(change, "Friends", mint, true);
-        }
-        else if (FriendClient::WaitingFor(person.name))
-        {
-            if (!click) Label(change, "Pending", gold, true);
-        }
-        else if (Action(click, change, "Add Friend", mint))
-        {
-            AddFriend(person.name);
-            return;
-        }
+        if (tab == Recent) Friendship(click, change, person.name);
+        else if (Action(click, change, "Remove", Danger)) FriendClient::ConfirmRemoval(person.name);
     }
 
     auto* target = HUDHANDLER->GetTargetUnitData();
+    if (!click) Rounded({x + 16, y + 434, Width - 32, 42}, cardColor);
     if (target && target->IsPlayer() && target->iID && target->iID != UNITDATA->iID)
     {
-        if (!click) Label({x+20,y+422,206,30}, target->GetName(), pale);
-        if (FriendClient::WaitingFor(target->GetName()))
+        if (!click)
         {
-            if (!click) Label({x+232,y+422,112,30}, "Pending", gold, true);
+            Caption({x + 28, y + 434, 100, 42}, "Selected player");
+            Label({x + 130, y + 434, 190, 42}, target->GetName(), gold);
         }
-        else if (MANAGEWINDOW->FindFriend(target->GetName()) < 0 &&
-            Action(click, {x+232,y+422,112,30}, "Add Friend", mint))
-            AddFriend(target->GetName());
+        Friendship(click, {x + 330, y + 442, 88, 26}, target->GetName());
     }
     else if (!click)
-        Label({x+20,y+422,428,30}, "Select a player in the world to add a friend.", muted);
-
-    if (pages > 1)
-    {
-        if (!click) Label({x+506,y+422,84,30}, FormatString("%d / %d", page+1, pages), pale, true);
-        if (page > 0 && Action(click, {x+470,y+422,34,30}, "<")) --page;
-        if (page+1 < pages && Action(click, {x+592,y+422,34,30}, ">")) ++page;
-    }
+        Caption({x + 28, y + 434, 420, 42}, "Select a player in the world to add a friend.");
+    Pager(x, y, pages, click);
 }
 
 void ClanRoster(int x, int y, bool click)
@@ -204,7 +257,9 @@ void ClanRoster(int x, int y, bool click)
     if (!click) ClanClient::Sync(true);
     if (!ClanClient::Loaded())
     {
-        if (!click) Label({x,y+195,Width,32}, "Loading clan membership...", muted, true);
+        if (click) return;
+        Rounded({x + 16, y + 92, Width - 32, 384}, cardColor);
+        Label({x + 26, y + 260, Width - 52, 32}, "Loading clan membership...", muted, true);
         return;
     }
     const auto& clan = ClanClient::Members();
@@ -220,12 +275,12 @@ void ClanRoster(int x, int y, bool click)
     {
         if (!click)
         {
-            Label({x,y+161,Width,36}, "You are not in a clan", gold, true, true);
-            Label({x,y+201,Width,28}, clanNpcToken ? "Creating a clan costs 500,000 gold."
-                : "Accept an invitation or visit a Clan Master to create a clan for 500,000 gold.", pale, true);
-            if (clanNpcToken) Label({x,y+306,Width,28}, "Choose a name with 3 to 16 letters or numbers.", muted, true);
+            Rounded({x + 16, y + 92, Width - 32, 384}, cardColor);
+            Empty(x, y + 200, "You are not in a clan", clanNpcToken ? "Creating a clan costs 500,000 gold."
+                : "Accept an invitation, or visit a Clan Master to create one for 500,000 gold.");
+            if (clanNpcToken) Caption({x + 26, y + 326, Width - 52, 24}, "Choose a name with 3 to 16 letters or numbers.", muted, DT_CENTER);
         }
-        if (clanNpcToken && Action(click, {x+234,y+250,180,40}, "Create clan", mint))
+        if (clanNpcToken && Action(click, {x + 270, y + 278, 180, 38}, "Create clan", Primary))
             ClanClient::Ask(Op::Create, clanNpcToken);
         return;
     }
@@ -238,73 +293,78 @@ void ClanRoster(int x, int y, bool click)
     {
         int online = 0;
         for (int i = 0; i < clan.count; ++i) online += clan.members[i].online;
+        Rounded({x + 16, y + 92, Width - 32, 56}, cardColor);
+        Rounded({x + 26, y + 100, 40, 40}, trackColor);
         auto badge = ClanClient::Badge(clan.icon);
-        if (badge) UI::ImageRender::Render(badge->sTexture.pcD3DTexture, x+21, y+101, 32, 32, 0, 0, -1, 1.0f);
-        Label({x+66,y+94,260,24}, clan.name, gold, false, true);
-        Label({x+66,y+117,260,22}, FormatString("%d online   /   %d members", online, clan.count), muted);
+        if (badge) UI::ImageRender::Render(badge->sTexture.pcD3DTexture, x + 30, y + 104, 32, 32, 0, 0, -1, 1.0f);
+        Label({x + 78, y + 98, 260, 24}, clan.name, gold, false, true);
+        Caption({x + 78, y + 122, 260, 18}, FormatString("%d of %d members online", online, clan.count));
+        Rounded({x + 16, y + 156, Width - 32, 270}, cardColor);
+        Rounded({x + 16, y + 434, Width - 32, 42}, cardColor);
     }
     if (leader)
     {
-        if (Action(click, {x+363,y+101,122,32}, "Invite player", mint)) ClanClient::Ask(Op::Invite);
-        if (Action(click, {x+491,y+101,137,32}, "Upload emblem")) ClanClient::ChooseEmblem();
+        if (Action(click, {x + 454, y + 105, 112, 30}, "Invite player", Primary)) ClanClient::Ask(Op::Invite);
+        if (Action(click, {x + 574, y + 105, 120, 30}, "Upload emblem")) ClanClient::ChooseEmblem();
     }
-    else if (!click) Label({x+336,y+101,290,32}, FormatString("Leader   %s", clan.leader), gold, true);
-
-    for (int row = 0; row < perPage && page*perPage+row < clan.count; ++row)
+    else if (!click)
     {
-        const auto& member = clan.members[page*perPage+row];
-        const int top = y+144+row*44;
+        Caption({x + 494, y + 98, 200, 18}, "Clan leader", muted, DT_RIGHT);
+        Caption({x + 454, y + 119, 240, 20}, clan.leader, gold, DT_RIGHT);
+    }
+
+    for (int i = 0; i < perPage && page*perPage+i < clan.count; ++i)
+    {
+        const auto& member = clan.members[page*perPage+i];
+        const Rectangle2D row(x + 26, y + 161 + i * 44, Width - 52, 41);
+        const int top = row.iY + 7;
         const bool self = !_stricmp(member.name, UNITDATA->GetName());
-        const bool chief = !_stricmp(member.name, clan.leader);
         if (!click)
         {
-            Fill({x+14,top,Width-28,42}, row%2 ? 0xFF192F40 : 0xFF152838);
-            Portrait(member.job, x+21, top+4);
-            Label({x+66,top,178,22}, member.name, self ? mint : pale);
-            Label({x+66,top+20,175,20}, FormatString("Lv. %d   %s", member.level, chief ? "Leader" : "Member"), chief ? gold : muted);
-            Label({x+242,top,64,42}, member.online ? "Online" : "Offline", member.online ? mint : offlineRed);
+            Row(row, member.online != 0);
+            const bool known = member.job >= 1 && member.job <= 10;
+            Person(row, known ? member.job : 0, member.name,
+                known ? FormatString("Lv. %d   %s", member.level, ClassName(member.job)) : FormatString("Lv. %d", member.level), self);
+            if (!_stricmp(member.name, clan.leader))
+                Pill({x + 262, row.iY + 11, 54, 19}, "Leader", gold, 0xFF1B2530);
+            Status(x + 330, row.iY + 20, member.online != 0);
         }
         if (self)
         {
-            if (!click) Label({x+524,top,102,42}, "You", gold, true);
+            if (!click) Caption({x + 598, top, 88, 26}, "You", gold, DT_CENTER);
             continue;
         }
-        if (Action(click, {x+308,top+6,76,30}, "Whisper")) { Whisper(member.name); return; }
-        Rectangle2D friendBox(x+389,top+6,92,30);
-        if (MANAGEWINDOW->FindFriend(member.name) >= 0 || FriendClient::WaitingFor(member.name))
-        {
-            if (!click) Label(friendBox, FriendClient::WaitingFor(member.name) ? "Pending" : "Friends", mint, true);
-        }
-        else if (Action(click, friendBox, "Add friend")) AddFriend(member.name);
+        if (Action(click, {x + 406, top, 68, 26}, "Whisper")) { Whisper(member.name); return; }
+        Friendship(click, {x + 480, top, 78, 26}, member.name);
         if (leader)
         {
-            if (Action(click, {x+486,top+6,82,30}, "Promote")) ClanClient::Confirm(Op::Transfer, &member);
-            if (Action(click, {x+573,top+6,54,30}, "Kick", coral)) ClanClient::Confirm(Op::Kick, &member);
+            if (Action(click, {x + 564, top, 68, 26}, "Promote")) ClanClient::Confirm(Op::Transfer, &member);
+            if (Action(click, {x + 638, top, 48, 26}, "Kick", Danger)) ClanClient::Confirm(Op::Kick, &member);
         }
-        else if (member.online && Action(click, {x+486,top+6,141,30}, "Invite to party")) Invite(member.name);
+        else if (member.online && Action(click, {x + 564, top, 122, 26}, "Invite to party",
+            !click && !Nearby(member.name) ? Faded : Plain)) Invite(member.name);
     }
-    if (!leader && Action(click, {x+18,y+422,126,30}, "Leave clan", coral)) ClanClient::Confirm(Op::Leave);
-    if (leader && clan.count == 1)
+
+    const bool alone = leader && clan.count == 1;
+    if (!leader)
     {
-        if (clanNpcToken && Action(click, {x+18,y+422,126,30}, "Disband", coral))
-            ClanClient::Confirm(Op::Disband, nullptr, clanNpcToken);
-        if (!clanNpcToken && !click)
-            Label({x+18,y+422,295,30}, "Visit a Clan Master to disband.", muted);
+        if (Action(click, {x + 26, y + 442, 110, 26}, "Leave clan", Danger)) ClanClient::Confirm(Op::Leave);
     }
-    if (leader && !click && (clan.count != 1 || clanNpcToken)) Label({x+166,y+422,296,30}, "Emblem   PNG, JPG or BMP   /   32 x 32", muted);
-    if (pages > 1)
+    else if (alone && clanNpcToken)
     {
-        if (!click) Label({x+506,y+422,84,30}, FormatString("%d / %d", page+1, pages), pale, true);
-        if (page > 0 && Action(click, {x+470,y+422,34,30}, "<")) --page;
-        if (page+1 < pages && Action(click, {x+592,y+422,34,30}, ">")) ++page;
+        if (Action(click, {x + 26, y + 442, 110, 26}, "Disband", Danger)) ClanClient::Confirm(Op::Disband, nullptr, clanNpcToken);
     }
+    else if (!click)
+        Caption({x + 28, y + 434, 420, 42}, alone ? "Visit a Clan Master to disband." : "Emblems can be PNG, JPG or BMP, 32 x 32.");
+    Pager(x, y, pages, click);
 }
 
-void ResourceBar(int x, int y, const CurMax& value, DWORD color)
+void ResourceBar(int x, int y, const char* name, const CurMax& value, DWORD color)
 {
-    Fill({x,y,112,5}, 0xFF0D1925);
+    Caption({x, y - 8, 24, 16}, name);
+    Rounded({x + 26, y - 4, 134, 8}, trackColor);
     if (value.sMax > 0 && value.sCur > 0)
-        Fill({x,y,min(112, 112 * value.sCur / value.sMax),5}, color);
+        Fill({x + 28, y - 2, min(130, 130 * value.sCur / value.sMax), 4}, color);
 }
 
 void PartyRoster(int x, int y, bool click)
@@ -314,52 +374,85 @@ void PartyRoster(int x, int y, bool click)
     {
         if (!click)
         {
-            Label({x,y+171,Width,34}, "You are playing solo", pale, true, true);
-            Label({x,y+207,Width,30}, "Invite a nearby player from Friends or look for a group.", muted, true);
+            Rounded({x + 16, y + 92, Width - 32, 384}, cardColor);
+            Empty(x, y + 200, "You are playing solo", "Invite a nearby player from Friends or look for a group.");
         }
-        if (Action(click, {x+244,y+255,160,36}, "Open Party Finder", mint)) AutoPlay::OpenFinder();
+        if (Action(click, {x + 270, y + 278, 180, 38}, "Open Party Finder", Primary)) AutoPlay::OpenFinder();
         return;
     }
     const bool leader = party.saMembers[0].sData.iID == UNITDATA->iID;
     if (!click)
     {
-        Label({x+22,y+89,260,30}, FormatString("%d / %d members     %s", party.iMembersCount,
-            MAX_PARTY_MEMBERS, GetPartyMode(party.eMode)), gold);
-        Label({x+286,y+89,112,30}, "HP / MP", muted, true);
+        Card({x + 16, y + 92, Width - 32, 334}, GetPartyMode(party.eMode),
+            FormatString("%d of %d members", party.iMembersCount, MAX_PARTY_MEMBERS));
+        Rounded({x + 16, y + 434, Width - 32, 42}, cardColor);
     }
-    for (int i = 0; i < party.iMembersCount && i < MAX_PARTY_MEMBERS; ++i)
+    for (int i = 0; i < MAX_PARTY_MEMBERS; ++i)
     {
+        const Rectangle2D row(x + 26, y + 126 + i * 49, Width - 52, 45);
+        if (i >= party.iMembersCount)
+        {
+            if (click) break;
+            Rounded(row, 0xFF122230);
+            Caption(row, "Open slot", 0xFF7F96A4, DT_CENTER);
+            continue;
+        }
         const auto& member = party.saMembers[i];
         const auto& data = member.sData;
         const bool self = data.iID == UNITDATA->iID;
-        const int top = y + 120 + i * 49;
+        const int top = row.iY + 9;
         if (!click)
         {
-            Fill({x+14,top,Width-28,47}, self ? 0xFF204144 : i % 2 ? 0xFF192F40 : 0xFF152838);
-            Portrait(member.cCharacterClass, x+22, top+6);
-            Label({x+66,top+2,145,22}, member.szCharacterName, self ? mint : pale);
-            const char* job = GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)member.cCharacterClass));
-            Label({x+66,top+23,145,21}, FormatString("Lv. %d   %s", data.sLevel, job), muted);
-            Label({x+210,top,70,47}, i == 0 ? "Leader" : self ? "You" : "", gold, true);
-            ResourceBar(x+286,top+15,data.sHP,0xFFED8479);
-            ResourceBar(x+286,top+26,data.sMP,0xFF77BBEF);
+            Row(row, self);
+            Person(row, member.cCharacterClass, member.szCharacterName,
+                FormatString("Lv. %d   %s", data.sLevel, ClassName(member.cCharacterClass)), self);
+            if (i == 0) Pill({x + 216, row.iY + 13, 54, 19}, "Leader", gold, 0xFF1B2530);
+            ResourceBar(x + 284, row.iY + 14, "HP", data.sHP, 0xFFED8479);
+            ResourceBar(x + 284, row.iY + 31, "MP", data.sMP, 0xFF77BBEF);
         }
-        if (self) continue;
-        if (leader)
+        if (self)
         {
-            if (Action(click, {x+414,top+8,120,31}, "Make leader")) PARTYWINDOW->ConfirmAction(PARTYACTION_Delegate, i);
-            if (Action(click, {x+540,top+8,86,31}, "Kick", coral)) PARTYWINDOW->ConfirmAction(PARTYACTION_Kick, i);
+            if (!click) Caption({x + 598, top, 88, 27}, "You", gold, DT_CENTER);
+            continue;
         }
-        else if (Action(click, {x+522,top+8,104,31}, "Whisper"))
+        if (Action(click, {x + (leader ? 462 : 618), top, 68, 27}, "Whisper"))
+        {
             Whisper(member.szCharacterName);
+            return;
+        }
+        if (!leader) continue;
+        if (Action(click, {x + 536, top, 92, 27}, "Make leader")) PARTYWINDOW->ConfirmAction(PARTYACTION_Delegate, i);
+        if (Action(click, {x + 634, top, 52, 27}, "Kick", Danger)) PARTYWINDOW->ConfirmAction(PARTYACTION_Kick, i);
     }
-    if (Action(click, {x+16,y+422,124,30}, "Party Finder", mint)) AutoPlay::OpenFinder();
+    if (Action(click, {x + 26, y + 442, 110, 26}, "Party Finder", Primary)) AutoPlay::OpenFinder();
     if (leader)
     {
-        if (Action(click, {x+150,y+422,132,30}, "Change mode")) PARTYWINDOW->ConfirmAction(PARTYACTION_ChangeMode);
-        if (Action(click, {x+380,y+422,118,30}, "Disband", coral)) PARTYWINDOW->ConfirmAction(PARTYACTION_DisbandParty);
+        if (Action(click, {x + 144, y + 442, 110, 26}, "Change mode")) PARTYWINDOW->ConfirmAction(PARTYACTION_ChangeMode);
+        if (Action(click, {x + 466, y + 442, 110, 26}, "Disband", Danger)) PARTYWINDOW->ConfirmAction(PARTYACTION_DisbandParty);
     }
-    if (Action(click, {x+508,y+422,118,30}, "Leave party", coral)) PARTYWINDOW->ConfirmAction(PARTYACTION_Leave);
+    if (Action(click, {x + 584, y + 442, 110, 26}, "Leave party", Danger)) PARTYWINDOW->ConfirmAction(PARTYACTION_Leave);
+}
+
+// Friends online, party size and clan members online. Empty when there is nothing to count.
+const char* TabCount(int i)
+{
+    int count = 0;
+    if (i == Party)
+    {
+        count = PARTYHANDLER->GetPartyData().iMembersCount;
+        return count > 0 ? FormatString("%d/%d", count, MAX_PARTY_MEMBERS) : "";
+    }
+    if (i == Friends)
+    {
+        for (int k = 0; k < MAX_FRIENDS; ++k)
+            if (*MANAGEWINDOW->FriendName(k) && MANAGEWINDOW->baFriendStatus[k]) ++count;
+    }
+    else if (i == Clan && ClanClient::Loaded() && ClanClient::Members().clan)
+    {
+        const auto& clan = ClanClient::Members();
+        for (int k = 0; k < clan.count; ++k) if (clan.members[k].online) ++count;
+    }
+    return count ? FormatString("%d", count) : "";
 }
 
 void Panel(bool click)
@@ -368,27 +461,37 @@ void Panel(bool click)
     const int x = box.iX, y = box.iY;
     if (!click)
     {
-        Fill({x+4,y+5,Width,Height}, 0x80000000);
-        Fill(box, 0xFFAD8A52);
-        Fill({x+1,y+1,Width-2,Height-2}, 0xFC101E2B);
-        Fill({x+2,y+2,Width-4,40}, 0xFF162C3A);
-        Label({x+18,y+5,245,32}, "FRIENDS & PARTY", gold, false, true);
-        Label({x+478,y+5,122,32}, "D   /   Esc", muted, true);
-        Fill({x+14,y+414,Width-28,1}, 0xFF304A5B);
+        Frame(box, 78);
+        Label({x + 18, y + 7, 100, 30}, "SOCIAL", gold, false, true);
+        Caption({x + Width - 202, y + 8, 152, 30}, "D or Esc to close", muted, DT_RIGHT);
+        Chip(CloseButton(box), "X", false);
     }
-    if (Action(click, {x+Width-41,y+10,25,24}, "X")) { Close(); return; }
+    else if (Hover(CloseButton(box))) { Close(); return; }
+    else if (Hover({x, y, Width, 44}))
+    {
+        dragging = true;
+        dragX = MOUSEHANDLER->GetPosition()->iX - x;
+        dragY = MOUSEHANDLER->GetPosition()->iY - y;
+        return;
+    }
     const char* titles[] = {"Friends", "Party", "Recent", "Clan"};
+    const int width = (Width - 32) / _countof(titles);
     for (int i = 0; i < _countof(titles); ++i)
     {
-        Rectangle2D button(x+14+i*156,y+51,152,34);
-        if (Action(click, button, titles[i], tab == i ? mint : pale))
+        const Rectangle2D button(x + 16 + i * width, y + 46, width, 34);
+        if (!click)
+        {
+            TabButton(button, titles[i], tab == i);
+            const char* count = TabCount(i);
+            if (*count) Pill({button.iX + width / 2 + 34, button.iY + 8, 30, 18}, count, 0xFF2A8F78, 0xFFEFFFF8);
+        }
+        else if (Hover(button))
         {
             tab = static_cast<Tab>(i);
             if (tab != Clan) clanNpcToken = 0;
             page = 0;
             return;
         }
-        if (!click && tab == i) Fill({button.iX,button.iY+32,button.iWidth,2}, mint);
     }
     if (tab == Party) PartyRoster(x, y, click);
     else if (tab == Clan) ClanRoster(x, y, click);
@@ -427,6 +530,12 @@ void AddFriend(const char* name)
 
 void Render()
 {
+    dragging = dragging && open && Available() && MouseDown();
+    if (dragging)
+    {
+        panelX = max(0, MOUSEHANDLER->GetPosition()->iX - dragX);
+        panelY = max(0, MOUSEHANDLER->GetPosition()->iY - dragY);
+    }
     if (open && Available()) Panel(false);
 }
 

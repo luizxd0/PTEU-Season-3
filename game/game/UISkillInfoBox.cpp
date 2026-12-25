@@ -55,8 +55,30 @@ BOOL SkillInfoBox::CanPrepareShowSkill( Skill * psSkill, Rectangle2D sBox )
 	return bRet;
 }
 
+/// <summary>
+/// Run the tooltip code for a skill and collect its stat lines instead of showing them.
+/// Lines below a "... Chain (Lv. n)" title go to pChainLines. Other titled sections,
+/// such as charging, poison or pet settings, are left out.
+/// </summary>
+SkillInfoBox::SkillLines SkillInfoBox::DescribeSkill( int iSkillID, int iSkillLevelZeroBased, SkillLines * pChainLines )
+{
+	SkillLines vLines;
+	bDescribing = TRUE;
+	pDescribeLines = &vLines;
+	pDescribeChainLines = pChainLines;
+
+	SKILLMANAGERHANDLER->AddSkillInfoToBox( iSkillID, iSkillLevelZeroBased );
+
+	bDescribing = FALSE;
+	pDescribeLines = pDescribeChainLines = nullptr;
+	return vLines;
+}
+
 void SkillInfoBox::AddSkillElement( EElementID eElementID )
 {
+	if ( bDescribing )
+		return;
+
 	switch ( eElementID )
 	{
 		case EElementID::Organic:
@@ -74,6 +96,20 @@ void SkillInfoBox::AddSkillElement( EElementID eElementID )
 
 UI::Text_ptr SkillInfoBox::AddString( int iSide, const std::string & strString, DWORD dwColor, BOOL bBold, EAlign eAlign )
 {
+	if ( bDescribing )
+	{
+		if ( iSide == 0 && bBold )
+			pDescribeLines = strString.find( " Chain (Lv" ) != std::string::npos ? pDescribeChainLines : nullptr;
+		else if ( pDescribeLines )
+		{
+			if ( iSide == 0 && strString != "\n" )
+				pDescribeLines->push_back( { strString, "" } );
+			else if ( iSide == 1 && !pDescribeLines->empty() )
+				pDescribeLines->back().second = strString;
+		}
+		return nullptr;
+	}
+
 	switch( iSide )
 	{
 		case 0: //Left Side

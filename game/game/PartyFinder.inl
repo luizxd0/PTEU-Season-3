@@ -45,16 +45,13 @@ void FinderPanel(bool click)
         if (!click)
         {
             if (enabled) Button(r, title, primary, primary ? mint : pale);
-            else { Fill(r, 0xFF192D3A); Label(r, title, 0xFF889BA7, true); }
+            else { Rounded(r, 0xFF192D3A); Label(r, title, 0xFF889BA7, true); }
         }
         return click && enabled && Hover(r);
     };
     if (!click)
     {
-        Fill({x+4,y+5,Width,456}, 0x80000000);
-        Fill(box, 0xFFAD8A52);
-        Fill({x+1,y+1,Width-2,454}, 0xFC101E2B);
-        Fill({x+2,y+2,Width-4,40}, 0xFF162C3A);
+        Frame(box, 42);
         Label({x+18,y+5,180,32}, "PARTY FINDER", gold, false, true);
         Label({x+200,y+5,350,32}, "Party requests require a level gap of 10 or less.", muted);
         Label({x+22,y+47,172,26}, "PLAYER", gold);
@@ -82,7 +79,7 @@ void FinderPanel(bool click)
         const bool sent = finder.target == row.id && TICKCOUNT - finder.sent < 5000;
         if (!click)
         {
-            Fill({x+14,top,Width-28,42}, self ? 0xFF204144 : i % 2 ? 0xFF192F40 : 0xFF152838);
+            Rounded({x+14,top,Width-28,42}, self ? 0xFF1C3F43 : Hover({x+14,top,Width-28,42}) ? rowHover : rowColor);
             const char* job = GetCharacterClassStringByFlag(CharacterClassToClassFlag((ECharacterClass)row.job));
             Portrait(row.job, x+20, top+4);
             Label({x+62,top,132,42}, row.name, self ? mint : pale);

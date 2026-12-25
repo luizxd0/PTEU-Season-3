@@ -2328,6 +2328,46 @@ static BOOL __fastcall PlaceBagItem(CGameInventory* inventory, void*, ItemData* 
 	return inventory == CGameInventory::GetInstance() && AutoPlay::PlaceOnOtherPage(item);
 }
 
+// Tints the cells behind an item with its rarity color. Common items stay plain.
+static void DrawRarity(const ItemData& item, int x, int y, int width, int height)
+{
+	const int rarity = (int)item.sItem.eRarity;
+	if (rarity < (int)EItemRarity::UNCOMMON || rarity >= _countof(rarityColors)) return;
+	const RGB& color = rarityColors[rarity];
+	ITEMHANDLER->DrawColorBox(D3DCOLOR_ARGB(0xE0, color.red, color.green, color.blue), x, y, width, height);
+}
+
+// Replaces the last background sprite of the inventory. The hover and "cannot use"
+// boxes and the items are drawn after it, so they all stay on top of the tint.
+static void __cdecl DrawInventoryRarity(int x, int y, int texture, int sourceX, int sourceY, int width, int height, int)
+{
+	ITEMHANDLER->DrawSprite(x, y, texture, sourceX, sourceY, width, height);
+
+	auto* inventory = CGameInventory::GetInstance();
+	const ItemData* items = inventory->saInventoryItems;
+	const bool costume = *(BOOL*)((DWORD)inventory + 0x39BF8) != 0; // Costume shown instead of weapons and armor
+	const int slide = 0x100 - WINDOW_YINVENTORYMOVE;
+
+	for (int i = 0; i < INVENTORY_DATACOUNT; ++i)
+		if (items[i].bValid && items[i].iItemSlot == ITEMSLOT_None)
+			DrawRarity(items[i], items[i].sPosition.iX, items[i].sPosition.iY + slide, items[i].iWidth, items[i].iHeight);
+
+	// A slot box holds left, top, right and bottom. Its item index starts at 1.
+	for (int slot = ITEMSLOT_RightHand; slot <= ITEMSLOT_Costume; ++slot)
+	{
+		if (slot >= ITEMSLOT_PotionOne && slot <= ITEMSLOT_PotionThree) continue;
+		if (costume ? slot <= ITEMSLOT_Armor : slot == ITEMSLOT_Costume) continue;
+		const auto& place = INVENTORYITEMSLOT[slot - 1];
+		if (place.iItemIndex < 1 || place.iItemIndex > INVENTORY_DATACOUNT) continue;
+		const auto& item = items[place.iItemIndex - 1];
+		if (!item.bValid) continue;
+		// Fill the painted slot exactly. Its frame does not quite match the native boxes.
+		const bool large = slot <= ITEMSLOT_Armor || slot == ITEMSLOT_Costume;
+		const int left = place.sBox.iX - (large ? 0 : 1), top = place.sBox.iY + (large ? 4 : -1);
+		DrawRarity(item, left, top + slide, place.sBox.iWidth - left + 1, place.sBox.iHeight - top + 1);
+	}
+}
+
 void PatchBytes(DWORD p_Address, std::vector<BYTE> bytes)
 {
 	DWORD l_OldFlags;
@@ -2511,6 +2551,7 @@ BOOL APIENTRY DllMain( HMODULE hModule, DWORD  ul_reason_for_call, LPVOID lpRese
 		PatchCallToFunction(0x004BB3AA, (DWORD)PlaceBagItem);
 		PatchCallToFunction(0x004B9F29, (DWORD)PlaceBagItem);
 		PatchCallToFunction(0x004BA00C, (DWORD)PlaceBagItem);
+		PatchCallToFunction(0x004B6DED, (DWORD)DrawInventoryRarity);
 
 		//Patch SetTransItem to give us more control
 		PatchCallToThisFunction(0x0062D482, (DWORD)CustomSetTransItem);

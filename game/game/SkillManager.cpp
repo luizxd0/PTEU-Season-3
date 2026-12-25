@@ -115,6 +115,7 @@ BOOL SkillManager::IsActiveSkill( ESkillID eSkillID )
 		case SKILLID_ShadowMaster:
 
 			//Atalanta
+		case SKILLID_Farina:
 		case SKILLID_BiggerSpear:
 		case SKILLID_WindJavelin:
 		case SKILLID_FireJavelin:
@@ -317,7 +318,6 @@ BOOL SkillManager::IsBuffSkill( ESkillID eSkillID )
 		case SKILLID_Vague:
 
 			//Atalanta
-		case SKILLID_Farina:
 		case SKILLID_Windy:
 		case SKILLID_TriumphofValhalla:
 		case SKILLID_HallofValhalla:
@@ -4487,7 +4487,7 @@ void SkillManager::AddSkillBoxInfoRange ( const char * pszLabel, const char * ps
 	//don't display skill value if it's 0
 	if ( value == 0 )
 	{
-		if ( GM_MODE )
+		if ( GM_MODE && !SKILLINFOBOX->IsDescribing() )
 		{
 			char hexString[16];
 			itoa ( iSkillArrayPointerID, hexString, 16 );
@@ -6654,6 +6654,8 @@ BOOL SkillManager::AddSkillInfoToBox_ATA ( int iSkillID, int iSkillLevelZeroBase
 		AddSkillBoxInfo ( "Stun Damage:", "%d%%", Atalanta_ShieldStrike_StunDamage, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Stun Chance:", "%d%%", Atalanta_ShieldStrike_StunChance, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Stun Duration: ", "%ds", Atalanta_ShieldStrike_StunDurationSec, iSkillLevelZeroBased);
+		AddSkillBoxInfo ( "Attack Range:", "160" ); //fixed in ASM (0x00413221)
+		AddSkillBoxInfo ( "Attack Width:", "100" );
 		break;
 	}
 
@@ -6691,7 +6693,8 @@ BOOL SkillManager::AddSkillInfoToBox_ATA ( int iSkillID, int iSkillLevelZeroBase
 
 		AddSkillBoxInfo ( "Absorb Life:", "%d%%", Atalanta_SoulSucker_LifeAbsorb, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Max HP Absorb:", "%d", Atalanta_SoulSucker_LifeAbsorbCap_New, iSkillLevelZeroBased );
-		AddSkillBoxInfoRange ( "Radius:", "%d", Atalanta_SoulSucker_Range_New, iSkillLevelZeroBased );
+		AddSkillBoxInfo ( "Attack Range:", "200" ); //fixed in ASM (0x00413663)
+		AddSkillBoxInfo ( "Attack Width:", "60" );
 		break;
 	}
 
@@ -6749,6 +6752,8 @@ BOOL SkillManager::AddSkillInfoToBox_ATA ( int iSkillID, int iSkillLevelZeroBase
 	case SKILLID_StormJavelin:
 	{
 		AddSkillBoxInfo ( "Attack Power Boost:", "%d%%", Atalanta_StormJavelin_DMGBoost, iSkillLevelZeroBased );
+		AddSkillBoxInfo ( "Attack Range:", "340" ); //fixed in ASM (0x00413B0B)
+		AddSkillBoxInfo ( "Attack Width:", "60" );
 
 		const int windJavelinLevel = GetLevelSkill ( ESkillID::SKILLID_WindJavelin);
 		if ( windJavelinLevel > 0 )
@@ -7059,7 +7064,8 @@ BOOL SkillManager::AddSkillInfoToBox_MGS ( int iSkillID, int iSkillLevelZeroBase
 		AddSkillElement ( EElementID::Fire );
 
 		AddSkillBoxInfo ( "Attack Power Boost:", "%d%%", Magician_FlameWave_DMGBoost, iSkillLevelZeroBased );
-		AddSkillBoxInfoRange ( "Radius:", "%d", Magician_FlameWave_Area, iSkillLevelZeroBased );
+		AddSkillBoxInfoRange ( "Attack Range:", "%d", Magician_FlameWave_Area, iSkillLevelZeroBased );
+		AddSkillBoxInfo ( "Attack Width:", "120" ); //fixed in ASM (0x00426269)
 
 		AddSkillBoxInfo ( "Burn Damage (% of AP):", "%d%%", Magician_FlameWave_BurningDamagePercent, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Burn Chance:", "%d%%", Magician_FlameWave_BurningChance, iSkillLevelZeroBased );
@@ -7174,7 +7180,7 @@ BOOL SkillManager::AddSkillInfoToBox_PRS ( int iSkillID, int iSkillLevelZeroBase
 	{
 		AddSkillBoxInfoDual ( "Attack Power Boost:", "%d%% + %d", Priestess_DivineLightning_DamageBoost, Priestess_DivineLightning_Damage_New, iSkillLevelZeroBased );
 		AddSkillBoxInfo ( "Number of Bolts:", "%d", Priestess_DivineLightning_NumOfBolts, iSkillLevelZeroBased );
-		//AddSkillBoxInfo("Attack Range:", "180", iSkillLevelZeroBased); // Can we add a text line with a flat value? As the attack range always remains 180.
+		AddSkillBoxInfoRange ( "Radius:", "%d", Priestess_DivineLightning_ATKRadius_New, iSkillLevelZeroBased );
 		break;
 	}
 
@@ -7247,6 +7253,7 @@ BOOL SkillManager::AddSkillInfoToBox_PRS ( int iSkillID, int iSkillLevelZeroBase
 
 		AddSkillBoxInfo ( "Attack Power Boost:", "%d%%", Priestess_GlacialSpike_DamageBoost, iSkillLevelZeroBased );
 		AddSkillBoxInfoRange ( "Attack Range:", "%d", Priestess_GlacialSpike_ATKRange, iSkillLevelZeroBased );
+		AddSkillBoxInfo ( "Attack Width:", "100" ); //fixed in ASM (0x00426C10)
 
 		AddSkillBoxGroupTitle ( "Freeze attack", TEXTCOLOR_SKILLCHAIN, EElementID::Ice );
 		AddChainSkillBoxInfo ( "Freeze Damage (% of AP):", "%d%%", Priestess_GlacialSpike_FreezePercentOfAP_New, iSkillLevelZeroBased);

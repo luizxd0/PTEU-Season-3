@@ -12,6 +12,7 @@
 
 extern DropItemView saItemsStage[1024];
 BOOL __cdecl OpenPlaySkill(Skill* skill);
+bool __cdecl PlaySkillAttack(Skill* skill, UnitData* target);
 void CloseDropItemView(DropItemView* item);
 
 namespace AutoPlay
@@ -46,72 +47,95 @@ namespace Engine
 }
 
 enum Role { Single, Area };
-struct AreaSkill
-{
-    ESkillID id;
-    ESkillArrayPointer radius;
-    bool self;
-};
+const int MaxBuffSlots = sizeof(UseSkill::saUseSkill) / sizeof(Skill);
 
-// Only expose repeatable attack skills. Several classes have passive, ground
-// or party skills which cannot be driven by a normal targeted attack.
-const AreaSkill areas[] = {
-    { SKILLID_Tornado, Pikeman_Tornado_Range, true },
-    { SKILLID_CycloneStrike, Fighter_CycloneStrike_Range, true },
-    { SKILLID_MechanicBomb, Mech_MechanicBomb_Area, false },
-    { SKILLID_Spark, Mech_Spark_Area, false },
-    { SKILLID_ArrowofRage, Archer_ArrowofRage_Area, false },
-    { SKILLID_BombShot, Archer_BombShot_Area, false },
-    { SKILLID_LightningJavelin, Atalanta_LightningJavelin_Radius_New, false },
-    { SKILLID_Brandish, Knight_Brandish_Area, true },
-    { SKILLID_FireBall, Magician_FireBall_Area, false },
-    { SKILLID_Watornado, Magician_Watornado_Area, false },
-    { SKILLID_Diastrophism, Magician_Diastrophism_Area, true },
-    { SKILLID_DivineLightning, Priestess_DivineLightning_ATKRadius_New, true },
-    { SKILLID_GustSlash, Assassin_GustSlash_Area, false },
-    { SKILLID_SpiritualFlare, Shaman_SpiritualFlare_Range, false }
-};
-const ESkillID singles[] = {
-    SKILLID_PreciseHit, SKILLID_JumpingCrash, SKILLID_Expansion, SKILLID_ChainLance, SKILLID_ShadowMaster,
-    SKILLID_DoubleImpact, SKILLID_TripleImpact, SKILLID_BrutalSwing, SKILLID_AvengingCrash, SKILLID_Destroyer,
-    SKILLID_GreatSmash, SKILLID_GrandSmash, SKILLID_WindArrow, SKILLID_PerfectAim, SKILLID_Avalanche,
-    SKILLID_Farina, SKILLID_BiggerSpear, SKILLID_FireJavelin, SKILLID_SplitJavelin, SKILLID_Vengeance,
-    SKILLID_DoubleCrash, SKILLID_GrandCross, SKILLID_DivinePiercing, SKILLID_FireBolt, SKILLID_DeathRay,
-    SKILLID_HolyBolt, SKILLID_MultiSpark, SKILLID_VigorBall, SKILLID_Stinger, SKILLID_RunningHit,
-    SKILLID_SoreBlade, SKILLID_DarkBolt, SKILLID_Scratch, SKILLID_Judgement
-};
-const ESkillID buffs[] = {
-    SKILLID_Vague, SKILLID_ConcentrationSA, SKILLID_PhysicalAbsorb, SKILLID_Maximize,
-    SKILLID_ForceofNature, SKILLID_Windy, SKILLID_HolyBody, SKILLID_DrasticSpirit,
-    SKILLID_Zenith, SKILLID_EnchantWeapon, SKILLID_EnergyShield, SKILLID_SpiritElemental,
-    SKILLID_DancingSword, SKILLID_FireElemental, SKILLID_WizardTrance,
-    SKILLID_HolyReflection, SKILLID_Inpes, SKILLID_AdventMigal
-};
-const int MaxBuffSlots = _countof(buffs);
-
-const AreaSkill* AreaInfo(DWORD id)
+struct SkillProfile
 {
-    for (const auto& area : areas)
-        if (area.id == id) return &area;
-    return nullptr;
+    SkillTraits traits;
+    SkillDamage damage;
+    SkillUse use = SkillUse::None;
+    int level = 0;
+    DWORD updated = 0;
+};
+std::map<DWORD, SkillProfile> skillProfiles;
+
+// The tooltip does not say how often these strike in one cast, as that is part
+// of the attack animation. A skill missing here still works and counts as one hit.
+void ReadStrikes(int id, SkillDamage& damage)
+{
+    switch (id)
+    {
+        case SKILLID_PreciseHit: damage.hits = 2; damage.base = 2; break; // Doubles attack power
+        case SKILLID_VigorBall: damage.hits = 2; damage.base = 0; break;  // Boost replaces attack power
+        case SKILLID_ChainLance: case SKILLID_Destroyer: damage.hits = 3; break;
+        case SKILLID_DoubleImpact: case SKILLID_BoneCrash: case SKILLID_AvengingCrash:
+        case SKILLID_GrandSmash: case SKILLID_Vengeance: case SKILLID_DoubleCrash:
+        case SKILLID_GrandCross: case SKILLID_Meteorite: case SKILLID_RunningHit:
+        case SKILLID_SoreBlade: case SKILLID_GustSlash: case SKILLID_Cripple:
+        case SKILLID_NinjaShadow: case SKILLID_DarkWave: case SKILLID_Scratch: damage.hits = 2; break;
+    }
+}
+
+// Every skill is recognized from the data the game already has, so skills
+// added or changed on the server need no list here. Refreshed regularly as the
+// values arrive after login and can be reloaded.
+const SkillProfile& ProfileOf(const Skill& skill)
+{
+    auto& profile = skillProfiles[skill.iID];
+    if (profile.level == skill.iLevel && TICKCOUNT - profile.updated < 1000) return profile;
+
+    const auto id = (ESkillID)skill.iID;
+    const int type = skill.sSkillInfo.eSkillType;
+    SkillTraits traits;
+    traits.passive = type == SKILLTYPE_Passive || SKILLMANAGERHANDLER->IsPassiveSkill(id);
+    traits.targeted = (type & SKILLTYPE_Left) != 0;
+    traits.timerIcon = skill.szIconName[0] != 0;
+    traits.buff = SKILLMANAGERHANDLER->IsBuffSkill(id) != FALSE;
+    traits.debuff = SKILLMANAGERHANDLER->IsDebuffSkill(id) != FALSE;
+    traits.summon = SKILLMANAGERHANDLER->IsSummonSkill(id) != FALSE;
+    SkillDamage damage;
+    UI::SkillInfoBox::SkillLines chained;
+    for (const auto& line : SKILLINFOBOX->DescribeSkill(id, skill.iLevel - 1, &chained))
+    {
+        traits.ReadLine(line.first.c_str(), line.second.c_str());
+        damage.ReadLine(line.first.c_str(), line.second.c_str(), false);
+    }
+    for (const auto& line : chained)
+        damage.ReadLine(line.first.c_str(), line.second.c_str(), true);
+    ReadStrikes(skill.iID, damage);
+
+    profile.traits = traits;
+    profile.damage = damage;
+    profile.use = Classify(traits);
+    profile.level = skill.iLevel;
+    profile.updated = TICKCOUNT;
+    return profile;
+}
+
+SkillUse UseOf(const Skill& skill)
+{
+    if (!skill.iID || skill.iLevel < 1 || skill.iLevel > 10 || SKILLDATAHANDLER->IsSkillLocked(skill.iID))
+        return SkillUse::None;
+    return ProfileOf(skill).use;
 }
 
 bool Eligible(const Skill& skill, Role role)
 {
-    if (skill.iLevel < 1 || skill.iLevel > 10 || SKILLDATAHANDLER->IsSkillLocked(skill.iID))
-        return false;
-    if (role == Area) return AreaInfo(skill.iID) != nullptr;
-    if (role == Single)
-    {
-        for (auto id : singles) if (skill.iID == id) return true;
-    }
-    return false;
+    return UseOf(skill) == (role == Area ? SkillUse::Area : SkillUse::Single);
 }
 
-bool EligibleBuff(const Skill& skill)
+bool EligibleBuff(const Skill& skill) { return UseOf(skill) == SkillUse::Buff; }
+
+// These need a target but strike around the caster. This only affects how
+// many monsters are counted. Any other targeted skill strikes around its target.
+bool StrikesAroundCaster(const Skill& skill)
 {
-    if (skill.iLevel < 1 || skill.iLevel > 10 || SKILLDATAHANDLER->IsSkillLocked(skill.iID)) return false;
-    for (auto id : buffs) if (skill.iID == id) return true;
+    if (!ProfileOf(skill).traits.targeted) return true;
+    switch (skill.iID)
+    {
+        case SKILLID_Tornado: case SKILLID_CycloneStrike: case SKILLID_Brandish:
+        case SKILLID_Diastrophism: case SKILLID_DivineLightning: return true;
+    }
     return false;
 }
 
@@ -135,7 +159,7 @@ struct Settings
     int gold = 1, items = 0, bosses = 0;
     int autoAccept = 0, autoInvite = 0;
     int potionMask = 0, limits[PotionKinds] = {}; // Zero limit means unlimited.
-    int skills[2] = { -1, -1 }; // -1 selects the first learned attack skill.
+    int skills[2] = { -1, -1 }; // -1 selects a learned attack skill.
     int buffSkills[MaxBuffSlots] = {};
     char section[80] = {};
 
@@ -182,12 +206,34 @@ struct Settings
                 field(FormatString("Buff%d", i + 1), buffSkills[i], 0, INT_MAX);
     }
 
-    Skill* Selected(Role role) const
+    bool Auto(Role role) const { return skills[role] == -1; }
+
+    // The chosen skill. Auto finds the one dealing the most damage per cast,
+    // optionally among those that can be used right now.
+    Skill* Selected(Role role, bool (*usable)(Skill*) = nullptr) const
     {
+        Skill* best = nullptr;
+        double bestScore = 0;
+        const auto& unit = UNITDATA->sCharacterData;
+        const double attackPower = max(1.0, (double(unit.iMinDamage) + unit.iMaxDamage) / 2);
         for (auto& skill : USESKILLS.saUseSkill)
-            if ((skills[role] == -1 || skills[role] == skill.iID) && Eligible(skill, role))
-                return &skill;
-        return nullptr;
+        {
+            if (!Eligible(skill, role)) continue;
+            if (!Auto(role))
+            {
+                if (skills[role] == skill.iID) return &skill;
+                continue;
+            }
+            if (usable && !usable(&skill)) continue;
+            // Stuns and slows that deal no damage only serve when nothing else is learned.
+            const auto& profile = ProfileOf(skill);
+            const double score = profile.damage.PerCast(attackPower) +
+                (profile.traits.targeted && !profile.traits.debuff ? 0.01 : 0);
+            if (best && score <= bestScore) continue;
+            best = &skill;
+            bestScore = score;
+        }
+        return best;
     }
 
     Skill* SelectedBuff(int slot) const
@@ -206,7 +252,7 @@ struct Settings
 
     void Cycle(Role role, int step)
     {
-        int choices[22] = { 0, -1 };
+        int choices[MaxBuffSlots + 2] = { 0, -1 };
         int count = 2, index = skills[role] == -1 ? 1 : 0;
         for (auto& skill : USESKILLS.saUseSkill)
         {
@@ -230,14 +276,6 @@ struct Settings
             if (!buffSkills[i]) { buffSkills[i] = id; return; }
     }
 
-    void MoveBuff(int id, int direction)
-    {
-        int position = BuffPosition(id);
-        if (position < 0) return;
-        int next = position + direction;
-        if (next < 0 || next >= MaxBuffSlots || !buffSkills[next]) return;
-        std::swap(buffSkills[position], buffSkills[next]);
-    }
 } config;
 
 struct Session
@@ -245,7 +283,8 @@ struct Session
     bool running = false, returning = false, manualWalk = false;
     int map = -1, player = 0, target = 0, skipped = 0;
     DWORD started = 0, lastTick = 0, lastPotion = 0, lastBuff = 0, skipTime = 0, cleanup = 0;
-    DWORD lastBuffAttempt[MaxBuffSlots] = {};
+    std::map<DWORD, DWORD> lastBuffAttempt; // By skill, as the order can change
+    DWORD lastAreaCast = 0, areaCastDelay = 0;
     Point3D origin;
     Progress progress;
     Skill* skill = nullptr;
@@ -575,18 +614,28 @@ UnitData* Target(DWORD now)
 
 int CountHits(Skill& skill, UnitData& target)
 {
-    const auto& area = *AreaInfo(skill.iID);
-    int range = SKILLMANAGERHANDLER->GetSkillIntValue(area.radius, skill.iLevel - 1);
-    if (skill.iID == SKILLID_Tornado)
-        range = SKILLMANAGERHANDLER->GetSkillRange(&skill) >> 8;
+    const auto& traits = ProfileOf(skill).traits;
+    const auto& self = UNITDATA->sPosition;
+    const bool line = traits.width > 0;
+    int range = traits.radius;
+    if (line)
+    {
+        if (traits.range) range = traits.range;
+        else if (traits.addRange) range = UNITDATA->sCharacterData.iAttackRange + traits.addRange;
+    }
+    else if (StrikesAroundCaster(skill)) // Includes bonuses from masteries.
+        range = max(range, SKILLMANAGERHANDLER->GetSkillRange(&skill) >> 8);
     if (range <= 0 || range > 4096) return 0;
-    const auto& center = area.self ? UNITDATA->sPosition : target.sPosition;
+    // Sword of Justice and Spiritual Flare only have a size of 1 in SkillData.
+    if (range < 20) range = 100;
+    const auto& center = line || StrikesAroundCaster(skill) ? self : target.sPosition;
     if (DistanceSquared(center, target.sPosition) > range * range) return 0;
     int count = 0;
     for (int i = 0; i < MAX_UNITS; ++i)
     {
         auto& unit = UNITGAME->pcaUnitData[i];
-        if (Monster(unit) && DistanceSquared(center, unit.sPosition) <= range * range)
+        if (Monster(unit) && (line ? InLine(self, target.sPosition, unit.sPosition, range, traits.width) :
+            DistanceSquared(center, unit.sPosition) <= range * range))
             if (++count >= config.threshold) break;
     }
     return count;
@@ -604,6 +653,31 @@ bool Ready(Skill* skill)
     if (CHARACTERGAME->GetCurrentSP() < info.iaSkillUseStamina[0] + level * info.iaSkillUseStamina[1])
         return false;
     return SKILLMANAGERHANDLER->CanUseSkill(skill) && Engine::Available(skill);
+}
+
+bool Swinging()
+{
+    const auto type = UNITDATA->psModelAnimation->iType;
+    return type == ANIMATIONTYPE_Attack || type == ANIMATIONTYPE_Skill;
+}
+
+// Cast on the spot, the same way as a right click on the ground.
+void CastHere(Skill* skill, UnitData* target)
+{
+    auto hover = UNITDATA_HOVER;
+    auto right = USESKILLS.pRightSkill;
+    SELECTED_MOUSE_BUTTON = 2;
+    UNITDATA_HOVER = nullptr;
+    USESKILLS.pRightSkill = skill;
+    if (target) UNITDATA->pcTarget = target;
+    OpenPlaySkill(skill);
+    // With the nearest target setting on, some skills only pick a monster here
+    // and leave the attack to the mouse button.
+    if (target && UNITDATA_HOVER) PlaySkillAttack(skill, target);
+    USESKILLS.pRightSkill = right;
+    UNITDATA_HOVER = hover;
+    if (target) CHARACTERGAME->CancelAttack();
+    SELECTED_MOUSE_BUTTON = 0;
 }
 
 void AttackTarget(UnitData& target, DWORD now)
@@ -624,10 +698,34 @@ void AttackTarget(UnitData& target, DWORD now)
         return;
     }
 
-    Skill* area = config.Selected(Area);
-    Skill* single = config.Selected(Single);
+    // Auto falls back to the next strongest skill while the best one lacks mana or its weapon.
+    Skill* area = config.Selected(Area, Ready);
+    Skill* single = config.Selected(Single, Ready);
     int count = area ? CountHits(*area, target) : 0;
     bool useArea = count >= config.threshold && Ready(area);
+    if (useArea && !ProfileOf(*area).traits.targeted)
+    {
+        useArea = false;
+        if (!session.lastAreaCast || now - session.lastAreaCast >= session.areaCastDelay)
+        {
+            if (Swinging())
+            {
+                // Finish this swing without starting another, then cast.
+                CHARACTERGAME->CancelAttack();
+                AUTOATTACKMODE = FALSE;
+                return;
+            }
+            Release();
+            session.target = target.iID;
+            CastHere(area, &target);
+            // Attack between stuns and slows, and after a cast the game refused.
+            session.lastAreaCast = now;
+            const bool cast = Swinging() || UNITDATA->eNextMotionCode == ANIMATIONTYPE_Skill;
+            session.areaCastDelay = !cast ? 8000 : ProfileOf(*area).traits.debuff ? 5000 : 1000;
+            status = "Area attack";
+            return;
+        }
+    }
     switch (ChooseAttack(count, config.threshold, useArea, !useArea && Ready(single)))
     {
         case Attack::Area: session.skill = area; status = "Area attack"; break;
@@ -662,29 +760,43 @@ bool Drink(DWORD now)
     return true;
 }
 
+// Some buffs run under a timer of their own, which keeps the skill it came from.
+bool BuffActive(DWORD id)
+{
+    if (SKILLMANAGERHANDLER->IsActiveBuff(id)) return true;
+    const Skill* timers = TIMERSKILLHANDLER->GetPointerSkillTimer();
+    for (int i = 0; i < TIMERSKILLHANDLER->GetArraySize(); ++i)
+        if (timers[i].iFlag && (timers[i].iID == id || DWORD(timers[i].sSkillInfo.eSkillID) == id)) return true;
+    return false;
+}
+
+// Without this, two enabled buffs that cancel each other are recast forever.
+bool RivalActive(DWORD id)
+{
+    return RivalOn(iaSkillReplaceTimer, int(id), [](int other) {
+        return config.BuffPosition(other) >= 0 && TIMERSKILLHANDLER->FindSkillTimer(DWORD(other));
+    });
+}
+
 bool Rebuff(DWORD now)
 {
     if (session.lastBuff && now - session.lastBuff < 1500) return false;
     for (int slot = 0; slot < MaxBuffSlots; ++slot)
     {
         Skill* buff = config.SelectedBuff(slot);
-        if (!buff || SKILLMANAGERHANDLER->IsActiveBuff(buff->iID) ||
-            TIMERSKILLHANDLER->FindSkillTimer(buff->iID) ||
-            (session.lastBuffAttempt[slot] && now - session.lastBuffAttempt[slot] < 8000) || !Ready(buff))
+        if (!buff || BuffActive(buff->iID) || RivalActive(buff->iID) ||
+            !Ready(buff))
             continue;
+        auto& attempt = session.lastBuffAttempt[buff->iID];
+        if (attempt && now - attempt < 8000) continue;
         Release();
         session.lastBuff = now;
-        session.lastBuffAttempt[slot] = now;
-        auto hover = UNITDATA_HOVER;
-        auto right = USESKILLS.pRightSkill;
-        SELECTED_MOUSE_BUTTON = 2;
-        UNITDATA_HOVER = nullptr;
-        USESKILLS.pRightSkill = buff;
-        OpenPlaySkill(buff);
-        USESKILLS.pRightSkill = right;
-        UNITDATA_HOVER = hover;
-        SELECTED_MOUSE_BUTTON = 0;
-        status = FormatString("Casting %s", buff->szName);
+        attempt = now;
+        CastHere(buff, nullptr);
+        // FormatString reuses its buffer, so keep a copy for the panel.
+        static char casting[64];
+        sprintf_s(casting, "Casting %.31s", buff->szName);
+        status = casting;
         return true;
     }
     return false;
@@ -1067,6 +1179,7 @@ void LeaveWorld()
     badgeLoadAttempted = false;
     for (auto& icon : skillIcons) UI::ImageLoader::DeleteImage(icon.second);
     skillIcons.clear();
+    skillProfiles.clear();
     for (auto& row : potionIcons)
         for (auto& icon : row)
         {
@@ -1266,367 +1379,8 @@ namespace
 {
 const int Width = 720;
 using namespace HudPanel;
-const char* tabs[] = { "Combat", "Potions", "Loot", "Party", "Session" };
-const int TabCount = _countof(tabs);
-int PanelHeight()
-{
-    switch (tab)
-    {
-        case CombatTab: return 470;
-        case PotionsTab: return 400;
-        case PartyTab: return 410;
-        case SessionTab: return session.started && session.player == profileID ? 420 : 350;
-        default: return 452;
-    }
-}
-
 Rectangle2D Badge() { return Rectangle2D(RESOLUTION_WIDTH - 204, 8, 128, 42); }
-Rectangle2D Panel()
-{
-    const int height = PanelHeight();
-    if (panelX < 0 || panelY < 0)
-    {
-        panelX = (RESOLUTION_WIDTH - Width) / 2;
-        panelY = (RESOLUTION_HEIGHT - height) / 2;
-    }
-    panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - height)));
-    return Rectangle2D(panelX, panelY, Width, height);
-}
-// Use the skill board's full-size 49 x 46 buttons. LoadImage adds a
-// reference even for cached files, so only request each skill once.
-UI::Image* SkillIcon(Skill* skill)
-{
-    const DWORD id = skill ? skill->iID : 0;
-    auto found = skillIcons.find(id);
-    if (found != skillIcons.end()) return found->second;
-    auto flag = UNITDATA->sCharacterData.iFlag;
-    const char* folder = flag == CLASSFLAG_Mechanician ? "Mecha" : GetCharacterClassStringByFlag(flag);
-    auto icon = skill
-        ? UI::ImageLoader::LoadImage("image\\Sinimage\\skill\\%s\\Button\\%s.bmp", folder, skill->szFileName)
-        : UI::ImageLoader::LoadImage("image\\Sinimage\\skill\\Skill_Normal.bmp");
-    skillIcons.emplace(id, icon);
-    return icon;
-}
-
-bool Adjust(int& value, int move, int step, int low, int high)
-{
-    if (!move) return false;
-    value += step * move;
-    if (value > high) value = low;
-    if (value < low) value = high;
-    return true;
-}
-
-// Keep both range steppers available while the center of the screen is clear.
-void BuffControls(Rectangle2D r, bool click)
-{
-    const int x = r.iX + 370, y = r.iY + 117, rowHeight = 32, rowStep = 33;
-    int row = 0, available = 0, enabled = 0;
-    for (auto& skill : USESKILLS.saUseSkill) if (EligibleBuff(skill)) ++available;
-    for (int i = 0; i < MaxBuffSlots; ++i) if (config.SelectedBuff(i)) ++enabled;
-    if (!click)
-        Label({x, r.iY + 101, 332, 14}, FormatString("%d enabled   /   %d learned", enabled, available), muted);
-
-    for (auto& skill : USESKILLS.saUseSkill)
-    {
-        if (!EligibleBuff(skill)) continue;
-        const int top = y + row++ * rowStep;
-        if (row > 7) break;
-        const int position = config.BuffPosition(skill.iID);
-        Rectangle2D item(x, top, 332, rowHeight);
-        Rectangle2D toggle(x, top, 36, rowHeight);
-        Rectangle2D up(x + 260, top, 34, rowHeight), down(x + 298, top, 34, rowHeight);
-        if (click)
-        {
-            if (session.running) continue;
-            if (Hover(toggle))
-            {
-                config.ToggleBuff(skill.iID);
-                config.Profile(true);
-            }
-            else if (Hover(up) && position > 0)
-            {
-                config.MoveBuff(skill.iID, -1);
-                config.Profile(true);
-            }
-            else if (Hover(down) && position >= 0 && position + 1 < MaxBuffSlots && config.buffSkills[position + 1])
-            {
-                config.MoveBuff(skill.iID, 1);
-                config.Profile(true);
-            }
-            continue;
-        }
-
-        const bool active = position >= 0;
-        Fill(item, active ? 0xFF1A3D3A : 0xFF182D3C);
-        Button(toggle, active ? "ON" : "OFF", active, active ? mint : muted);
-        auto icon = SkillIcon(&skill);
-        if (icon) UI::ImageRender::Render(icon, x + 42, top + 1, 30, 30, 0, 0,
-            active ? 0xFFFFFFFF : 0xAABBBBBB);
-        Label({x + 78, top, 140, rowHeight}, skill.szName, active ? pale : muted);
-        Label({x + 224, top, 32, rowHeight}, active ? FormatString("%d", position + 1) : "-", active ? gold : muted, true);
-        Button(up, "^", active && position > 0, active && position > 0 ? pale : muted);
-        Button(down, "v", active && position >= 0 && position + 1 < MaxBuffSlots && config.buffSkills[position + 1],
-            active && position >= 0 && position + 1 < MaxBuffSlots && config.buffSkills[position + 1] ? pale : muted);
-    }
-    if (!click && available == 0)
-        Label({x, y, 332, 36}, "No supported buffs learned", muted, true);
-}
-
-void PotionLoot(Rectangle2D r, bool click)
-{
-    const int x = r.iX + (Width - 464) / 2, y = r.iY + 140;
-    const char* tiers[] = { "Mini", "Medium", "Great", "Mystic", "Grand" };
-    const char* names[] = { "HP", "MP", "SP" };
-    const char codes[] = { 'L', 'M', 'S' };
-    Rectangle2D all(x + 150, y, 56, 26), none(x + 211, y, 56, 26);
-    if (click)
-    {
-        if (session.running) return;
-        if (Hover(all)) config.potionMask = AllPotions;
-        else if (Hover(none)) config.potionMask = 0;
-    }
-    else
-    {
-        Label({x, y, 148, 26}, "Potion pickup", gold);
-        Button(all, "All", config.potionMask == AllPotions);
-        Button(none, "None", !config.potionMask);
-        Label({x + 272, y, 192, 26}, "Select bottles to customize", muted, true);
-        for (int t = 0; t < PotionTiers; ++t)
-            Label({x + 34 + 52*t, y + 29, 52, 22}, tiers[t], muted, true);
-        Label({x + 294, y + 29, 54, 22}, "Held", muted, true);
-        Label({x + 348, y + 29, 116, 22}, "Limit", muted, true);
-    }
-
-    const PotionStock stock;
-    for (int k = 0; k < PotionKinds; ++k)
-    {
-        int top = y + 54 + k * 38;
-        int& limit = config.limits[k];
-        Rectangle2D minus(x + 348, top, 27, 33), plus(x + 437, top, 27, 33);
-        if (click)
-        {
-            int step = KEYBOARDHANDLER->IsKeyDown(VK_SHIFT) ? 1 : 10;
-            int next = limit + (Hover(plus) - Hover(minus)) * step;
-            limit = next < 0 ? 0 : next > MaxLimit ? MaxLimit : next;
-        }
-        else
-        {
-            Label({x, top, 34, 33}, names[k], pale);
-            Label({x + 294, top, 54, 33}, FormatString("%d", stock.count[k]),
-                limit && stock.count[k] >= limit ? gold : pale, true);
-            Label({x + 375, top, 62, 33}, limit ? FormatString("%d", limit) : "No cap", mint, true);
-            if (!session.running) { Button(minus, "-"); Button(plus, "+"); }
-        }
-        for (int t = 0; t < PotionTiers; ++t)
-        {
-            Rectangle2D cell(x + 36 + 52*t, top, 48, 33);
-            int bit = PotionBit(k, t);
-            if (click)
-            {
-                if (Hover(cell)) config.potionMask ^= bit;
-                continue;
-            }
-            auto& icon = potionIcons[k][t];
-            if (!icon) icon = UI::ImageLoader::LoadImage("image\\Sinimage\\Items\\Potion\\itP%c10%d.bmp", codes[k], t + 1);
-            bool active = (config.potionMask & bit) != 0;
-            Fill(cell, active ? mint : 0xFF365062);
-            Fill({cell.iX + 1, top + 1, 46, 31}, Hover(cell) ? 0xFF426074 : active ? 0xFF1A514C : 0xFF172B39);
-            if (icon) UI::ImageRender::Render(icon, cell.iX + 13, top + 5, 22, 22, 0, 0,
-                active ? 0xFFFFFFFF : 0xAABBBBBB);
-        }
-    }
-    if (click) config.Profile(true);
-    else Label({x, y + 169, 464, 24}, "Limits count bag and belt.  +/- 10   |   Shift for 1", muted, true);
-}
-
-// Drawing and hit testing use the same rectangles, including after a resize.
-void Options(Rectangle2D r, bool click)
-{
-    int top = r.iY + (tab == CombatTab ? 110 : 94);
-    const bool editable = !session.running;
-    bool changed = false;
-    auto control = [&](const char* name, const char* value, int role = -1, int toggleState = -1, DWORD accent = muted)
-    {
-        const bool skillRow = role >= 0;
-        const int h = skillRow ? (tab == CombatTab ? 44 : 52) : 44;
-        const int y = top;
-        top += h + (tab == CombatTab ? 4 : 8);
-        const bool combat = tab == CombatTab;
-        const bool party = tab == PartyTab;
-        const bool potions = tab == PotionsTab;
-        const bool sessionTab = tab == SessionTab;
-        const int groupWidth = combat ? 340 : party ? 500 : potions ? 550 : sessionTab ? 500 : Width - 36;
-        const int groupX = combat ? r.iX + 18 : r.iX + (Width - groupWidth) / 2;
-        const int previousX = combat ? 120 : 154;
-        const int fieldX = combat ? 150 : 190;
-        const int nextX = groupWidth - 34;
-        Rectangle2D prev(groupX + previousX, y, combat ? 28 : 34, h);
-        Rectangle2D next(groupX + nextX, y, combat ? 28 : 34, h);
-        Rectangle2D field(groupX + fieldX, y, nextX - fieldX - 2, h);
-        if (click)
-        {
-            if (!editable) return 0;
-            if (Hover(prev)) return -1;
-            if (Hover(next) || (toggleState >= 0 && Hover(field))) return 1;
-            return 0;
-        }
-
-        Fill({groupX, y, groupWidth, h}, 0xFF182D3C);
-        Label({groupX + 12, y, combat ? 102 : 140, h}, name, accent);
-        if (skillRow)
-        {
-            auto selected = config.Selected((Role)role);
-            bool automatic = config.skills[role] == -1;
-            auto icon = selected || role == Single ? SkillIcon(selected) : nullptr;
-            if (icon)
-                UI::ImageRender::Render(icon, field.iX + (combat ? 2 : 4), y + (combat ? 2 : 2),
-                    combat ? 40 : 49, combat ? 40 : 46, 0, 0, 0xFFFFFFFF);
-            const char* detail = selected ? FormatString("%sLevel %d", automatic ? "Auto   /   " : "", selected->iLevel)
-                : automatic ? "Auto   /   None learned" : role == Single ? "Standard attack" : "Disabled";
-            const int textX = field.iX + (combat ? 44 : 62);
-            Label({textX, y + 2, field.iWidth - (combat ? 46 : 65), 19}, selected ? selected->szName : value, pale);
-            Label({textX, y + (combat ? 21 : 24), field.iWidth - (combat ? 46 : 65), 19}, detail, automatic ? mint : muted);
-        }
-        else
-        {
-            Fill(field, toggleState >= 0 && editable && Hover(field) ? 0xFF304956 : 0xFF122332);
-            Label(field, value, toggleState == 1 ? mint : pale, true);
-        }
-        if (editable)
-        {
-            Button(prev, "<");
-            Button(next, ">");
-        }
-        return 0;
-    };
-    auto number = [&](const char* name, int& field, int step, int lo, int hi, const char* suffix, DWORD accent = muted)
-    {
-        int move = control(name, field ? FormatString("%d%s", field, suffix) : "Off", -1, -1, accent);
-        if (Adjust(field, move, step, lo, hi)) changed = true;
-    };
-    auto toggle = [&](const char* name, int& field)
-    {
-        if (control(name, field ? "On" : "Off", -1, field)) { field = !field; changed = true; }
-    };
-    auto skill = [&](const char* name, Role role)
-    {
-        int move = control(name, role == Single ? "Basic attack" : "Off", role);
-        if (move) { config.Cycle(role, move); changed = true; }
-    };
-    switch (tab)
-    {
-        case CombatTab:
-            if (!click)
-            {
-                Label({r.iX + 28, r.iY + 82, 310, 18}, "ATTACK", gold);
-                Label({r.iX + 370, r.iY + 82, 332, 18}, "BUFF PRIORITY", gold);
-            }
-            skill("Single target", Single);
-            skill("Area skill", Area);
-            number("Use area at", config.threshold, 1, 2, 10, " monsters");
-            toggle("Target bosses", config.bosses);
-            number("Hunt range", config.radius, 100, 100, 1200, " units", huntColor);
-            BuffControls(r, click);
-            if (!click) Label({r.iX + 28, r.iY + 349, 324, 19}, "Applies to combat and loot pickup.", muted);
-            break;
-        case PotionsTab:
-            number("Health below", config.hp, 5, 0, 95, "%");
-            number("Mana below", config.mp, 5, 0, 95, "%");
-            number("Stamina below", config.sp, 5, 0, 95, "%");
-            if (!click)
-            {
-                Fill({r.iX + 85, r.iY + 252, Width - 170, 1}, 0xFF365062);
-                Label({r.iX + 85, r.iY + 260, Width - 170, 20},
-                    "Uses potion belt slots first, then either inventory page.", muted, true);
-                Label({r.iX + 85, r.iY + 282, Width - 170, 20},
-                    "If you run out, hunting continues. Set a threshold to Off to disable it.", muted, true);
-            }
-            break;
-        case LootTab:
-        {
-            auto lootToggle = [&](int x, const char* name, int& field)
-            {
-                Rectangle2D box(x, top, 229, 30);
-                if (click)
-                {
-                    if (editable && Hover(box)) { field = !field; changed = true; }
-                }
-                else Button(box, FormatString("%s    %s", name, field ? "On" : "Off"), field != 0, field ? mint : pale);
-            };
-            const int lootX = r.iX + (Width - 464) / 2;
-            lootToggle(lootX, "Gold", config.gold);
-            lootToggle(lootX + 235, "Other items", config.items);
-            if (!click || MOUSEHANDLER->GetPosition()->iY >= r.iY + 140) PotionLoot(r, click);
-            if (!click) Label({r.iX + 128, r.iY + 334, 464, 22},
-                "Fills your current bag first, then the other page.", muted, true);
-            break;
-        }
-        case PartyTab:
-            toggle("Auto accept", config.autoAccept);
-            toggle("Auto invite", config.autoInvite);
-            if (!click)
-            {
-                auto count = PARTYHANDLER->GetPartyData().iMembersCount;
-                Label({r.iX + 110, r.iY + 205, 500, 22},
-                    count ? FormatString("Party members    %d / %d", count, MAX_PARTY_MEMBERS) : "Playing solo", gold);
-            }
-            if (!click)
-            {
-                Fill({r.iX + 110, r.iY + 239, 500, 1}, 0xFF365062);
-                Label({r.iX + 110, r.iY + 248, 500, 20}, SETTINGSHANDLER->GetModel()->GetSettings().bNoPartyRequest ?
-                    "Party requests are disabled in Game Settings." : "Auto accept joins parties while you hunt.", muted);
-                Label({r.iX + 110, r.iY + 272, 500, 19},
-                    "Leaders invite nearby players within 10 levels.", muted);
-                Label({r.iX + 110, r.iY + 295, 500, 19},
-                    "Each player gets one invite per hunt.", muted);
-            }
-            break;
-        case SessionTab:
-            if (!click && session.started && session.player == profileID)
-            {
-                const DWORD until = session.running && !session.manualWalk ? TICKCOUNT : session.ended;
-                DWORD seconds = (until - session.started - session.pausedMs) / 1000;
-                INT64 exp = session.running ? CHARACTERGAME->GetEXP() - session.initialExp : session.exp;
-                int coins = session.running ? UNITDATA->sCharacterData.iGold - session.initialGold : session.coins;
-                auto stat = [&](const char* name, const char* value)
-                {
-                    const int x = r.iX + (Width - 500) / 2;
-                    Fill({x, top, 500, 44}, 0xFF182D3C);
-                    Label({x + 12, top, 140, 44}, name, muted);
-                    Label({x + 152, top, 336, 44}, value, gold, true);
-                    top += 52;
-                };
-                stat("Hunt time", FormatString("%02u : %02u : %02u", seconds / 3600, seconds / 60 % 60, seconds % 60));
-                stat("EXP change", FormatString("%+lld", exp));
-                stat("Gold change", FormatString("%+d", coins));
-                Label({r.iX + 110, r.iY + 270, 500, 19},
-                    "F8 starts or stops a hunt. Click outside the panel to stop.", muted);
-                Label({r.iX + 110, r.iY + 296, 500, 19},
-                    "The hunt continues while the client is minimized.", muted);
-            }
-            else
-            {
-                Fill({r.iX + 110, r.iY + 118, 500, 72}, 0xFF182D3C);
-                Label({r.iX + 130, r.iY + 124, 460, 27}, "No hunt recorded yet", gold, true);
-                Label({r.iX + 130, r.iY + 153, 460, 25}, "Start a hunt to track time, EXP and gold.", muted, true);
-                Fill({r.iX + 110, r.iY + 204, 500, 1}, 0xFF365062);
-                Label({r.iX + 110, r.iY + 214, 500, 22}, "F8 starts or stops a hunt. Click outside the panel to stop.", muted);
-                Label({r.iX + 110, r.iY + 238, 500, 19}, "The hunt continues while the client is minimized.", muted);
-            }
-            break;
-    }
-    if (changed) config.Profile(true);
-}
-
-Rectangle2D Action(Rectangle2D r) { return {r.iX + 16, r.iY + r.iHeight - 56, Width - 32, 40}; }
-Rectangle2D CloseButton(Rectangle2D r) { return {r.iX + Width - 41, r.iY + 10, 25, 24}; }
-Rectangle2D Tab(Rectangle2D r, int i)
-{
-    const int tabWidth = (Width - 36 - 6 * (TabCount - 1)) / TabCount;
-    return {r.iX + 18 + (tabWidth + 6) * i, r.iY + 48, tabWidth, 32};
-}
+#include "AutoPlayPanel.inl"
 #include "PartyFinder.inl"
 
 bool capture = false;
@@ -1640,11 +1394,12 @@ void OnMouseMove(CMouse* mouse)
     panelX = position->iX - dragOffsetX;
     panelY = position->iY - dragOffsetY;
     panelX = max(0, min(panelX, max(0, RESOLUTION_WIDTH - Width)));
-    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - (PanelHeight()))));
+    panelY = max(0, min(panelY, max(0, RESOLUTION_HEIGHT - Height)));
 }
 
 void Render()
 {
+    UpdateHeld();
     if (!InWorld() || !profileID || MESSAGEBOX->IsOpen()) return;
     auto b = Badge();
     const bool exhausted = allowance.Remaining(TICKCOUNT) == 0;
@@ -1682,35 +1437,7 @@ void Render()
         session.running ? "HUNTING" : "AUTO PLAY", accent, true);
     Label({b.iX+38,b.iY+20,86,19}, TimeLabel(), exhausted ? accent : pale, true);
     if (finder.open) { FinderPanel(false); return; }
-    if (!panel) return;
-
-    auto r = Panel();
-    Fill({r.iX + 4, r.iY + 5, Width, r.iHeight}, 0x88000000);
-    Fill(r, 0xFFAD8A52);
-    Fill({r.iX + 1, r.iY + 1, Width - 2, r.iHeight - 2}, 0xFC101E2B);
-    Fill({r.iX + 2, r.iY + 2, Width - 4, 40}, 0xFF162C3A);
-    Button(CloseButton(r), "X");
-    Label({r.iX + 18, r.iY + 5, 120, 32}, "AUTO PLAY", gold, false, true);
-    Label({r.iX + 154, r.iY + 6, 288, 30},
-        session.running ? "Hunting   /   Stop to edit settings" : "Settings saved per character", muted);
-    Label({r.iX + 465, r.iY + 6, 195, 30}, TimeLabel(), accent, true);
-    for (int i = 0; i < TabCount; ++i)
-    {
-        auto box = Tab(r, i);
-        Button(box, tabs[i], tab == i, tab == i ? mint : pale);
-        if (tab == i) Fill({box.iX, box.iY + box.iHeight - 2, box.iWidth, 2}, mint);
-    }
-    Options(r, false);
-    const char* blocked = exhausted ? "Daily hour used. Resets at 00:00 server time" :
-        session.running ? nullptr : BlockReason();
-    const char* message = blocked ? blocked : status;
-    Label({r.iX + 15, r.iY + r.iHeight - 91, Width - 30, 30}, message,
-        session.running ? mint : gold, true);
-    auto action = Action(r);
-    Fill(action, blocked ? 0xFF243D50 : session.running ? (Hover(action) ? 0xFF8A443D : 0xFF623633)
-        : (Hover(action) ? 0xFF257769 : 0xFF1A574E));
-    Label(action, session.running ? "STOP HUNTING   [F8]" : blocked ? "HUNT UNAVAILABLE" : "START HUNTING   [F8]",
-        blocked ? muted : session.running ? 0xFFFFD2B8 : mint, true, true);
+    if (panel) DrawPanel();
 }
 
 void ClosePanels()
@@ -1759,7 +1486,7 @@ bool OnMouseClick(CMouse* mouse)
             SocialWindow::Close();
             panel = !panel;
             panelX = (RESOLUTION_WIDTH - Width) / 2;
-            panelY = (RESOLUTION_HEIGHT - PanelHeight()) / 2;
+            panelY = (RESOLUTION_HEIGHT - Height) / 2;
             capture = true;
         }
         return true;
@@ -1770,25 +1497,7 @@ bool OnMouseClick(CMouse* mouse)
         if (left)
         {
             capture = true;
-            Rectangle2D titleBar(r.iX + 2, r.iY + 2, Width - 48, 40);
-            if (Hover(CloseButton(r))) panel = false;
-            else if (Hover(titleBar))
-            {
-                dragging = true;
-                dragOffsetX = MOUSEHANDLER->GetPosition()->iX - r.iX;
-                dragOffsetY = MOUSEHANDLER->GetPosition()->iY - r.iY;
-            }
-            else if (Hover(Action(r)))
-            {
-                if (session.running) Stop("Stopped");
-                else Start();
-            }
-            else
-            {
-                for (int i = 0; i < TabCount; ++i)
-                    if (Hover(Tab(r, i))) { tab = i; break; }
-                Options(r, true);
-            }
+            ClickPanel(r);
         }
         return true;
     }
