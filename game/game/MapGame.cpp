@@ -1508,7 +1508,8 @@ void MapGame::Load()
 
 	pcAbyssOfTheSea->AddSpawn( -21164, 405);
 	pcAbyssOfTheSea->SetCenter( -22247, 288);
-	//pcAbyssOfTheSea->AddBorder(pcAbyssOfTheSea2, -22967, 2550);
+	// The boss room stands where part 2 used to join, so part 2 is entered through a gate at the giant clam in the south east.
+	pcAbyssOfTheSea->AddTeleport1( -20900, -1040, 421, 64, 32, pcAbyssOfTheSea2, -22950, 2950, 285, MAPLEVEL( MAPID_SeaOfAbyss2 ) );
 
 	pcAbyssOfTheSea->AddTeleport1( -22212, -2269, 280, 64, 32, pcLandOfChaos, -13830, -1873, 187, MAPLEVEL( MAPID_LandOfChaos ) );
 
@@ -1516,14 +1517,17 @@ void MapGame::Load()
 		pcForgottenTempleF1->AddModelEx( "SeaA\\sea_ani%02d.ASE", i );
 
 	// Abyss of The Sea Part 2
-	pcAbyssOfTheSea2->SetFileName("SeaA\\Stemple.ase", "Stemple");
+	// The model that the server uses. Its monsters and NPCs are placed on this one.
+	pcAbyssOfTheSea2->SetFileName("SeaB\\SeaB.ase", "SeaB");
 	pcAbyssOfTheSea2->SetType(MAPTYPE_Dungeon);
 	pcAbyssOfTheSea2->SetSky(0, 0, 0);
 	pcAbyssOfTheSea2->SetBackgroundMusicID(BACKGROUNDMUSICID_Dungeon);
 	pcAbyssOfTheSea2->SetLevelRequirement(MAPLEVEL(MAPID_SeaOfAbyss2));
 	
-	pcAbyssOfTheSea2->AddSpawn(-32660, 22038);
-	pcAbyssOfTheSea2->SetCenter(-32660, 22038);
+	pcAbyssOfTheSea2->AddSpawn(-22950, 3000);
+	pcAbyssOfTheSea2->SetCenter(-22950, 3000);
+
+	pcAbyssOfTheSea2->AddTeleport1( -22950, 2680, 228, 64, 32, pcAbyssOfTheSea, -21150, -1040, 420, MAPLEVEL( MAPID_SeaOfAbyss1 ) );
 
 	// Sea Temple
 	//pcSeaTemple->SetFileName("SeaA\\Stemple.ase", "Stemple");

@@ -13,6 +13,7 @@ Windows client and server source code, shared C++ definitions and project fixes.
 ## Recent fixes
 
 - Monster drops keep the equipment requirements rolled from the item definitions.
+- Sea of Abyss 2 can be reached from level 115. Its gate is at the giant clam in the lower right of Abyss of the Sea. The client now loads the same map model as the server.
 - At level 20, learn all four Tier 1 skills and speak to Raymon in Pillai. He assigns one of two solo trials. Regular quests may stay active.
   - Molly gives you an Empty Bottle for Royal Jelly. Collect **9 Honey** from BeeDogs in Forest of Spirits.
   - Blacksmith Defrain gives you an Empty Bottle for Hair Growth Spray. Collect **7 Oil** from Devilish Trees in Forest of Spirits.
@@ -105,7 +106,7 @@ Click the red book beside the Premium Shop icon in the upper right to open the D
 
 - **Maps** lists every map that has monsters or NPCs. A map stays grey until the character visits it. A visited map shows its picture, monsters and NPCs. The first page follows the road from Ricarten on the left and the road from Pillai on the right, up to Ruinen Village. The maps after it are in order of entry level. The order is the `route` list in `game/game/Dex.cpp`.
 - **Monsters** lists every monster that lives on those maps. A monster stays grey until the character defeats it. The details show its stats, its drops with the chance per kill, and the maps where it lives. Grey monsters only show where they live.
-- **Items** lists every item with its requirements and stat ranges, the monsters that drop it with the chance per kill, and their maps. Items are never grey.
+- **Items** lists the items of the game with its requirements and stat ranges, the monsters that drop it with the chance per kill, and their maps. Items are never grey. They are grouped into Weapons, Armor, Jewelry and Other, with a second row of filters for the type, such as Swords, Scythes, Bracelets or Rings. Equipment is in order of level and is listed only if a monster drops it. Forces, gems and the Other group list everything. The groups are the `itemTypes` list in `game/game/Dex.cpp`.
 
 Click a map, monster or item in the details to jump to it. Each tab has a search field and filters. The mouse wheel turns the pages and scrolls the details.
 

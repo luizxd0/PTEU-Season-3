@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SIZE, SS = 192, 2  # Final size and supersampling
 TURN = 28          # Degrees away from a frontal view
 
+# Mini maps with a black background instead of a transparent one, and very dark.
+DARK = {"seab"}
+
 # Offsets follow RawSMDObject, RawSMDMaterial and RawINXFile in game/game.
 OBJECT, MATERIAL, INX = 2236, 320, 95268
 
@@ -343,6 +346,9 @@ def draw(faces):
 def shrink(path, out):
     """A copy without its empty border, at the size the Dex needs."""
     pixels, _ = read_texture(path)
+    if path.stem.lower() in DARK:
+        pixels[..., 3] = pixels[..., :3].max(-1) > 0
+        pixels[..., :3] **= .7
     image = Image.fromarray((pixels * 255).round().astype(np.uint8), "RGBA")
     image = image.crop(image.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
     image.thumbnail((SIZE, SIZE), Image.LANCZOS)

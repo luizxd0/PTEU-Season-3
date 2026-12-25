@@ -16,7 +16,7 @@ namespace
 using namespace HudPanel;
 
 constexpr int Width = 820, Height = 520, Split = 516;
-constexpr int Columns = 2, CardRows = 6, PerPage = Columns * CardRows;
+constexpr int Columns = 2, CardRows = 6;
 constexpr DWORD faded = 0xFF7F909C, amber = 0xFFFFCC73, coral = 0xFFFFB6A0;
 
 enum Tab { MapTab, MonsterTab, ItemTab, Tabs };
@@ -57,7 +57,7 @@ struct Loader
 
 struct View
 {
-    int page = 0, filter = 0, selected = -1;
+    int page = 0, filter = 0, type = 0, selected = -1;   // type: 0 for all, or a type of the item filter
     char search[25] = {};
     std::vector<int> rows;      // indexes of the entries that match
     bool stale = true;
@@ -286,8 +286,109 @@ constexpr int RoadMaps = 12;    // the maps before the roads meet
 
 int RoutePlace(int map) { return int(std::find(std::begin(route), std::end(route), map) - std::begin(route)); }
 
+// The kinds of items in the order of the list. The high half of an item code is its kind, but the game counts
+// bracelets and orbs with the jewels, and sheltoms with the armor, so the groups are written out here.
+enum ItemGroup { AllItems, Weapons, Armor, Jewelry, OtherItems, ItemGroups };
+struct ItemType { ItemGroup group; const char *name, *one; bool byName; unsigned kinds[10]; };
+const ItemType itemTypes[] = {
+    { Weapons, "Swords", "Sword", false, { 0x0107 } },
+    { Weapons, "Axes", "Axe", false, { 0x0101 } },
+    { Weapons, "Hammers", "Hammer", false, { 0x0103 } },
+    { Weapons, "Scythes", "Scythe", false, { 0x0105 } },
+    { Weapons, "Claws", "Claw", false, { 0x0102 } },
+    { Weapons, "Bows", "Bow", false, { 0x0106 } },
+    { Weapons, "Javelins", "Javelin", false, { 0x0108 } },
+    { Weapons, "Daggers", "Dagger", false, { 0x010A } },
+    { Weapons, "Staffs", "Staff", false, { 0x0104 } },
+    { Weapons, "Phantoms", "Phantom", false, { 0x0109 } },
+    { Armor, "Armors", "Armor", false, { 0x0201 } },
+    { Armor, "Robes", "Robe", false, { 0x0205 } },
+    { Armor, "Shields", "Shield", false, { 0x0204 } },
+    { Armor, "Orbs", "Orb", false, { 0x0303 } },
+    { Armor, "Bracelets", "Bracelets", false, { 0x0302 } },
+    { Armor, "Gauntlets", "Gauntlets", false, { 0x0203 } },
+    { Armor, "Boots", "Boots", false, { 0x0202 } },
+    { Jewelry, "Amulets", "Amulet", false, { 0x0301 } },
+    { Jewelry, "Rings", "Ring", false, { 0x0304, 0x0305 } },
+    { Jewelry, "Sheltoms", "Sheltom", false, { 0x0235 } },
+    { Jewelry, "Forces", "Force", false, { 0x0306 } },
+    { Jewelry, "Gems", "Gem", false, { 0x0313 } },
+    { OtherItems, "Potions", "Potion", false, { 0x0402, 0x0401, 0x0403 } },
+    { OtherItems, "Crystals", "Crystal", false, { 0x0802 } },
+    { OtherItems, "Materials", "Material", false, { 0x0601, 0x0307, 0x0309, 0x0A02 } },
+    { OtherItems, "Quest", "Quest item", false, { 0x0803, 0x0701, 0x0804, 0x0901, 0x0902 } },
+    { OtherItems, "Siege", "Siege item", false, { 0x080A } },
+    { OtherItems, "Premium", "Premium item", true, { 0x080B, 0x080C, 0x080F, 0x0811 } },
+    { OtherItems, "Costumes", "Costume", true, { 0x0206, 0x0207, 0x0210, 0x0211 } },
+    { OtherItems, "Events", "Event item", true, { 0x0310, 0x0801, 0x0806, 0x0807, 0x0808, 0x0809, 0x080D, 0x080E } } };
+constexpr int ItemTypes = int(sizeof(itemTypes) / sizeof(itemTypes[0]));
+
+// The place of an item in the list above, and of its kind within the type. Unknown kinds go last.
+int TypeOf(unsigned code, int* place = nullptr)
+{
+    for (int i = 0; i < ItemTypes; ++i)
+        for (int k = 0; k < 10 && itemTypes[i].kinds[k]; ++k)
+            if (itemTypes[i].kinds[k] == code >> 16)
+            {
+                if (place) *place = k;
+                return i;
+            }
+    if (place) *place = 0;
+    return ItemTypes;
+}
+
+int GroupOf(int type) { return type < ItemTypes ? itemTypes[type].group : OtherItems; }
+
+// By name, with numbers by value: 1H, 12H, 24H.
+int CompareNames(const char* a, const char* b)
+{
+    while (*a && *b)
+    {
+        if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b))
+        {
+            char *endA, *endB;
+            const unsigned long first = strtoul(a, &endA, 10), second = strtoul(b, &endB, 10);
+            if (first != second) return first < second ? -1 : 1;
+            a = endA;
+            b = endB;
+            continue;
+        }
+        const int first = tolower((unsigned char)*a++), second = tolower((unsigned char)*b++);
+        if (first != second) return first - second;
+    }
+    return int((unsigned char)*a) - int((unsigned char)*b);
+}
+
+// Weapons, armor, amulets, rings and sheltoms are listed only if a monster drops them. That leaves out beginner and
+// event editions. Forces and gems are mostly made or bought, like the items of the last group.
+bool Hidden(const Item& item)
+{
+    const int kind = item.code >> 16, group = GroupOf(TypeOf(item.code));
+    return !item.sources && group != OtherItems && kind != 0x0306 && kind != 0x0313;
+}
+
+void SortItems()
+{
+    std::stable_sort(data.items.begin(), data.items.end(), [](const Item& a, const Item& b)
+    {
+        int kindA, kindB;
+        const int typeA = TypeOf(a.code, &kindA), typeB = TypeOf(b.code, &kindB);
+        if (typeA != typeB) return typeA < typeB;
+        if (kindA != kindB && GroupOf(typeA) == OtherItems && typeA < ItemTypes && !itemTypes[typeA].byName) return kindA < kindB;
+        if (a.level != b.level) return a.level < b.level;
+        if (typeA < ItemTypes && itemTypes[typeA].byName)
+        {
+            const int order = CompareNames(a.name, b.name);
+            if (order) return order < 0;
+        }
+        return a.code < b.code;
+    });
+}
+
 void BuildLists()
 {
+    data.items.erase(std::remove_if(data.items.begin(), data.items.end(), Hidden), data.items.end());
+    SortItems();
     data.monsterAt.clear();
     data.itemAt.clear();
     data.mapAt.clear();
@@ -317,6 +418,7 @@ void BuildLists()
         return lowA < lowB;
     });
     for (size_t i = 0; i < data.maps.size(); ++i) data.mapAt[data.maps[i].id] = int(i);
+    if (!views[ItemTab].search[0]) views[ItemTab].filter = Weapons;
     data.ready = true;
     for (auto& view : views) view.stale = true;
 }
@@ -357,6 +459,9 @@ void KeepRoads(std::vector<int>& rows)
     rows = result;
 }
 
+// The items have a second row of filters below the first one. It takes the place of one row of cards.
+int PerPage() { return Columns * (tab == ItemTab && views[ItemTab].filter ? CardRows - 1 : CardRows); }
+
 void Filter()
 {
     auto& view = views[tab];
@@ -381,10 +486,10 @@ void Filter()
     }
     else for (size_t i = 0; i < data.items.size(); ++i)
     {
-        const unsigned group = data.items[i].code >> 24;
-        if (matches(data.items[i].name) && (!view.filter || (view.filter == 4 ? group < 1 || group > 3 : group == unsigned(view.filter)))) add(i);
+        const int type = TypeOf(data.items[i].code);
+        if (matches(data.items[i].name) && (!view.filter || GroupOf(type) == view.filter) && (!view.type || type == view.type - 1)) add(i);
     }
-    view.page = max(0, min(view.page, (int(view.rows.size()) - 1) / PerPage));
+    view.page = max(0, min(view.page, (int(view.rows.size()) - 1) / PerPage()));
 }
 
 // --- Server -------------------------------------------------------------------
@@ -509,6 +614,8 @@ void AskSearch()
         strncpy_s(views[target].search, INPUTBOX->GetText().c_str(), _TRUNCATE);
         views[target].page = 0;
         views[target].stale = true;
+        // A name is looked for in all items. A category can still be picked after that.
+        if (target == ItemTab && views[target].search[0]) views[target].filter = views[target].type = 0;
     });
     INPUTBOX->Show();
 }
@@ -535,7 +642,13 @@ Card CardFor(int index)
     }
     const auto& item = data.items[index];
     std::string note = item.level ? Print("Lv %d", int(item.level)) : std::string();
-    if (item.sources) note += Print("%s%d monster%s", note.empty() ? "" : "  -  ", int(item.sources), item.sources == 1 ? "" : "s");
+    const int type = TypeOf(item.code);
+    if (!views[ItemTab].type && type < ItemTypes) note = itemTypes[type].one + (note.empty() ? "" : "  -  " + note);
+    else
+    {
+        if (!note.empty()) note += "  -  ";
+        note += item.sources ? Print("%d monster%s", int(item.sources), item.sources == 1 ? "" : "s") : "Not dropped";
+    }
     return {ItemFile(item.code), item.name, note, int(item.code), true, muted};
 }
 
@@ -553,7 +666,11 @@ void ListSide(int x, int y, bool click)
     // How much has been found, or the number of items.
     if (!click && data.ready)
     {
-        if (tab == ItemTab) Caption({x + 310, y + 58, 190, 28}, Print("%d items", int(data.items.size())).c_str(), muted, DT_RIGHT);
+        if (tab == ItemTab)
+        {
+            Filter();
+            Caption({x + 310, y + 58, 190, 28}, Print("%d item%s", int(view.rows.size()), view.rows.size() == 1 ? "" : "s").c_str(), muted, DT_RIGHT);
+        }
         else
         {
             int found = 0;
@@ -583,7 +700,23 @@ void ListSide(int x, int y, bool click)
     {
         const Rectangle2D box(x + 192 + i * (wide + 4), y + 94, wide, 26);
         if (!click) Chip(box, filterNames[tab][i], view.filter == i);
-        else if (Hover(box)) { view.filter = i; view.page = 0; view.stale = true; return; }
+        else if (Hover(box)) { view.filter = i; view.type = 0; view.page = 0; view.stale = true; return; }
+    }
+    int cards = y + 128;
+    if (tab == ItemTab && view.filter)
+    {
+        static const int across[ItemGroups] = { 1, 6, 4, 6, 5 };
+        const int perRow = across[view.filter], each = (484 - (perRow - 1) * 4) / perRow;
+        int place = 0;
+        for (int type = -1; type < ItemTypes; ++type)
+        {
+            if (type >= 0 && itemTypes[type].group != view.filter) continue;
+            const Rectangle2D box(x + 18 + place % perRow * (each + 4), y + 126 + place / perRow * 28, each, 24);
+            ++place;
+            if (!click) Chip(box, type < 0 ? "All" : itemTypes[type].name, view.type == type + 1);
+            else if (Hover(box)) { view.type = type + 1; view.page = 0; view.stale = true; return; }
+        }
+        cards = y + 130 + (place + perRow - 1) / perRow * 28;
     }
 
     Filter();
@@ -593,12 +726,12 @@ void ListSide(int x, int y, bool click)
         return;
     }
     if (view.rows.empty() && !click) Label({x + 18, y + 250, Split - 36, 30}, "Nothing matches.", muted, true);
-    for (int i = 0; i < PerPage; ++i)
+    for (int i = 0; i < PerPage(); ++i)
     {
-        const int row = view.page * PerPage + i;
+        const int row = view.page * PerPage() + i;
         if (row >= int(view.rows.size())) break;
         if (view.rows[row] < 0) continue;
-        const Rectangle2D box(x + 18 + i % Columns * 244, y + 128 + i / Columns * 56, 240, 52);
+        const Rectangle2D box(x + 18 + i % Columns * 244, cards + i / Columns * 56, 240, 52);
         const auto card = CardFor(view.rows[row]);
         if (click)
         {
@@ -614,7 +747,7 @@ void ListSide(int x, int y, bool click)
         Caption({box.iX + 56, box.iY + 27, 180, 18}, card.note.c_str(), card.known ? card.noteColor : 0xFF667680);
     }
 
-    const int pages = max(1, (int(view.rows.size()) + PerPage - 1) / PerPage);
+    const int pages = max(1, (int(view.rows.size()) + PerPage() - 1) / PerPage());
     const Rectangle2D back(x + 372, y + 474, 32, 32), next(x + 468, y + 474, 32, 32);
     if (!click)
     {
@@ -868,7 +1001,9 @@ void DetailSide(int x, int y, bool click)
         complete = details != itemDetails.end() && details->second.complete;
         name = item->name;
         picture = ItemFile(id);
-        first = item->level ? Print("Level %d", int(item->level)) : std::string();
+        const int type = TypeOf(item->code);
+        first = type < ItemTypes ? itemTypes[type].one : "";
+        if (item->level) first += Print("%sLevel %d", first.empty() ? "" : "  -  ", int(item->level));
         if (complete && details->second.item.primary > 0)
             second = GetCharacterClassStringByFlag(CharacterClassToClassFlag(ECharacterClass(details->second.item.primary)));
     }
@@ -1097,7 +1232,7 @@ bool OnMouseScroll(CMouse* mouse)
     else
     {
         auto& view = views[tab];
-        view.page = max(0, min(view.page - steps, (int(view.rows.size()) - 1) / PerPage));
+        view.page = max(0, min(view.page - steps, (int(view.rows.size()) - 1) / PerPage()));
     }
     return true;
 }
