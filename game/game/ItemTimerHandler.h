@@ -77,8 +77,6 @@ private:
 
 	BOOL				CanStack( int iType );
 
-	BOOL				IsHead( int iType );
-
 	void				TimerExists( ItemTimer * pcTimer );
 	void				OnClickCancelOK( ItemTimer * pcTimer, UIEventArgs eArgs );
 
@@ -99,6 +97,8 @@ public:
 	ItemTimer			* GetItemTimerByType( int iType );
 
 	ItemTimer			* GetHead();
+
+	BOOL				IsHead( int iType );
 
 	void				EventTimerStart( ItemTimer * pcTimer );
 	void				EventTimerStop( ItemTimer * pcTimer );

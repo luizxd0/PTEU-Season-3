@@ -12,8 +12,6 @@ internal sealed class AccountCreator : Form
     internal const string Connection = @"Data Source=.\PTPRISTON;Initial Catalog=UserDB;Integrated Security=True;Connect Timeout=5;Application Name=Priston Account Creator";
     readonly TextBox account = new TextBox(), password = new TextBox(), confirm = new TextBox();
     readonly ComboBox role = new ComboBox();
-    readonly CheckBox vip = new CheckBox();
-    readonly NumericUpDown days = new NumericUpDown();
     readonly Label details, status;
     readonly Button create = new Button();
     static readonly Color Ink = Color.FromArgb(26, 43, 60), Muted = Color.FromArgb(70, 89, 108);
@@ -47,7 +45,7 @@ internal sealed class AccountCreator : Form
         Font = new Font("Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96,96);
-        ClientSize = new Size(442,492);
+        ClientSize = new Size(442,460);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -64,26 +62,16 @@ internal sealed class AccountCreator : Form
         role.DropDownStyle = ComboBoxStyle.DropDownList;
         role.Items.AddRange(new object[]{"Regular player","Moderator  /  GM 1","Game master  /  GM 2","Game master  /  GM 3","Administrator  /  GM 4"});
         details = Caption("",24,266,394,44,Muted);
-        vip.Text = "Grant VIP";
-        vip.SetBounds(24,318,145,28);
-        Controls.Add(vip);
-        days.SetBounds(174,318,96,28);
-        days.Minimum=1; days.Maximum=3650; days.Value=30; days.Enabled=false;
-        Controls.Add(days);
-        Caption("days",280,318,110,28,Muted);
-        vip.CheckedChanged += delegate {days.Enabled=vip.Checked;};
         role.SelectedIndexChanged += delegate {
-            vip.Enabled=role.SelectedIndex!=4;
-            if (!vip.Enabled) vip.Checked=false;
             details.Text=role.SelectedIndex==4 ? "Full administrator access and unlimited Auto Play." :
-                         role.SelectedIndex==0 ? "One hour of Auto Play daily. VIP grants unlimited time." :
+                         role.SelectedIndex==0 ? "One hour of Auto Play daily. The Auto Play item in the Premium Store adds more." :
                          role.SelectedIndex==1 ? "Use /activategm in game to enable moderator commands." :
                          "GM permissions activate automatically at login.";
         };
         role.SelectedIndex=0;
-        status=Caption("Use letters, digits or underscores for the account name.",24,350,394,66,Muted);
+        status=Caption("Use letters, digits or underscores for the account name.",24,318,394,66,Muted);
         create.Text="Create account";
-        create.SetBounds(24,424,394,44);
+        create.SetBounds(24,392,394,44);
         create.FlatStyle=FlatStyle.Flat;
         create.FlatAppearance.BorderSize=0;
         create.BackColor=Color.FromArgb(21,85,98);
@@ -103,13 +91,13 @@ internal sealed class AccountCreator : Form
         } finally { Array.Clear(input,0,input.Length); }
     }
 
-    internal static void Insert(SqlConnection db, SqlTransaction tx, string name, string secret, int level, int duration)
+    internal static void Insert(SqlConnection db, SqlTransaction tx, string name, string secret, int level)
     {
         if (!Regex.IsMatch(name,@"\A[A-Za-z0-9_]{1,31}\z"))
             throw new ArgumentException("Use 1 to 31 letters, digits or underscores for the account name.");
         if (!Regex.IsMatch(secret,@"\A[!-~]{1,31}\z"))
             throw new ArgumentException("Use 1 to 31 printable English keyboard characters without spaces for the password.");
-        if (level<0 || level>4 || duration<0 || duration>3650) throw new ArgumentException("Invalid account settings.");
+        if (level<0 || level>4) throw new ArgumentException("Invalid account settings.");
         using (var cmd=db.CreateCommand()) {
             cmd.Transaction=tx;
             cmd.CommandTimeout=10;
@@ -118,16 +106,12 @@ IF EXISTS (SELECT 1 FROM dbo.UserInfo WITH (UPDLOCK,HOLDLOCK) WHERE AccountName=
     THROW 51001,'Account already exists.',1;
 INSERT dbo.UserInfo (AccountName,Password,RegisDay,Flag,Active,ActiveCode,Coins,Email,
     GameMasterType,GameMasterLevel,GameMasterMacAddress,CoinsTraded)
-VALUES (@name,@digest,CONVERT(varchar(19),GETDATE(),120),@flags,1,'',0,'',@gm,@level,'',0);
-DECLARE @id int=CONVERT(int,SCOPE_IDENTITY());
-IF @days>0
-    INSERT dbo.AutoPlayAccount(AccountID,VipUntil) VALUES (@id,DATEADD(day,@days,SYSDATETIME()));";
+VALUES (@name,@digest,CONVERT(varchar(19),GETDATE(),120),@flags,1,'',0,'',@gm,@level,'',0);";
             cmd.Parameters.Add("@name",SqlDbType.VarChar,32).Value=name;
             cmd.Parameters.Add("@digest",SqlDbType.VarChar,64).Value=Digest(name,secret);
             cmd.Parameters.Add("@flags",SqlDbType.Int).Value=level==0?98:114;
             cmd.Parameters.Add("@gm",SqlDbType.Int).Value=level==0?0:1;
             cmd.Parameters.Add("@level",SqlDbType.Int).Value=level;
-            cmd.Parameters.Add("@days",SqlDbType.Int).Value=duration;
             cmd.ExecuteNonQuery();
         }
     }
@@ -138,8 +122,7 @@ IF @days>0
         if (password.Text!=confirm.Text) {status.Text="Passwords do not match.";confirm.Focus();return;}
         string name=account.Text;
         int level=role.SelectedIndex;
-        int duration=vip.Checked?(int)days.Value:0;
-        string summary=role.Text+(duration>0?" with "+duration+" VIP days":"");
+        string summary=role.Text;
         if (level>0 && MessageBox.Show(this,"Create "+name+" as "+summary+"?","Confirm staff access",
             MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
         create.Enabled=false;
@@ -147,14 +130,14 @@ IF @days>0
             using (var db=new SqlConnection(Connection)) {
                 db.Open();
                 using (var tx=db.BeginTransaction()) {
-                    Insert(db,tx,name,password.Text,level,duration);
+                    Insert(db,tx,name,password.Text,level);
                     tx.Commit();
                 }
             }
             status.ForeColor=Color.DarkGreen;
             status.Text="Created "+name+" as "+summary+".";
             account.Clear();password.Clear();confirm.Clear();
-            role.SelectedIndex=0;vip.Checked=false;days.Value=30;account.Focus();
+            role.SelectedIndex=0;account.Focus();
         } catch (ArgumentException ex) {status.Text=ex.Message;}
         catch (SqlException ex) {
             status.Text=ex.Number==51001 || ex.Number==2627 || ex.Number==2601 ?

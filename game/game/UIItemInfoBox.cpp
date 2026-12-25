@@ -1270,6 +1270,10 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 			AddString( 0, "Reduces STM usage by 25% for 12 hours.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
+		case ITEMID_AutoPlay12H:
+			AddString( 0, "Unlimited Auto Play for 12 hours.\nThe timer pauses in towns and while offline.", D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+			AddString( 1, "" );
+			break;
 		case ITEMID_WitchHat:
 		case ITEMID_CartolaHat:
 			AddString( 0, "Halloween Item", D3DCOLOR_ARGB( 255, 180, 100, 175 ) );

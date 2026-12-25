@@ -4,13 +4,14 @@
 #include "SocialWindow.h"
 #include "AutoPlay.h"
 #include "HudPanel.h"
+#include "../../shared/OnlinePlayers.h"
 
 namespace SocialWindow
 {
 namespace
 {
 using namespace HudPanel;
-enum Tab { Friends, Party, Recent, Clan };
+enum Tab { Friends, Online, Party, Recent, Clan };
 constexpr int Rows = FriendRequests::Rows;
 constexpr int Width = 720, Height = 492;
 constexpr DWORD coral = 0xFFFFB6A0;
@@ -22,6 +23,17 @@ unsigned clanNpcToken = 0;
 int clanNpcId = 0, clanAtOpen = 0;
 DWORD clanNpcOpened = 0;
 int page = 0;
+
+// Filters of the Online tab, the last list received and the request in progress.
+struct OnlineState
+{
+    int job = 0;
+    bool nearLevel = false, received = false;
+    int askedPage = -1, askedJob = 0;
+    bool askedNear = false, answered = false;
+    DWORD askedAt = 0;
+    OnlinePlayers::Result data;
+} players;
 
 Rectangle2D Box()
 {
@@ -49,6 +61,7 @@ void Show(Tab selected)
     clanNpcToken = 0;
     tab = selected;
     page = 0;
+    players.askedPage = -1;
 }
 
 void Whisper(const char* name)
@@ -251,6 +264,129 @@ void Contacts(int x, int y, bool click)
     Pager(x, y, pages, click);
 }
 
+// Asks again when a filter or page changes, and keeps an open list up to date.
+void RefreshOnline()
+{
+    const int wanted = tab == Online ? max(0, page) : 0;
+    const bool same = players.askedPage == wanted && players.askedJob == players.job && players.askedNear == players.nearLevel;
+    const DWORD wait = !same ? 300 : !players.answered ? 1500 : tab == Online ? 5000 : 15000;
+    if (players.askedAt && TICKCOUNT - players.askedAt < wait) return;
+    OnlinePlayers::Request request;
+    request.page = players.askedPage = wanted;
+    request.job = players.askedJob = players.job;
+    request.nearLevel = players.askedNear = players.nearLevel;
+    players.askedAt = TICKCOUNT;
+    players.answered = false;
+    SENDPACKETG(reinterpret_cast<Packet*>(&request), TRUE);
+}
+
+void OnlineRoster(int x, int y, bool click)
+{
+    const auto& list = players.data;
+    int pick = players.job;
+    const char* hint = nullptr;
+    if (!click) Rounded({x + 16, y + 92, Width - 32, 50}, cardColor);
+    for (int job = 0; job < OnlinePlayers::Classes; ++job)
+    {
+        const Rectangle2D box(job ? x + 85 + (job - 1) * 61 : x + 26, y + 98, job ? 58 : 55, 38);
+        const bool lit = Hover(box), chosen = players.job == job;
+        if (click)
+        {
+            if (lit) pick = chosen ? 0 : job;
+            continue;
+        }
+        Rounded(box, chosen ? 0xFF1F6A5C : lit ? 0xFF406075 : 0xFF223A4C);
+        if (lit) hint = job ? ClassName(job) : "Every class";
+        const int count = list.counts[job];
+        const DWORD color = chosen ? mint : count ? pale : 0xFF6F8794;
+        if (job)
+        {
+            Portrait(job, box.iX + 2, box.iY + 2);
+            Caption({box.iX + 36, box.iY, 22, 38}, count > 99 ? "99" : FormatString("%d", count), color, DT_CENTER);
+        }
+        else
+        {
+            Caption({box.iX, box.iY + 20, 55, 14}, FormatString("%d", count), color, DT_CENTER);
+            Label({box.iX, box.iY + 3, 55, 18}, "All", color, true);
+        }
+    }
+    if (click && pick != players.job)
+    {
+        players.job = pick;
+        page = 0;
+        return;
+    }
+
+    if (!click)
+    {
+        const char* title = players.job ? ClassName(players.job) : "ALL CLASSES";
+        Card({x + 16, y + 148, Width - 32, 278}, title);
+        Caption({x + 270, y + 154, 280, 22}, hint ? FormatString("Show: %s", hint) : "Highest level first", hint ? gold : muted, DT_RIGHT);
+    }
+    const Rectangle2D nearBox(x + 564, y + 153, 122, 24);
+    if (!click) Chip(nearBox, "Near my level", players.nearLevel);
+    else if (Hover(nearBox))
+    {
+        players.nearLevel = !players.nearLevel;
+        page = 0;
+        return;
+    }
+
+    // A list for other filters is still on its way. Keep the old rows visible, but not clickable.
+    const bool current = players.received && list.job == players.job && (list.nearLevel != 0) == players.nearLevel;
+    const int pages = max(1, (list.total + OnlinePlayers::Rows - 1) / OnlinePlayers::Rows);
+    if (current) page = max(0, min(page, pages - 1));
+    if (!players.received)
+    {
+        if (!click) Label({x + 26, y + 270, Width - 52, 32}, "Loading players...", muted, true);
+        return;
+    }
+    if (click && !current) return;
+    if (!click && !list.total)
+        Empty(x, y + 256, "No players found", players.job || players.nearLevel ? "Try another class or level filter." : "Nobody is visible online right now.");
+
+    const auto& party = PARTYHANDLER->GetPartyData();
+    const bool canInvite = !party.iMembersCount || (party.saMembers[0].sData.iID == UNITDATA->iID &&
+        party.iMembersCount < MAX_PARTY_MEMBERS);
+    for (int i = 0; i < OnlinePlayers::Rows && list.page * OnlinePlayers::Rows + i < list.total; ++i)
+    {
+        const auto& person = list.rows[i];
+        const Rectangle2D row(x + 26, y + 180 + i * 41, Width - 52, 38);
+        const int top = row.iY + 6;
+        const bool self = !_stricmp(person.name, UNITDATA->GetName());
+        auto* nearby = click || self ? nullptr : Nearby(person.name);
+        if (!click)
+        {
+            Row(row, self);
+            Person(row, person.job, person.name, ClassName(person.job), self);
+            Label({x + 262, row.iY, 70, row.iHeight}, FormatString("Lv. %d", person.level), gold);
+            if (nearby) Pill({x + 344, row.iY + 10, 60, 18}, "Nearby", 0xFF23566B, 0xFFCDEBFA);
+        }
+        const Rectangle2D last(x + 598, top, 88, 26);
+        if (self)
+        {
+            if (!click) Caption(last, "You", gold, DT_CENTER);
+            continue;
+        }
+        if (Action(click, {x + 440, top, 78, 26}, "Whisper"))
+        {
+            Whisper(person.name);
+            return;
+        }
+        if (canInvite && Action(click, {x + 524, top, 68, 26}, "Invite", !click && !nearby ? Faded : Plain))
+            Invite(person.name);
+        Friendship(click, last, person.name);
+    }
+
+    if (!click)
+    {
+        Rounded({x + 16, y + 434, Width - 32, 42}, cardColor);
+        Caption({x + 28, y + 434, 260, 42}, FormatString("%d %s online", list.online, list.online == 1 ? "player" : "players"));
+        if (list.rank) Label({x + 300, y + 434, 280, 42}, FormatString("You are #%d of %d in this list", list.rank, list.total), gold);
+    }
+    Pager(x, y, pages, click);
+}
+
 void ClanRoster(int x, int y, bool click)
 {
     using Op = NativeClans::Action;
@@ -433,7 +569,7 @@ void PartyRoster(int x, int y, bool click)
     if (Action(click, {x + 584, y + 442, 110, 26}, "Leave party", Danger)) PARTYWINDOW->ConfirmAction(PARTYACTION_Leave);
 }
 
-// Friends online, party size and clan members online. Empty when there is nothing to count.
+// Friends online, players online, party size and clan members online. Empty when there is nothing to count.
 const char* TabCount(int i)
 {
     int count = 0;
@@ -442,7 +578,8 @@ const char* TabCount(int i)
         count = PARTYHANDLER->GetPartyData().iMembersCount;
         return count > 0 ? FormatString("%d/%d", count, MAX_PARTY_MEMBERS) : "";
     }
-    if (i == Friends)
+    if (i == Online) count = players.received ? players.data.online : 0;
+    else if (i == Friends)
     {
         for (int k = 0; k < MAX_FRIENDS; ++k)
             if (*MANAGEWINDOW->FriendName(k) && MANAGEWINDOW->baFriendStatus[k]) ++count;
@@ -461,6 +598,7 @@ void Panel(bool click)
     const int x = box.iX, y = box.iY;
     if (!click)
     {
+        RefreshOnline();
         Frame(box, 78);
         Label({x + 18, y + 7, 100, 30}, "SOCIAL", gold, false, true);
         Caption({x + Width - 202, y + 8, 152, 30}, "D or Esc to close", muted, DT_RIGHT);
@@ -474,7 +612,7 @@ void Panel(bool click)
         dragY = MOUSEHANDLER->GetPosition()->iY - y;
         return;
     }
-    const char* titles[] = {"Friends", "Party", "Recent", "Clan"};
+    const char* titles[] = {"Friends", "Online", "Party", "Recent", "Clan"};
     const int width = (Width - 32) / _countof(titles);
     for (int i = 0; i < _countof(titles); ++i)
     {
@@ -493,7 +631,8 @@ void Panel(bool click)
             return;
         }
     }
-    if (tab == Party) PartyRoster(x, y, click);
+    if (tab == Online) OnlineRoster(x, y, click);
+    else if (tab == Party) PartyRoster(x, y, click);
     else if (tab == Clan) ClanRoster(x, y, click);
     else Contacts(x, y, click);
 }
@@ -520,6 +659,23 @@ void Close()
 {
     clanNpcToken = 0;
     open = false;
+}
+
+void Receive(const OnlinePlayers::Result& result)
+{
+    constexpr int Rows = OnlinePlayers::Rows, Classes = OnlinePlayers::Classes;
+    if (result.job < 0 || result.job >= Classes || result.total < 0 || result.total > 100000 || result.page < 0 ||
+        result.page > max(0, result.total - 1) / Rows) return;
+    for (int i = 0; i < Rows && result.page * Rows + i < result.total; ++i)
+    {
+        const auto& row = result.rows[i];
+        if (!row.name[0] || row.name[31] || row.job < 1 || row.job >= Classes) return;
+    }
+    // An answer to an older filter or page would undo the latest click.
+    if (result.job != players.askedJob || (result.nearLevel != 0) != players.askedNear) return;
+    players.data = result;
+    players.received = players.answered = true;
+    if (tab == Online && page == players.askedPage) page = players.askedPage = result.page;
 }
 
 void AddFriend(const char* name)

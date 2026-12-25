@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../../shared/MorionPromotion.h"
 #include "ItemHandler.h"
+#include "../../shared/TimedItems.h"
 
 #include "itemhandlerstruct.h"
 
@@ -2142,298 +2143,143 @@ void ItemHandler::OnConfirmPremiumUsage ( ItemData pcItemData )
 		HandlePremiumConfirmation ( TRUE, pcItemData );
 	}
 }
-// Handle data if usage of premium item is confirmed with "OK" Button
+// The item stays in the inventory until the server confirms that it was used.
+static struct { EItemID iItemID; int iChk1, iChk2; DWORD dwTime; } sTimedItem = { ITEMID_None };
+
+static BOOL IsHairTint ( EItemID iItemID )
+{
+	switch ( iItemID )
+	{
+		case ITEMID_HairPotionA: case ITEMID_HairPotionB: case ITEMID_HairPotionC: case ITEMID_HairPotionD: case ITEMID_HairPotionE:
+		case ITEMID_HairPotionF: case ITEMID_HairPotionG: case ITEMID_HairPotionH: case ITEMID_HairPotionI: case ITEMID_HairPotionJ:
+		case ITEMID_HairPotionK: case ITEMID_HairPotionL: case ITEMID_HairPotionM: case ITEMID_HairPotionN: case ITEMID_HairPotionO:
+		case ITEMID_HairPotionP: case ITEMID_HairPotionQ: case ITEMID_HairPotionR: case ITEMID_HairPotionS: case ITEMID_HairPotionT:
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// Active timer that this item would extend, or that blocks it. A Phoenix Egg feeds any active phoenix.
+static ItemTimer * FindActiveTimer ( EItemTimerType iType )
+{
+	if ( ITEMTIMERHANDLER->IsHead ( iType ) )
+		return ITEMTIMERHANDLER->GetHead ();
+	return ITEMTIMERHANDLER->GetItemTimerByType ( iType == ITEMTIMERTYPE_Phoenix ? ITEMTIMERTYPE_PhoenixFire : iType );
+}
+
+static std::string FormatTimeLeft ( DWORD dwSeconds )
+{
+	const DWORD dwMinutes = dwSeconds / 60;
+	if ( dwMinutes >= 60 )
+		return FormatString ( "%dh %02dm", dwMinutes / 60, dwMinutes % 60 );
+	return dwMinutes ? FormatString ( "%dm", dwMinutes ) : FormatString ( "%ds", dwSeconds );
+}
+
+// Returns FALSE when the item cannot be used now.
+BOOL ItemHandler::DescribePremiumUse ( ItemData * pcItemData, std::string & strText )
+{
+	strText = "Are you sure you want to use this premium item? ";
+
+	const TimedItems::Effect effect = TimedItems::Find ( pcItemData->sItem.sItemID.ToItemID () );
+	ItemTimer * pcActive = effect.seconds ? FindActiveTimer ( effect.type ) : NULL;
+	if ( pcActive == NULL || !pcActive->IsAlive () || pcActive->dwTimeLeft == 0 )
+		return TRUE;
+
+	if ( pcActive->iType != effect.type && effect.type != ITEMTIMERTYPE_Phoenix )
+	{
+		TITLEBOX ( "%s is already active!", pcActive->szName );
+		return FALSE;
+	}
+
+	const std::string strLeft = FormatTimeLeft ( pcActive->dwTimeLeft );
+	const int iHours = effect.seconds / 3600;
+	strText = FormatString ( "Already active with %s left.\nAdd %d more %s?", strLeft.c_str (), iHours, iHours == 1 ? "hour" : "hours" );
+	return TRUE;
+}
+
 void ItemHandler::HandlePremiumConfirmation ( bool bAccepted, ItemData pcItemData )
 {
-	ItemData	*pc = &pcItemData;
-	EItemID		iItemID = pc->sItem.sItemID.ToItemID ();
-	EItemType	iItemType = pc->sItem.sItemID.ToItemType ();
-	// Indicates if the item is to be processed further
-	BOOL bSpecialItem = FALSE;
-	BOOL bIsHairTint = FALSE;
+	if ( !bAccepted )
+		return;
 
-	if ( bAccepted )
+	ItemData * pc = &pcItemData;
+	const EItemID iItemID = pc->sItem.sItemID.ToItemID ();
+
+	if ( IsHairTint ( iItemID ) )
 	{
-		// Prevent nullptr in ItemData
-		if ( pc )
+		if ( ITEMTIMERHANDLER->GetHead () != NULL )
 		{
-			// Check for all Items of type Premium
-			if ( iItemType == ITEMTYPE_Premium1 || ITEMTYPE_Premium2 )
-			{
-				// If no buff is already active, go and start a new item timer and apply the buff
-
-				// EXP Potions 24-72h
-				if (iItemID == ITEMID_ExpUp24H && ITEM_TIMER(ITEMTIMERTYPE_ExpUp) == NULL ||
-					iItemID == ITEMID_ExpUp1H && ITEM_TIMER(ITEMTIMERTYPE_ExpUp) == NULL ||
-					iItemID == ITEMID_ExpUp48H && ITEM_TIMER(ITEMTIMERTYPE_ExpUp) == NULL ||
-					iItemID == ITEMID_ExpUp72H && ITEM_TIMER(ITEMTIMERTYPE_ExpUp) == NULL)
-				{
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Third Eyes 24-72h
-				else if (iItemID == ITEMID_ThirdEye24H && ITEM_TIMER(ITEMTIMERTYPE_ThirdEye) == NULL ||
-					iItemID == ITEMID_ThirdEye1H && ITEM_TIMER(ITEMTIMERTYPE_ThirdEye) == NULL ||
-					iItemID == ITEMID_ThirdEye48H && ITEM_TIMER(ITEMTIMERTYPE_ThirdEye) == NULL ||
-					iItemID == ITEMID_ThirdEye72H && ITEM_TIMER(ITEMTIMERTYPE_ThirdEye) == NULL)
-				{
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Mana Down 12h
-				else if (iItemID == ITEMID_MPDown12H && ITEM_TIMER(ITEMTIMERTYPE_MPDown) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Sixth Sense
-				else if (iItemID == ITEMID_SixthSense1H && ITEM_TIMER(ITEMTIMERTYPE_SixthSense) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-
-				// Stamina Down 12h
-				else if (iItemID == ITEMID_SPDown12H && ITEM_TIMER(ITEMTIMERTYPE_SPDown) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Vampire Tooth (HP Regen 12h)
-				else if (iItemID == ITEMID_HPUp12H && ITEM_TIMER(ITEMTIMERTYPE_HPUp) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Mana Up (MP Regen 12h)
-				else if (iItemID == ITEMID_MPUp12H && ITEM_TIMER(ITEMTIMERTYPE_MPUp) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Random)
-				else if (iItemID == ITEMID_PhoenixEgg && ITEM_TIMER(ITEMTIMERTYPE_Phoenix) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Fire)
-				else if (iItemID == ITEMID_PhoenixFire && ITEM_TIMER(ITEMTIMERTYPE_PhoenixFire) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Ice)
-				else if (iItemID == ITEMID_PhoenixIce && ITEM_TIMER(ITEMTIMERTYPE_PhoenixIce) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Healing)
-				else if (iItemID == ITEMID_PhoenixHealing && ITEM_TIMER(ITEMTIMERTYPE_PhoenixHeal) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Lightning)
-				else if (iItemID == ITEMID_PhoenixLightning && ITEM_TIMER(ITEMTIMERTYPE_PhoenixLightning) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-
-				// Phoenix Egg (Fire)
-				else if (iItemID == ITEMID_PhoenixFireSmall && ITEM_TIMER(ITEMTIMERTYPE_PhoenixFireSmall) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Ice)
-				else if (iItemID == ITEMID_PhoenixIceSmall && ITEM_TIMER(ITEMTIMERTYPE_PhoenixIceSmall) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Healing)
-				else if (iItemID == ITEMID_PhoenixHealingSmall && ITEM_TIMER(ITEMTIMERTYPE_PhoenixHealingSmall) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Phoenix Egg (Lightning)
-				else if (iItemID == ITEMID_PhoenixLightningSmall && ITEM_TIMER(ITEMTIMERTYPE_PhoenixLightningSmall) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Gravity Stone (Weight +250 72h)
-				else if (iItemID == ITEMID_GravityStone72H && ITEM_TIMER(ITEMTIMERTYPE_WeightStone) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Honey Damage (event +10 atk damage)
-				else if (iItemID == ITEMID_HONEYDAMAGE && ITEM_TIMER(ITEMTIMERTYPE_HoneyDamage) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Honey Fast (event 10% EXP)
-				else if (iItemID == ITEMID_HONEYFAST && ITEM_TIMER(ITEMTIMERTYPE_HoneyFast) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Honey Smart (event +5MP Regen +50 MP)
-				else if (iItemID == ITEMID_HONEYSMART && ITEM_TIMER(ITEMTIMERTYPE_HoneySmart) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// Honey Defense (event +10% Absorb)
-				else if (iItemID == ITEMID_HONEYDEFENSE && ITEM_TIMER(ITEMTIMERTYPE_HoneyDefense) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-
-				// Server Wide Buffs
-				// SHPRegen
-				else if (iItemID == ITEMID_SHPRegen && ITEM_TIMER(ITEMTIMERTYPE_SHPRegen) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SSPRegen
-				else if (iItemID == ITEMID_SHPRegen && ITEM_TIMER(ITEMTIMERTYPE_SSPRegen) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SMPRegen
-				else if (iItemID == ITEMID_SHPRegen && ITEM_TIMER(ITEMTIMERTYPE_SMPRegen) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SMPDown
-				else if (iItemID == ITEMID_SMPDown && ITEM_TIMER(ITEMTIMERTYPE_SMPDown) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SSPDown
-				else if (iItemID == ITEMID_SSPDown && ITEM_TIMER(ITEMTIMERTYPE_SSPDown) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SBonusDamage
-				else if (iItemID == ITEMID_SBonusDamage && ITEM_TIMER(ITEMTIMERTYPE_SBonusDamage) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SBonusAbsorb
-				else if (iItemID == ITEMID_SBonusAbsorb && ITEM_TIMER(ITEMTIMERTYPE_SBonusAbsorb) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SMoveSpeed
-				else if (iItemID == ITEMID_SMoveSpeed && ITEM_TIMER(ITEMTIMERTYPE_SMoveSpeed) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SExpBuff
-				else if (iItemID == ITEMID_SExpBuff && ITEM_TIMER(ITEMTIMERTYPE_SExpBuff) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// SHPRegen
-				else if (iItemID == ITEMID_SDropBuff && ITEM_TIMER(ITEMTIMERTYPE_SDropBuff) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-				// END SERVER WIDE BUFFS
-
-				// Resistance Flasks
-				else if (iItemID == ITEMID_IceResistance && ITEM_TIMER(ITEMTIMERTYPE_IceResistanceBuff) == NULL) {
-				ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-				bSpecialItem = TRUE;
-				}
-				// END Resistance Flasks
-
-				// PetSystem (Wieght add)
-				else if (iItemID == ITEMID_PetSystem_1H && ITEM_TIMER(ITEMTIMERTYPE_PetSystem) == NULL ||
-				iItemID == ITEMID_PetSystem_24H && ITEM_TIMER(ITEMTIMERTYPE_PetSystem) == NULL ||
-				iItemID == ITEMID_PetSystem_48H && ITEM_TIMER(ITEMTIMERTYPE_PetSystem) == NULL ||
-				iItemID == ITEMID_PetSystem_72H && ITEM_TIMER(ITEMTIMERTYPE_PetSystem) == NULL) {
-					ITEMTIMERHANDLER->ProcessPacket(&PacketNewItemTimer(pc->sItem.sItemID.ToItemID(), (DWORD)pc->sItem.iChk1, (DWORD)pc->sItem.iChk2));
-					bSpecialItem = TRUE;
-				}
-
-				// Big Heads & Hats
-				else if ( ITEMTIMERHANDLER->GetHead() == NULL &&
-				   (iItemID == ITEMID_BigHeadHappyness ||
-					iItemID == ITEMID_BigHeadLove ||
-					iItemID == ITEMID_BigHeadValentine ||
-					iItemID == ITEMID_BigHeadSadness ||
-					iItemID == ITEMID_BigHeadShyness ||
-					iItemID == ITEMID_BigHeadAngry ||
-					iItemID == ITEMID_BigHeadSurprised ||
-					iItemID == ITEMID_BigHeadSensual ||
-					iItemID == ITEMID_CartolaHat ||
-					iItemID == ITEMID_WitchHat ||
-					iItemID == ITEMID_ChristmasGreenHat ||
-					iItemID == ITEMID_ChristmasRedHat ||
-					iItemID == ITEMID_SheepHat ||
-					iItemID == ITEMID_GiraffeHat ||
-					iItemID == ITEMID_SoccerHat ||
-					iItemID == ITEMID_SoccerHatSpeed) )
-				{
-					// Save the old head model
-					ITEMTIMERHANDLER->ProcessPacket( &PacketOldHeadUse( TRUE ) );
-					ITEMTIMERHANDLER->ProcessPacket( &PacketNewItemTimer( iItemID, pc->sItem.iChk1, pc->sItem.iChk2 ) );
-					bSpecialItem = TRUE;
-				}
-
-				// Hair tint potions
-				else if ( ITEMTIMERHANDLER->GetHead() == NULL &&
-				   (iItemID == ITEMID_HairPotionA ||
-					iItemID == ITEMID_HairPotionB ||
-					iItemID == ITEMID_HairPotionC ||
-					iItemID == ITEMID_HairPotionD ||
-					iItemID == ITEMID_HairPotionE ||
-					iItemID == ITEMID_HairPotionF ||
-					iItemID == ITEMID_HairPotionG ||
-					iItemID == ITEMID_HairPotionH ||
-					iItemID == ITEMID_HairPotionI ||
-					iItemID == ITEMID_HairPotionJ ||
-					iItemID == ITEMID_HairPotionK ||
-					iItemID == ITEMID_HairPotionL ||
-					iItemID == ITEMID_HairPotionM ||
-					iItemID == ITEMID_HairPotionN ||
-					iItemID == ITEMID_HairPotionO ||
-					iItemID == ITEMID_HairPotionP ||
-					iItemID == ITEMID_HairPotionQ ||
-					iItemID == ITEMID_HairPotionR ||
-					iItemID == ITEMID_HairPotionS ||
-					iItemID == ITEMID_HairPotionT) )
-				{
-					if (ITEMHANDLER->SetHairModel(iItemID, UNITDATA->sCharacterData.iRank))
-					{
-						//Save the old head model
-						ITEMTIMERHANDLER->ProcessPacket(&PacketOldHeadUse(TRUE));
-						STRINGCOPY(CHARACTERGAME->sCharacterDataEx.szOldHead, UNITDATA->sCharacterData.Player.szHeadModel);
-						bSpecialItem = TRUE;
-					}
-				}
-				// If the item is already in use, decline usage again.
-				else
-				{
-					if (ITEMTIMERHANDLER->GetHead () != NULL && iItemID == ITEMID_HairPotionA || iItemID == ITEMID_HairPotionB || iItemID == ITEMID_HairPotionC || iItemID == ITEMID_HairPotionD
-						|| iItemID == ITEMID_HairPotionE || iItemID == ITEMID_HairPotionF || iItemID == ITEMID_HairPotionG || iItemID == ITEMID_HairPotionH || iItemID == ITEMID_HairPotionI
-						|| iItemID == ITEMID_HairPotionJ || iItemID == ITEMID_HairPotionK || iItemID == ITEMID_HairPotionL || iItemID == ITEMID_HairPotionM || iItemID == ITEMID_HairPotionN
-						|| iItemID == ITEMID_HairPotionO || iItemID == ITEMID_HairPotionP || iItemID == ITEMID_HairPotionQ || iItemID == ITEMID_HairPotionR
-						|| iItemID == ITEMID_HairPotionS || iItemID == ITEMID_HairPotionT)
-					{
-						TITLEBOX ( "Can not use %s while a big head effect is active.", pc->sItem.szItemName );
-					}
-					else
-					{
-						TITLEBOX ( "%s buff is already active!", pc->sItem.szItemName );
-					}
-				}
-			}
-			// Process the item after use. Remove it from Inventory, set validity false, update weight and validate new inventory before calling SAVE();
-			if ( bSpecialItem )
-			{
-				pc->sItem.iPotionCount = 300;
-				ItemHandler::DropItemToMap ( pc );
-				pc->bValid = FALSE;
-				CHARACTERGAME->UpdateWeight ();
-				ValidateInventoryItems ();
-				SAVE;
-			}
+			TITLEBOX ( "Can not use %s while a big head effect is active.", pc->sItem.szItemName );
+			return;
 		}
+		if ( !ITEMHANDLER->SetHairModel ( iItemID, UNITDATA->sCharacterData.iRank ) )
+			return;
+
+		//Save the old head model
+		ITEMTIMERHANDLER->ProcessPacket ( &PacketOldHeadUse ( TRUE ) );
+		STRINGCOPY ( CHARACTERGAME->sCharacterDataEx.szOldHead, UNITDATA->sCharacterData.Player.szHeadModel );
+
+		// Remove it from Inventory, update weight and validate new inventory before calling SAVE
+		pc->sItem.iPotionCount = 300;
+		ItemHandler::DropItemToMap ( pc );
+		CHARACTERGAME->UpdateWeight ();
+		ValidateInventoryItems ();
+		SAVE;
+		return;
 	}
-	// Clear the item data from memory
-	ZeroMemory ( pc, sizeof ( ItemData ) );
+
+	const TimedItems::Effect effect = TimedItems::Find ( iItemID );
+	std::string strText;
+	if ( effect.seconds == 0 || !DescribePremiumUse ( pc, strText ) )
+		return;
+
+	if ( sTimedItem.iItemID != ITEMID_None && TICKCOUNT - sTimedItem.dwTime < 5000 )
+	{
+		TITLEBOX ( "Please wait for the previous item." );
+		return;
+	}
+
+	// Save the old head model, unless a hat is only being extended
+	if ( ITEMTIMERHANDLER->IsHead ( effect.type ) && ITEMTIMERHANDLER->GetHead () == NULL )
+		ITEMTIMERHANDLER->ProcessPacket ( &PacketOldHeadUse ( TRUE ) );
+
+	sTimedItem = { iItemID, (int)pc->sItem.iChk1, (int)pc->sItem.iChk2, TICKCOUNT };
+	ITEMTIMERHANDLER->ProcessPacket ( &PacketNewItemTimer ( iItemID, pc->sItem.iChk1, pc->sItem.iChk2 ) );
+}
+
+// The server answered the use of a timed item. Remove it only if the time was granted.
+void ItemHandler::OnTimedItemUsed ( PacketNewItemTimer * psPacket )
+{
+	if ( sTimedItem.iItemID == ITEMID_None || psPacket->iChk1 != sTimedItem.iChk1 || psPacket->iChk2 != sTimedItem.iChk2 )
+		return;
+
+	const EItemID iItemID = sTimedItem.iItemID;
+	sTimedItem.iItemID = ITEMID_None;
+	if ( psPacket->iType == ITEMTIMERTYPE_None )
+		return;
+
+	auto IsUsed = [&] ( ItemData * ps )
+	{
+		return ps && ps->bValid && ps->sItem.sItemID.ToItemID () == iItemID && ps->sItem.iChk1 == psPacket->iChk1 && ps->sItem.iChk2 == psPacket->iChk2;
+	};
+
+	ItemData * pcUsed = IsUsed ( GetMouseItem () ) ? GetMouseItem () : NULL;
+	for ( int i = 0; i < INVENTORY_DATACOUNT && !pcUsed; i++ )
+	{
+		if ( IsUsed ( INVENTORYITEMS + i ) )
+			pcUsed = INVENTORYITEMS + i;
+		else if ( IsUsed ( TEMPINVENTORYITEMS + i ) )
+			pcUsed = TEMPINVENTORYITEMS + i;
+	}
+
+	if ( pcUsed )
+	{
+		DeleteItem ( pcUsed );
+		SAVE;
+	}
+
+	if ( psPacket->dwTimeLeft > TimedItems::Find ( iItemID ).seconds )
+		TITLEBOX ( "Time added. %s left.", FormatTimeLeft ( psPacket->dwTimeLeft ).c_str () );
 }
 
 int ItemHandler::OnUseItem ( ItemData * pcItemData )
@@ -2507,7 +2353,7 @@ int ItemHandler::OnUseItem ( ItemData * pcItemData )
 		case ITEMID_ExpUp1H: case ITEMID_ExpUp24H: case ITEMID_ExpUp48H: case ITEMID_ExpUp72H:
 		case ITEMID_PetSystem_1H: case ITEMID_PetSystem_24H: case ITEMID_PetSystem_48H: case ITEMID_PetSystem_72H:
 		case ITEMID_ThirdEye1H: case ITEMID_ThirdEye24H: case ITEMID_ThirdEye48H: case ITEMID_ThirdEye72H:
-		case ITEMID_MPDown12H: case ITEMID_SPDown12H: case ITEMID_MPUp12H: case ITEMID_HPUp12H: case ITEMID_HONEYDAMAGE: case ITEMID_HONEYFAST: case ITEMID_HONEYSMART: case ITEMID_HONEYDEFENSE:
+		case ITEMID_MPDown12H: case ITEMID_SPDown12H: case ITEMID_MPUp12H: case ITEMID_HPUp12H: case ITEMID_AutoPlay12H: case ITEMID_HONEYDAMAGE: case ITEMID_HONEYFAST: case ITEMID_HONEYSMART: case ITEMID_HONEYDEFENSE:
 		case ITEMID_PhoenixEgg: case ITEMID_PhoenixFire: case ITEMID_PhoenixIce: case ITEMID_PhoenixHealing: case ITEMID_PhoenixLightning: case ITEMID_PhoenixFireSmall: case ITEMID_PhoenixIceSmall: case ITEMID_PhoenixHealingSmall: case ITEMID_PhoenixLightningSmall:
 		case ITEMID_GravityStone72H: case ITEMID_SixthSense1H: case ITEMID_IceResistance:
 
@@ -2515,11 +2361,14 @@ int ItemHandler::OnUseItem ( ItemData * pcItemData )
 		case ITEMID_SHPRegen: case ITEMID_SSPRegen: case ITEMID_SMPRegen: case ITEMID_SMPDown: case ITEMID_SSPDown: case ITEMID_SBonusDamage: case ITEMID_SBonusAbsorb: case ITEMID_SMoveSpeed: case ITEMID_SExpBuff: case ITEMID_SDropBuff:
 
 		// Create Window to ask player to confirm Premium Item usage
-		MESSAGEBOX->SetBoxType ( CMessageBox::BOXTYPEID_OkCancel );
-		MESSAGEBOX->SetTitle ( pcItemData->sItem.szItemName );
-		MESSAGEBOX->SetDescription ( "Are you sure you want to use this premium item? " );
-		MESSAGEBOX->SetEvent ( std::bind ( &ItemHandler::OnConfirmPremiumUsage, this, eventData ) );
-		MESSAGEBOX->Show ();
+		if ( std::string strText; DescribePremiumUse ( pcItemData, strText ) )
+		{
+			MESSAGEBOX->SetBoxType ( CMessageBox::BOXTYPEID_OkCancel );
+			MESSAGEBOX->SetTitle ( pcItemData->sItem.szItemName );
+			MESSAGEBOX->SetDescription ( strText );
+			MESSAGEBOX->SetEvent ( std::bind ( &ItemHandler::OnConfirmPremiumUsage, this, eventData ) );
+			MESSAGEBOX->Show ();
+		}
 
 		// Return 0 and skip default action further processing see ItemHandler::OnConfirmPremiumUsage
 		iRet = 0;

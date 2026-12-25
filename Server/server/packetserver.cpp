@@ -162,6 +162,11 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             if (psPacket->iHeader == FriendRequests::ProfileOpcode && psPacket->iLength == sizeof(FriendRequests::Profiles))
                 FriendRequests::Lookup(pcUser, *reinterpret_cast<const FriendRequests::Profiles*>(psPacket));
             return TRUE;
+        case OnlinePlayers::Opcode:
+            if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
+                psPacket->iLength == sizeof(OnlinePlayers::Request))
+                OnlinePlayers::Handle(pcUser, *reinterpret_cast<const OnlinePlayers::Request*>(psPacket));
+            return TRUE;
         case PartyFinder::Opcode:
             if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
                 psPacket->iLength == sizeof(PartyFinder::Request))
@@ -177,13 +182,15 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             reply.sequence = request.sequence;
             reply.mode = request.mode;
             int character = pcUser->iCharacterID;
+            int pass = ITEMSERVER->GetPremiumUse(pcUser, ITEMTIMERTYPE_AutoPlay) != nullptr;
             auto db = SQLCONNECTION(DATABASEID_UserDB_LocalServer_Misc);
             if (db && db->Open())
             {
-                if (db->Prepare("EXEC dbo.AutoPlayTime ?, ?"))
+                if (db->Prepare("EXEC dbo.AutoPlayTime ?, ?, ?"))
                 {
                     db->BindParameterInput(1, PARAMTYPE_Integer, &character);
                     db->BindParameterInput(2, PARAMTYPE_Integer, &reply.mode);
+                    db->BindParameterInput(3, PARAMTYPE_Integer, &pass);
                     if (db->Execute() && db->Fetch())
                     {
                         db->GetData(1, PARAMTYPE_Integer, &reply.remaining);

@@ -62,6 +62,8 @@ public:
 
 	void										OnConfirmPremiumUsage ( ItemData pcItemData );
 	void										HandlePremiumConfirmation ( bool bAccepted, ItemData pcItemData );
+	BOOL										DescribePremiumUse ( ItemData * pcItemData, std::string & strText );
+	void										OnTimedItemUsed ( struct PacketNewItemTimer * psPacket );
 
 	static BOOL									UseItem( Item * psItem );
 

@@ -542,7 +542,6 @@ GO
 
 CREATE TABLE dbo.AutoPlayAccount (
     AccountID int NOT NULL PRIMARY KEY,
-    VipUntil datetime2(3) NULL,
     UsageDay date NULL,
     UsedMs int NOT NULL DEFAULT 0 CHECK (UsedMs BETWEEN 0 AND 3600000),
     ActiveCharacter int NULL,
@@ -551,13 +550,14 @@ CREATE TABLE dbo.AutoPlayAccount (
 GO
 -- CharacterID is taken from the authenticated server session, never the packet.
 -- Mode 0 reads status, 1 starts/renews, 2 stops (also used during manual walking).
-CREATE PROCEDURE dbo.AutoPlayTime @CharacterID int, @Mode int
+-- Pass is 1 while the character has an Auto Play item running.
+CREATE PROCEDURE dbo.AutoPlayTime @CharacterID int, @Mode int, @Pass bit = 0
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     IF @Mode NOT IN (0,1,2) OR @Mode IS NULL RETURN;
-    DECLARE @account int, @admin bit, @vip datetime2(3), @day date, @used int,
+    DECLARE @account int, @admin bit, @day date, @used int,
             @owner int, @last datetime2(3), @elapsed int=0;
     SELECT @account=u.ID, @admin=IIF(u.GameMasterType=1 AND u.GameMasterLevel=4,1,0)
     FROM dbo.CharacterInfo c JOIN dbo.UserInfo u ON u.AccountName=c.AccountName
@@ -565,12 +565,12 @@ BEGIN
     IF @account IS NULL RETURN;
 
     BEGIN TRANSACTION;
-    SELECT @vip=VipUntil,@day=UsageDay,@used=UsedMs,@owner=ActiveCharacter,@last=LastActiveUTC
+    SELECT @day=UsageDay,@used=UsedMs,@owner=ActiveCharacter,@last=LastActiveUTC
     FROM dbo.AutoPlayAccount WITH (UPDLOCK,HOLDLOCK) WHERE AccountID=@account;
     IF @@ROWCOUNT=0 INSERT dbo.AutoPlayAccount(AccountID) VALUES (@account);
 
     DECLARE @now datetime2(3)=SYSDATETIME(), @utc datetime2(3)=SYSUTCDATETIME();
-    DECLARE @today date=CAST(@now AS date), @unlimited bit=IIF(@admin=1 OR @vip>@now,1,0);
+    DECLARE @today date=CAST(@now AS date), @unlimited bit=IIF(@admin=1 OR @Pass=1,1,0);
     IF @day IS NULL OR @day<>@today SET @used=0;
 
     -- The client stops after ten seconds without a renewal. An abandoned
@@ -587,7 +587,8 @@ BEGIN
                          WHEN @elapsed>@sinceMidnight THEN @sinceMidnight ELSE @elapsed END;
         END;
         SET @used=IIF(@used+@elapsed>3600000,3600000,@used+@elapsed);
-        IF @gap>=10000 OR @unlimited=1 OR @used=3600000 SET @owner=NULL;
+        -- The item belongs to one character, so it only ends that character's lease.
+        IF @gap>=10000 OR @used=3600000 OR (@unlimited=1 AND @owner=@CharacterID) SET @owner=NULL;
     END;
 
     DECLARE @busy bit=IIF(@owner IS NOT NULL AND @owner<>@CharacterID,1,0);

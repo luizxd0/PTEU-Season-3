@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "FriendRequestServer.h"
 #include <map>
+#include <algorithm>
 
 namespace FriendRequests
 {
@@ -30,7 +31,7 @@ namespace
         DWORD started;
     };
 
-    struct Cooldowns { DWORD invite = 0, lookup = 0, removal = 0, sync = 0; };
+    struct Cooldowns { DWORD invite = 0, lookup = 0, removal = 0, sync = 0, online = 0; };
     std::map<User*, Cooldowns> cooldowns;
     std::vector<Invitation> invitations;
     unsigned sequence = 0;
@@ -244,6 +245,15 @@ void Disconnect(User* user)
     }
 }
 
+bool OnlineListReady(User* user)
+{
+    const DWORD now = TICKCOUNT;
+    auto& last = cooldowns[user].online;
+    if (last && now - last < 250) return false;
+    last = now;
+    return true;
+}
+
 void Lookup(User* user, const Profiles& request)
 {
     const DWORD now = TICKCOUNT;
@@ -260,6 +270,52 @@ void Lookup(User* user, const Profiles& request)
         User* player = Find(name);
         row.job = player ? player->pcUserData->sCharacterData.iClass :
             CHARACTERSERVER->SQLGetCharacterClass(row.name);
+    }
+    SENDPACKET(user, &result, TRUE);
+}
+}
+
+namespace OnlinePlayers
+{
+void Handle(User* user, const Request& request)
+{
+    if (request.page < 0 || request.job < 0 || request.job >= Classes || !FriendRequests::OnlineListReady(user)) return;
+    Result result;
+    result.job = request.job;
+    result.nearLevel = request.nearLevel != 0;
+    const int level = user->pcUserData->sCharacterData.iLevel;
+
+    std::vector<User*> players;
+    for (UINT i = 0; i < USERSERVER->uUsersInGame; ++i)
+    {
+        User* other = USERSERVER->pcaUserInGame[i];
+        if (!other || !other->IsValidAndInGame() || other->iCharacterID <= 0 || other->pcUserData->bHideMode) continue;
+        const auto& data = other->pcUserData->sCharacterData;
+        if (data.iClass < 1 || data.iClass >= Classes) continue;
+        ++result.online;
+        if (result.nearLevel && abs(data.iLevel - level) > LevelRange) continue;
+        ++result.counts[0];
+        ++result.counts[data.iClass];
+        if (!request.job || data.iClass == request.job) players.push_back(other);
+    }
+    std::sort(players.begin(), players.end(), [](User* a, User* b)
+    {
+        const auto& x = a->pcUserData->sCharacterData;
+        const auto& y = b->pcUserData->sCharacterData;
+        return x.iLevel != y.iLevel ? x.iLevel > y.iLevel : _stricmp(x.szName, y.szName) < 0;
+    });
+    const auto self = std::find(players.begin(), players.end(), user);
+    if (self != players.end()) result.rank = int(self - players.begin()) + 1;
+    result.total = int(players.size());
+    result.page = min(request.page, max(0, result.total - 1) / Rows);
+    for (int i = 0, n = result.page * Rows; i < Rows && n < result.total; ++i, ++n)
+    {
+        const auto& data = players[n]->pcUserData->sCharacterData;
+        auto& row = result.rows[i];
+        row.id = players[n]->GetID();
+        row.level = data.iLevel;
+        row.job = data.iClass;
+        STRINGCOPY(row.name, data.szName);
     }
     SENDPACKET(user, &result, TRUE);
 }

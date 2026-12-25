@@ -255,6 +255,7 @@ enum EItemID
 
 	ITEMID_MPDown12H									= 0x080B1C00,
 	ITEMID_SPDown12H									= 0x080B1D00,
+	ITEMID_AutoPlay12H									= 0x080B1E00,
 
 	ITEMID_GravityStone72H								= 0x080B6400,
 

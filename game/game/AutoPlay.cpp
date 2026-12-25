@@ -325,6 +325,7 @@ bool badgeLoadAttempted = false;
 using TimePacket = AutoPlayTimePacket;
 Allowance allowance;
 unsigned serial = 0;
+bool passSeen = false;
 
 void RequestTime(int mode)
 {
@@ -333,10 +334,23 @@ void RequestTime(int mode)
         SENDPACKETG(reinterpret_cast<Packet*>(&packet), TRUE);
 }
 
+// Seconds left on this character's Auto Play item, shown beside the buffs.
+unsigned PassLeft()
+{
+    const auto* timer = ITEM_TIMER(ITEMTIMERTYPE_AutoPlay);
+    return timer ? timer->dwTimeLeft : 0;
+}
+
 const char* TimeLabel()
 {
     const int left = allowance.Remaining(TICKCOUNT);
-    if (left == TimePacket::Unlimited) return "Unlimited";
+    if (left == TimePacket::Unlimited)
+    {
+        const unsigned pass = PassLeft();
+        if (!pass) return "Unlimited";
+        return pass >= 3600 ? FormatString("%uh %02um", pass / 3600, pass / 60 % 60) :
+            FormatString("%02u:%02u", pass / 60, pass % 60);
+    }
     if (left == TimePacket::Busy) return "In use";
     if (left < 0) return allowance.pending ? "Checking" : "Offline";
     if (!left) return "Reset 00:00";
@@ -952,7 +966,7 @@ void ReceiveTime(const AutoPlayTimePacket& reply)
 {
     if (!allowance.Receive(reply, TICKCOUNT)) return;
     if (session.running && !session.manualWalk && !allowance.granted)
-        Stop(allowance.balance == 0 ? "Daily time used. Resets at 00:00 server time" :
+        Stop(allowance.balance == 0 ? "Free hour used. Resets at 00:00 server time" :
              allowance.balance == TimePacket::Busy ? "Auto Play is active on another character" :
              "Unable to confirm Auto Play time");
 }
@@ -1197,6 +1211,7 @@ void Update()
         Stop("Character changed");
         finder = FinderState{};
         allowance = Allowance{};
+        passSeen = false;
         panel = false;
         profileID = 0;
         if (!InWorld() || !UNITDATA->GetName()[0]) return;
@@ -1211,8 +1226,13 @@ void Update()
         QueryFinder(PartyFinder::Browse, finder.data.page);
     if (!session.running)
     {
-        if (SOCKETG && SOCKETG->bConnected && allowance.RefreshIdle(TICKCOUNT))
+        // Using, cancelling or running out of the item changes the time at once.
+        const bool pass = PassLeft() != 0;
+        if (SOCKETG && SOCKETG->bConnected && (pass != passSeen || allowance.RefreshIdle(TICKCOUNT)))
+        {
+            passSeen = pass;
             RequestTime(TimePacket::Query);
+        }
         return;
     }
     if (const char* reason = BlockReason())
@@ -1242,7 +1262,7 @@ void Update()
     {
         if (!allowance.granted && allowance.pending && clockNow - allowance.sent < TimePacket::LeaseMs)
             return;
-        Stop(allowance.Remaining(clockNow) == 0 ? "Daily time used. Resets at 00:00 server time" :
+        Stop(allowance.Remaining(clockNow) == 0 ? "Free hour used. Resets at 00:00 server time" :
              "Auto Play time check timed out");
         return;
     }

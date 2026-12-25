@@ -453,6 +453,15 @@ void CItemTimerHandler::Init()
 	pcPTS->pcImageBackground		= UI::ImageLoader::LoadImage( "game\\images\\items\\premium\\TopPvp_.png" );
 	pcaItemTimerPrefab.push_back(pcPTS);
 
+	ItemTimer * pcAPL = new ItemTimer(ITEMTIMERTYPE_AutoPlay, ITEMID_None, "Auto Play", "Unlimited Auto Play", 0, 0, NULL, NULL);
+	pcAPL->AddFreezeMap( MAPID_BattleTown );
+	pcAPL->AddFreezeMap( MAPID_BlessCastle );
+	pcAPL->AddFreezeMap( MAPID_GhostCastle );
+	pcAPL->AddFreezeMap( MAPID_Bellatra );
+	pcAPL->pcImage					= UI::ImageLoader::LoadImage( "game\\images\\items\\premium\\AutoPlay.png" );
+	pcAPL->pcImageBackground		= UI::ImageLoader::LoadImage( "game\\images\\items\\premium\\AutoPlay_.png" );
+	pcaItemTimerPrefab.push_back(pcAPL);
+
 	//Box
 	ItemTimer::pcImageBox = UI::ImageLoader::LoadImage( "game\\images\\items\\premium\\box.png" );
 }
@@ -897,7 +906,7 @@ BOOL CItemTimerHandler::AddTimer( EItemTimerType iType, EItemID iItemID, DWORD d
 		if ( pcTimer )
 		{
 			//Can Stack?
-			if ( ItemTimerCanStack( pcTimer->iType ) )
+			if ( ItemTimerCanStack( pcTimer->iType ) || !pcTimer->IsAlive() )
 			{
 				RemoveTimer( pcTimer );
 
@@ -911,6 +920,15 @@ BOOL CItemTimerHandler::AddTimer( EItemTimerType iType, EItemID iItemID, DWORD d
 				//Free Pointer
 				pcTimer = NULL;
 			}
+		}
+
+		//More time for an active item
+		if ( pcTimer && pcTimer->iType == iType )
+		{
+			pcTimer->iItemID		= iItemID;
+			pcTimer->dwTimeLeft		= dwTimeLeft;
+			pcTimer->dwTimeTotal	= dwTimeTotal;
+			return TRUE;
 		}
 
 		if ( ( pcTimer == NULL ) && ( IsHead( iType ) == TRUE ) )
@@ -1061,7 +1079,11 @@ BOOL CItemTimerHandler::CancelForceOrb( PacketCommand * packet )
 
 void CItemTimerHandler::HandlePacket( PacketNewItemTimer * psPacket )
 {
-	AddTimer( psPacket->iType, psPacket->iItemID, psPacket->dwTimeTotal, psPacket->dwTimeLeft );
+	ITEMHANDLER->OnTimedItemUsed( psPacket );
+
+	//The server refuses an item without a type
+	if ( psPacket->iType != ITEMTIMERTYPE_None )
+		AddTimer( psPacket->iType, psPacket->iItemID, psPacket->dwTimeTotal, psPacket->dwTimeLeft );
 }
 
 void CItemTimerHandler::HandlePacket( PacketItemPremiumData * psPacket, BOOL bSyncOnly )

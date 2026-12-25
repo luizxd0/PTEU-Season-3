@@ -1138,7 +1138,8 @@ INSERT INTO dbo.[CoinShopItem] ([ID],[TabID],[Name],[Description],[Code],[Image]
 (325,55,N'World Buff Pack (24h)',N'ALL buffs for EVERYONE during 24 hours.',N'bi113',N'image\Sinimage\Items\Premium\itbi113.bmp',5000,0,0,0,0,0,0,1),
 (326,55,N'World Buff Pack (6h)',N'ALL buffs for EVERYONE during 6 hours.',N'bi125',N'image\Sinimage\Items\Premium\itbi125.bmp',1500,0,0,0,0,0,0,2),
 (327,55,N'Personal Buff Pack (1h)',N'ALL buffs for YOU during 1 hour.',N'bi124',N'image\Sinimage\Items\Premium\itbi124.bmp',300,0,0,0,0,0,0,1),
-(328,55,N'Personal Buff Pack (24h)',N'ALL buffs for YOU during 24 hours.',N'bi178',N'image\Sinimage\Items\Premium\itbi178.bmp',2500,0,0,0,0,0,0,2);
+(328,55,N'Personal Buff Pack (24h)',N'ALL buffs for YOU during 24 hours.',N'bi178',N'image\Sinimage\Items\Premium\itbi178.bmp',2500,0,0,0,0,0,0,2),
+(329,20,N'Auto Play 12H',N'Unlimited Auto Play, lasts 12 hours',N'bi130',N'image\Sinimage\Items\Premium\itbi130.bmp',150,0,0,0,0,0,0,13);
 GO
 SET IDENTITY_INSERT dbo.[CoinShopItem] OFF;
 GO
@@ -4599,7 +4600,8 @@ INSERT INTO dbo.[ItemList] ([ID],[IDCode],[Name],[nullcode],[CodeIMG1],[CodeIMG2
 (1223,134968320,N'Pet System 1h',N'Premium',N'bi341',N'bi341',44,44,N'Premium',1,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (1224,134968576,N'Pet System 24h',N'Premium',N'bi342',N'bi342',44,44,N'Premium',1,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
 (1225,134968832,N'Pet System 48h',N'Premium',N'bi343',N'bi343',44,44,N'Premium',1,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
-(1226,134969344,N'Pet System 72h',N'Premium',N'bi344',N'bi344',44,44,N'Premium',1,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1);
+(1226,134969344,N'Pet System 72h',N'Premium',N'bi344',N'bi344',44,44,N'Premium',1,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1),
+(1227,134946304,N'Auto Play 12H',N'Premium',N'BI130',N'BI130',22,22,N'Premium',1,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0,0,0,0,0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0,0,0,0,0,0,0,0,0E0,0E0,0E0,0E0,0E0,0,1);
 GO
 SET IDENTITY_INSERT dbo.[ItemList] OFF;
 GO

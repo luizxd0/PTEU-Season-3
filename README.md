@@ -27,9 +27,9 @@ Windows client and server source code, shared C++ definitions and project fixes.
 
 ## Account Creator
 
-Open `Server-Files\AccountCreator.exe` to create a game account on `.\PTPRISTON`. The tool uses your Windows permissions for UserDB. Run `Server\BuildAccountCreator.cmd` to rebuild it. VIP grants use the Auto Play account table in UserDB.
+Open `Server-Files\AccountCreator.exe` to create a game account on `.\PTPRISTON`. The tool uses your Windows permissions for UserDB. Run `Server\BuildAccountCreator.cmd` to rebuild it.
 
-The default is a regular player. GM 1 moderators use `/activategm` in game. GM 2, GM 3 and administrator (GM 4) permissions activate at login. Staff accounts require confirmation. Grant VIP optionally sets an expiry in server time. Existing accounts cannot be overwritten.
+The default is a regular player. GM 1 moderators use `/activategm` in game. GM 2, GM 3 and administrator (GM 4) permissions activate at login. Staff accounts require confirmation. Existing accounts cannot be overwritten.
 
 ## Inventory rarity colors
 
@@ -39,6 +39,7 @@ Each item in the bags and equipment slots has a background in its rarity color: 
 
 Click the bottom Quest icon or press **Q** to toggle the Quest Book. The bottom Friends & Party icon and **D** open the same panel. It starts on Friends when solo and Party when grouped. Tabs show how many friends and clan members are online and the party size. Drag the header to move the panel.
 
+- **Online** lists visible players on the same game server, highest level first, with your own place in the list. Click a class portrait to show one class and click it again to show all. **Near my level** keeps players within ten levels of you. Hidden game masters are not listed. The list refreshes every five seconds.
 - **Friends** shows class portraits, online status, whispers and invitations for nearby players. Select a player in the world to send a friend request. Invite is dimmed while the player is not on your map. Removing a friend asks for confirmation.
 - **Party** shows members, classes, levels, HP and MP. Open Party Finder or leave the party here. Leaders can also change mode, transfer leadership, remove a member or disband.
 - **Recent** shows recent whispers with class portraits. **Clan** shows clan members and online status. Both tabs let you send friend requests.
@@ -99,7 +100,15 @@ Build `game/game.sln` in Release for Win32. With the game closed, copy `bin/Game
 
 Deploy the matching game server and client together. Copy the contents of `game/assets/autoplay` to `Client/game/images/autoplay`. The [crossed swords](https://game-icons.net/1x1/lorc/crossed-swords.html) and [Run](https://game-icons.net/1x1/lorc/run.html) icons by Lorc are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and tinted by the HUD.
 
-Free accounts share 60 minutes per server calendar day across all characters. The grey button shows the midnight reset when time runs out. Manual walking pauses both the daily allowance and session clock. Stopping or dying ends time use. The client requests permission before hunting and renews every five seconds. A lost connection can consume up to ten seconds after the last renewal. Level 4 administrator accounts and accounts with a future `UserDB.dbo.AutoPlayAccount.VipUntil` (server local time) have unlimited access. A null expiry means no VIP. There is no subscription checkout.
+Free accounts share 60 minutes per server calendar day across all characters. The grey button shows the midnight reset when time runs out. Manual walking pauses both the daily allowance and session clock. Stopping or dying ends time use. The client requests permission before hunting and renews every five seconds. A lost connection can consume up to ten seconds after the last renewal. Level 4 administrator accounts have unlimited access.
+
+### Auto Play item
+
+**Auto Play 12H** (`BI130`) gives one character unlimited Auto Play for 12 hours. It is sold in the Premium Store under **PowerUp** for 150 coins and is used like MP Down: right-click it in the bag and confirm. An icon with the time left appears beside the other active items. The time runs while the character is online, hunting or not, and pauses in towns, castles, Battle Town and Bellatra. The free daily hour is not used up meanwhile and applies again when the item ends. Using another one while it is active asks whether to add 12 more hours. The price is `Value` of code `bi130` in `GameDB.dbo.CoinShopItem`. GMs can create the item with `/getitem BI130`.
+
+All timed premium items work this way, up to 30 days per item. World buffs are extended for everyone online. Only one hat or big head and one large phoenix can be active, and a Phoenix Egg adds time to the phoenix you already have. The game server grants the time after the login server confirms that the item was in the bag and removes it, so the client, login server and game server must be updated together.
+
+`GameDB.sql` and `UserDB.sql` include the item. Its client files are separate: with the client closed, run `game\assets\autoplay-item\Install.ps1`. It copies the icons to `Client` and adds the item to `Client\game\items\items.dat`, keeping a backup beside it. Every player needs these files.
 
 Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to start or stop a hunt using the saved settings. Starting anchors the hunt to your current position in a PvE area. Settings are saved per character in `game.ini`.
 

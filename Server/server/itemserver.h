@@ -1,5 +1,6 @@
 #pragma once
 #include "SocketSystemHandler.h"
+#include "../../shared/TimedItems.h"
 
 static const int CRC_ITEMSHOP_UNIQUEID = 0x66827A;
 
@@ -399,6 +400,10 @@ public:
 	BOOL										HandlePacket( User * pcUser, PacketRepairNPCShop * psPacket );
 
 	void										HandlePacket( User * pcUser, PacketNewItemTimer * psPacket );
+	void										HandleTimedItem( SocketData * pcSender, TimedItems::UsePacket * psPacket );
+	const char									* GetTimedItemRefusal( User * pcUser, const TimedItems::Effect & effect );
+	void										RefuseTimedItem( User * pcUser, EItemID iItemID, int iChk1, int iChk2, const char * pszReason );
+	void										GrantTimedItem( User * pcUser, const TimedItems::UsePacket & use );
 	void										HandlePacket( User * pcUser, PacketCancelItemTimer * psPacket );
 
 	void										HandlePacket( User * pcUser, PacketOldHeadUse * psPacket );

@@ -544,7 +544,7 @@ void DrawPanel()
     for (int i = 0; i < TabCount; ++i) TabButton(Tab(r, i), tabs[i], tab == i);
     Options(r, false);
 
-    const char* blocked = exhausted ? "Daily hour used. Resets at 00:00 server time" :
+    const char* blocked = exhausted ? "Free hour used. It resets at 00:00 server time, or use an Auto Play item" :
         session.running ? nullptr : BlockReason();
     Label({r.iX + 16, r.iY + Height - 92, Width - 32, 32}, blocked ? blocked : status,
         session.running ? mint : gold, true);

@@ -1586,6 +1586,13 @@ void NetServer::OnReceivePacket( User * pcUser, void * pPacket )
 			ClanServer::HandleCreate(pcUserData->pcSocketData, *request);
 		return;
 	}
+	if (iPacketID == PKTHDR_NetUseTimedItem)
+	{
+		auto* request = static_cast<TimedItems::UsePacket*>(pPacket);
+		if (request->iLength == sizeof(*request))
+			ITEMSERVER->HandleTimedItem(pcUserData->pcSocketData, request);
+		return;
+	}
 
 	UserData * pcUserD = pcUserData;
 

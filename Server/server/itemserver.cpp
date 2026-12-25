@@ -3,6 +3,8 @@
 #include "../../shared/MorionPromotion.h"
 #include "Logger.h"
 #include "Utilities.h"
+#include <set>
+#include <tuple>
 
 DWORD pTableNewItem = 0;
 DWORD pTableNewItemSoma = 0x10;
@@ -3515,6 +3517,7 @@ void ItemServer::OnLoadUser( User * pcUser )
 	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_SPDown );
 	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_SixthSense );
 	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_PetSystem );
+	SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_AutoPlay );
 
 	if (SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_BigHead ) ||
 		SQLLoadPremiumData( pcUser, ITEMTIMERTYPE_CartolaHat ) ||
@@ -5608,30 +5611,8 @@ BOOL ItemServer::AddItemTimer( User * pcUser, int iType, EItemID iItemID, DWORD 
 		//	SENDPACKET(pcUser, &pcUser->sPremiumData);
 		//}
 
-		if (    eType == ITEMTIMERTYPE_ExpUp
-			 || eType == ITEMTIMERTYPE_ThirdEye
-			 || eType == ITEMTIMERTYPE_MPDown
-			 || eType == ITEMTIMERTYPE_SPDown
-			 || eType == ITEMTIMERTYPE_HPUp
-			 || eType == ITEMTIMERTYPE_MPUp
-			 || eType == ITEMTIMERTYPE_SixthSense
-			 || eType == ITEMTIMERTYPE_ForceOrb
-			 || eType == ITEMTIMERTYPE_SHPRegen
-			 || eType == ITEMTIMERTYPE_SSPRegen
-			 || eType == ITEMTIMERTYPE_SMPRegen
-			 || eType == ITEMTIMERTYPE_SMPDown
-			 || eType == ITEMTIMERTYPE_SSPDown
-			 || eType == ITEMTIMERTYPE_SBonusDamage
-			 || eType == ITEMTIMERTYPE_SBonusAbsorb
-			 || eType == ITEMTIMERTYPE_SMoveSpeed
-			 || eType == ITEMTIMERTYPE_SExpBuff
-			 || eType == ITEMTIMERTYPE_SDropBuff
-			 || eType == ITEMTIMERTYPE_IceResistanceBuff
-			 || eType == ITEMTIMERTYPE_PetSystem )
-		{
-			//Remove the old one if there is one
-			SQLDeleteItemTimerByTimerType ( pcUser, eType );
-		}
+		//One row per type, also when the time of an active item is extended
+		SQLDeleteItemTimerByTimerType ( pcUser, eType );
 
 		SQLAddItemTimer(pcUser->iCharacterID, CHARACTERSERVER->GetCharacterName(pcUser->pcUserData), iType, iItemID, dwTimeTotal);
 
@@ -7928,445 +7909,162 @@ BOOL ItemServer::HandlePacket(User * pcUser, PacketRepairNPCShop * psPacket)
 
 void ItemServer::HandlePacket( User * pcUser, PacketNewItemTimer * psPacket )
 {
-	DWORD dwTime = 0;
+	if ( !GAME_SERVER || psPacket->iLength != sizeof( PacketNewItemTimer ) || !pcUser->IsValidAndInGame() || pcUser->iCharacterID <= 0 )
+		return;
 
-	psPacket->dwTimeLeft = psPacket->dwTimeTotal = 0;
+	const TimedItems::Effect effect = TimedItems::Find( psPacket->iItemID );
+	if ( effect.seconds == 0 )
+		return;
 
-	//For Delete...
-	int iOldItemID = psPacket->iItemID;
+	const char * pszRefusal = GetTimedItemRefusal( pcUser, effect );
+	NetConnection * pcLogin = NETSERVER->GetLoginServerConnection();
+	if ( pszRefusal == NULL && ( !pcLogin || !pcLogin->pcSocketData || !pcLogin->pcSocketData->bConnected ) )
+		pszRefusal = "Items cannot be used right now. Please try again.";
 
-	//Hour
-	switch ( psPacket->iItemID )
+	if ( pszRefusal )
 	{
-		case ITEMID_HONEYDAMAGE:
-		case ITEMID_HONEYSMART:
-		case ITEMID_HONEYDEFENSE:
-		case ITEMID_ThirdEye1H:
-		case ITEMID_ExpUp1H:
-		case ITEMID_PetSystem_1H:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_1H;
-			break;
-
-		//SERVER WIDE BUFFS
-		case ITEMID_SixthSense1H:
-		case ITEMID_SHPRegen:
-		case ITEMID_SSPRegen:
-		case ITEMID_SMPRegen:
-		case ITEMID_SMPDown:
-		case ITEMID_SSPDown:
-		case ITEMID_SBonusDamage:
-		case ITEMID_SBonusAbsorb:
-		case ITEMID_SMoveSpeed:
-		case ITEMID_SExpBuff:
-		case ITEMID_SDropBuff:
-		case ITEMID_IceResistance:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_1H;
-			break;
-
-		case ITEMID_SoccerHatSpeed:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_3H;
-			break;
-
-		case ITEMID_ChelseaSoccerTimed:
-		case ITEMID_ManchesterSoccerTimed:
-		case ITEMID_HONEYFAST:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_6H;
-			break;
-
-		case ITEMID_BigHeadLove:
-		case ITEMID_BigHeadSadness:
-		case ITEMID_BigHeadHappyness:
-		case ITEMID_BigHeadShyness:
-		case ITEMID_BigHeadAngry:
-		case ITEMID_BigHeadSurprised:
-		case ITEMID_BigHeadSensual:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_72H;
-			break;
-
-		case ITEMID_SheepHat:
-		case ITEMID_GiraffeHat:
-		case ITEMID_SoccerHat:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_72H;
-			break;
-
-		case ITEMID_MPDown12H:
-		case ITEMID_MPUp12H:
-		case ITEMID_SPDown12H:
-		case ITEMID_HPUp12H:
-		case ITEMID_CartolaHat:
-		case ITEMID_WitchHat:
-		case ITEMID_ChristmasGreenHat:
-		case ITEMID_ChristmasRedHat:
-		//case ITEMID_EasterSheepHat:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_12H;
-			break;
-
-
-		case ITEMID_ExpUp24H:
-		case ITEMID_ThirdEye24H:
-		case ITEMID_BigHeadValentine:
-		case ITEMID_PhoenixFire:
-		case ITEMID_PhoenixIce:
-		case ITEMID_PhoenixHealing:
-		case ITEMID_PhoenixLightning:
-		case ITEMID_PhoenixFireSmall:
-		case ITEMID_PhoenixIceSmall:
-		case ITEMID_PhoenixHealingSmall:
-		case ITEMID_PhoenixLightningSmall:
-		case ITEMID_PetSystem_24H:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_24H;
-			break;
-
-		case ITEMID_ExpUp48H:
-		case ITEMID_ThirdEye48H:
-		case ITEMID_PetSystem_48H:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_48H;
-			break;
-
-		case ITEMID_ExpUp72H:
-		case ITEMID_ThirdEye72H:
-		case ITEMID_GravityStone72H:
-		case ITEMID_PhoenixEgg:
-		case ITEMID_PetSystem_72H:
-			psPacket->dwTimeTotal = ITEMTIMERTIME_72H;
-			break;
-
-		default:
-			break;
+		RefuseTimedItem( pcUser, psPacket->iItemID, psPacket->iChk1, psPacket->iChk2, pszRefusal );
+		return;
 	}
 
-	//Used for PHPet...
-	int iRandom = Dice::RandomI( 0, 100 );
+	//The login server owns the inventory. The time is added when it confirms the removal.
+	TimedItems::UsePacket sPacket{};
+	sPacket.iLength		= sizeof( sPacket );
+	sPacket.iHeader		= PKTHDR_NetUseTimedItem;
+	sPacket.object		= pcUser->GetID();
+	sPacket.character	= pcUser->iCharacterID;
+	sPacket.item		= psPacket->iItemID;
+	sPacket.chk1		= psPacket->iChk1;
+	sPacket.chk2		= psPacket->iChk2;
+	NETSERVER->SendPacket( pcLogin->pcSocketData, &sPacket );
+}
 
-	//Type
-	switch ( psPacket->iItemID )
+void ItemServer::HandleTimedItem( SocketData * pcSender, TimedItems::UsePacket * psPacket )
+{
+	UserData * pcUserData = USERDATABYID( psPacket->object );
+	User * pcUser = pcUserData ? USERDATATOUSER( pcUserData ) : NULL;
+
+	if ( !pcUser || !pcUser->IsValidAndInGame() || pcUser->iCharacterID != psPacket->character )
+		return;
+
+	if ( LOGIN_SERVER )
 	{
-		case ITEMID_HONEYDAMAGE:
-		psPacket->iType = ITEMTIMERTYPE_HoneyDamage;
-		break;
+		//An old save can bring a used item back after a crash, so remember them.
+		static std::set<std::tuple<int, int, int>> used;
+		const auto key = std::make_tuple( (int)psPacket->item, psPacket->chk1, psPacket->chk2 );
 
-		case ITEMID_HONEYFAST:
-		psPacket->iType = ITEMTIMERTYPE_HoneyFast;
-		break;
+		const BOOL bRemoved = DeleteItemInventory( pcUserData, psPacket->item, psPacket->chk1, psPacket->chk2 );
+		psPacket->removed = bRemoved && used.insert( key ).second;
 
-		case ITEMID_HONEYSMART:
-		psPacket->iType = ITEMTIMERTYPE_HoneySmart;
-		break;
-
-		case ITEMID_HONEYDEFENSE:
-		psPacket->iType = ITEMTIMERTYPE_HoneyDefense;
-		break;
-
-		case ITEMID_ExpUp1H:
-		case ITEMID_ExpUp24H:
-		case ITEMID_ExpUp48H:
-		case ITEMID_ExpUp72H:
-			psPacket->iType = ITEMTIMERTYPE_ExpUp;
-			break;
-
-		case ITEMID_ThirdEye1H:
-		case ITEMID_ThirdEye24H:
-		case ITEMID_ThirdEye48H:
-		case ITEMID_ThirdEye72H:
-			psPacket->iType = ITEMTIMERTYPE_ThirdEye;
-			break;
-
-		case ITEMID_SixthSense1H:
-			psPacket->iType = ITEMTIMERTYPE_SixthSense;
-			break;
-
-		case ITEMID_SHPRegen:
-			psPacket->iType = ITEMTIMERTYPE_SHPRegen;
-			break;
-
-		case ITEMID_SSPRegen:
-			psPacket->iType = ITEMTIMERTYPE_SHPRegen;
-			break;
-
-		case ITEMID_SMPRegen:
-			psPacket->iType = ITEMTIMERTYPE_SMPRegen;
-			break;
-
-		case ITEMID_SMPDown:
-			psPacket->iType = ITEMTIMERTYPE_SMPDown;
-			break;
-
-		case ITEMID_SSPDown:
-			psPacket->iType = ITEMTIMERTYPE_SSPDown;
-			break;
-
-		case ITEMID_SBonusDamage:
-			psPacket->iType = ITEMTIMERTYPE_SBonusDamage;
-			break;
-
-		case ITEMID_SBonusAbsorb:
-			psPacket->iType = ITEMTIMERTYPE_SBonusAbsorb;
-			break;
-
-		case ITEMID_SMoveSpeed:
-			psPacket->iType = ITEMTIMERTYPE_SMoveSpeed;
-			break;
-
-		case ITEMID_SExpBuff:
-			psPacket->iType = ITEMTIMERTYPE_SExpBuff;
-			break;
-
-		case ITEMID_SDropBuff:
-			psPacket->iType = ITEMTIMERTYPE_SDropBuff;
-			break;
-
-		case ITEMID_MPDown12H:
-			psPacket->iType = ITEMTIMERTYPE_MPDown;
-			break;
-
-		case ITEMID_SPDown12H:
-			psPacket->iType = ITEMTIMERTYPE_SPDown;
-			break;
-
-		case ITEMID_HPUp12H:
-			psPacket->iType = ITEMTIMERTYPE_HPUp;
-			break;
-
-		case ITEMID_MPUp12H:
-			psPacket->iType = ITEMTIMERTYPE_MPUp;
-			break;
-
-		case ITEMID_IceResistance:
-			psPacket->iType = ITEMTIMERTYPE_IceResistanceBuff;
-			break;
-
-		case ITEMID_GravityStone72H:
-			psPacket->iType = ITEMTIMERTYPE_WeightStone;
-			break;
-
-		case ITEMID_CartolaHat:
-			psPacket->iType = ITEMTIMERTYPE_CartolaHat;
-			break;
-
-		case ITEMID_WitchHat:
-			psPacket->iType = ITEMTIMERTYPE_WitchHat;
-			break;
-
-		case ITEMID_SheepHat:
-			psPacket->iType = ITEMTIMERTYPE_SheepHat;
-			break;
-
-		//case ITEMID_EasterSheepHat:
-			psPacket->iType = ITEMTIMERTYPE_EasterSheepHat;
-			break;
-
-		case ITEMID_GiraffeHat:
-			psPacket->iType = ITEMTIMERTYPE_GiraffeHat;
-			break;
-
-		case ITEMID_SoccerHat:
-			psPacket->iType = ITEMTIMERTYPE_SoccerHat;
-			break;
-
-		case ITEMID_SoccerHatSpeed:
-			psPacket->iType = ITEMTIMERTYPE_SoccerHatSpeed;
-			break;
-
-		case ITEMID_ChelseaSoccerTimed:
-			psPacket->iType = ITEMTIMERTYPE_ChelseaSoccer;
-			break;
-
-		case ITEMID_ManchesterSoccerTimed:
-			psPacket->iType = ITEMTIMERTYPE_ManchesterSoccer;
-			break;
-
-		case ITEMID_ChristmasRedHat:
-			psPacket->iType = ITEMTIMERTYPE_ChristmasRedHat;
-			break;
-
-		case ITEMID_ChristmasGreenHat:
-			psPacket->iType = ITEMTIMERTYPE_ChristmasGreenHat;
-			break;
-
-		case ITEMID_BigHeadLove:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadLove;
-			break;
-
-		case ITEMID_BigHeadValentine:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadValentine;
-
-		case ITEMID_BigHeadSadness:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadSadness;
-			break;
-
-		case ITEMID_BigHeadHappyness:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadHappiness;
-			break;
-
-		case ITEMID_BigHeadShyness:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadShyness;
-			break;
-
-		case ITEMID_BigHeadAngry:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadAngry;
-			break;
-
-		case ITEMID_BigHeadSurprised:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadSurprised;
-			break;
-
-		case ITEMID_BigHeadSensual:
-			psPacket->iType = ITEMTIMERTYPE_BigHeadSensual;
-			break;
-
-		case ITEMID_PhoenixEgg:
-			psPacket->iType			= ITEMTIMERTYPE_PhoenixFire;
-			psPacket->iItemID		= ITEMID_PhoenixFire;
-
-			if ( iRandom < 25 )
-			{
-				psPacket->iType		= ITEMTIMERTYPE_PhoenixIce;
-				psPacket->iItemID	= ITEMID_PhoenixIce;
-			}
-			else if ( iRandom < 50 )
-			{
-				psPacket->iType		= ITEMTIMERTYPE_PhoenixLightning;
-				psPacket->iItemID	= ITEMID_PhoenixLightning;
-			}
-			else if ( iRandom < 75 )
-			{
-				psPacket->iType		= ITEMTIMERTYPE_PhoenixHeal;
-				psPacket->iItemID	= ITEMID_PhoenixHealing;
-			}
-			break;
-
-		case ITEMID_PhoenixIce:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixIce;
-			psPacket->iItemID = ITEMID_PhoenixIce;
-			break;
-
-		case ITEMID_PhoenixHealing:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixHeal;
-			psPacket->iItemID = ITEMID_PhoenixHealing;
-			break;
-
-		case ITEMID_PhoenixLightning:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixLightning;
-			psPacket->iItemID = ITEMID_PhoenixLightning;
-			break;
-
-		case ITEMID_PhoenixFire:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixFire;
-			psPacket->iItemID = ITEMID_PhoenixFire;
-			break;
-
-		case ITEMID_PhoenixIceSmall:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixIceSmall;
-			psPacket->iItemID = ITEMID_PhoenixIceSmall;
-			break;
-
-		case ITEMID_PhoenixHealingSmall:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixHealingSmall;
-			psPacket->iItemID = ITEMID_PhoenixHealingSmall;
-			break;
-
-		case ITEMID_PhoenixLightningSmall:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixLightningSmall;
-			psPacket->iItemID = ITEMID_PhoenixLightningSmall;
-			break;
-
-		case ITEMID_PhoenixFireSmall:
-			psPacket->iType = ITEMTIMERTYPE_PhoenixFireSmall;
-			psPacket->iItemID = ITEMID_PhoenixFireSmall;
-			break;
-		case ITEMID_PetSystem_1H:
-		case ITEMID_PetSystem_24H:
-		case ITEMID_PetSystem_48H:
-		case ITEMID_PetSystem_72H:
-			psPacket->iType = ITEMTIMERTYPE_PetSystem;
-			break;
-		default:
-			break;
-	}
-
-
-
-	//Have Time?
-	if ( psPacket->dwTimeTotal > 0 )
-	{
-		//Update Time Left
-		psPacket->dwTimeLeft = psPacket->dwTimeTotal;
-
-		//Delete Item From Server
-		//JLM - setting to false as it's causing too many false negatives
-		if (false && !DeleteItemInventory( pcUser->pcUserData, iOldItemID, psPacket->iChk1, psPacket->iChk2 ))
+		if ( !bRemoved )
 		{
-			//Item Name
 			char szItemName[32] = { 0 };
-			if ( FindItemName( iOldItemID, szItemName ) )
-			{
-				//Log It...
-				PacketLogCheat sPacket;
-				sPacket.iCheatID	= CHEATLOGID_ItemTimerFakeInventory;
-				sPacket.LParam		= iOldItemID;
-				sPacket.SParam		= psPacket->iChk1;
-				sPacket.EParam		= psPacket->iChk2;
-				sPacket.LxParam		= (int)szItemName;
-				LOGSERVER->OnLogCheat( pcUser->pcUserData, &sPacket );
-			}
+			FindItemName( psPacket->item, szItemName );
 
-			return;
+			PacketLogCheat sPacket;
+			sPacket.iCheatID	= CHEATLOGID_ItemTimerFakeInventory;
+			sPacket.LParam		= psPacket->item;
+			sPacket.SParam		= psPacket->chk1;
+			sPacket.EParam		= psPacket->chk2;
+			sPacket.LxParam		= (int)szItemName;
+			LOGSERVER->OnLogCheat( pcUserData, &sPacket );
 		}
 
-		if (    psPacket->iType == ITEMTIMERTYPE_SHPRegen
-			 || psPacket->iType == ITEMTIMERTYPE_SSPRegen
-			 || psPacket->iType == ITEMTIMERTYPE_SMPRegen
-			 || psPacket->iType == ITEMTIMERTYPE_SMPDown
-			 || psPacket->iType == ITEMTIMERTYPE_SSPDown
-			 || psPacket->iType == ITEMTIMERTYPE_SBonusDamage
-			 || psPacket->iType == ITEMTIMERTYPE_SBonusAbsorb
-			 || psPacket->iType == ITEMTIMERTYPE_SMoveSpeed
-			 || psPacket->iType == ITEMTIMERTYPE_SExpBuff
-			 || psPacket->iType == ITEMTIMERTYPE_SDropBuff    )
+		NETSERVER->SendPacket( pcSender, psPacket );
+		return;
+	}
+
+	if ( psPacket->removed )
+		GrantTimedItem( pcUser, *psPacket );
+	else
+		RefuseTimedItem( pcUser, psPacket->item, psPacket->chk1, psPacket->chk2, "This item is not in your inventory. Log in again if you still see it." );
+}
+
+const char * ItemServer::GetTimedItemRefusal( User * pcUser, const TimedItems::Effect & effect )
+{
+	for ( int i = 0; i < PREMIUM_ITEM_TOTAL; i++ )
+	{
+		const ItemPremium & active = pcUser->sPremiumData.saItemList[i];
+		if ( active.eType == ITEMTIMERTYPE_None || active.dwTimeLeft == 0 )
+			continue;
+
+		if ( active.eType == effect.type )
 		{
-			std::string buffName = "";
-
-			switch ( psPacket->iType )
-			{
-				case ITEMTIMERTYPE_SHPRegen		   :  buffName = "HP Regen"; break;
-				case ITEMTIMERTYPE_SSPRegen		   :  buffName = "SP Regen"; break;
-				case ITEMTIMERTYPE_SMPRegen		   :  buffName = "MP Regen"; break;
-				case ITEMTIMERTYPE_SMPDown		   :  buffName = "MP Down"; break;
-				case ITEMTIMERTYPE_SSPDown		   :  buffName = "SP Down"; break;
-				case ITEMTIMERTYPE_SBonusDamage	   :  buffName = "Damage"; break;
-				case ITEMTIMERTYPE_SBonusAbsorb	   :  buffName = "Absorb"; break;
-				case ITEMTIMERTYPE_SMoveSpeed	   :  buffName = "Move Speed"; break;
-				case ITEMTIMERTYPE_SExpBuff		   :  buffName = "Exp"; break;
-				case ITEMTIMERTYPE_SDropBuff	   :  buffName = "Drop"; break;
-			}
-
-			for ( int i = 0; i < PLAYERS_MAX; i++ )
-			{
-				User * pcUserLoop = USERDATATOUSER(&USERSDATA[i]);
-
-				if ( pcUserLoop == NULL || pcUserLoop->IsValidAndInGame() == FALSE )
-					continue;
-
-				//Add To User
-				if ( AddItemTimer(pcUserLoop, psPacket->iType, psPacket->iItemID, psPacket->dwTimeTotal) )
-				{
-					//Notify New Item to User...
-					SENDPACKET(pcUserLoop, psPacket);
-
-					char* pszCharName = CHARACTERSERVER->GetCharacterName(pcUserLoop->pcUserData);
-					CHATSERVER->SendTitleBox(pcUserLoop, "Player %s activated a server wide %s buff!", CHARACTERSERVER->GetCharacterName(pcUser->pcUserData), buffName.c_str());
-				}
-			}
+			if ( active.dwTimeLeft + effect.seconds > TimedItems::MaxSeconds )
+				return "You cannot add more than 30 days to this item.";
 		}
-		else
+		else if ( IsHead( active.eType ) && IsHead( effect.type ) )
+			return "Another hat or big head is already active.";
+		else if ( ItemTimerIsSame( active.eType, effect.type ) )
+			return "Another phoenix is already active.";
+	}
+	return NULL;
+}
+
+void ItemServer::RefuseTimedItem( User * pcUser, EItemID iItemID, int iChk1, int iChk2, const char * pszReason )
+{
+	//Without a type the client only stops waiting and keeps the item.
+	PacketNewItemTimer sPacket( iItemID, iChk1, iChk2 );
+	sPacket.iLength		= sizeof( sPacket );
+	sPacket.iHeader		= PKTHDR_SetItemTimer;
+	sPacket.iType		= ITEMTIMERTYPE_None;
+	sPacket.dwTimeLeft	= sPacket.dwTimeTotal = 0;
+	SENDPACKET( pcUser, &sPacket );
+	CHATSERVER->SendTitleBox( pcUser, "%s", pszReason );
+}
+
+void ItemServer::GrantTimedItem( User * pcUser, const TimedItems::UsePacket & use )
+{
+	TimedItems::Effect effect = TimedItems::Find( use.item );
+	EItemID iItemID = use.item;
+
+	//A Phoenix Egg feeds the active phoenix, or hatches a random one.
+	if ( effect.type == ITEMTIMERTYPE_Phoenix )
+	{
+		static const std::pair<EItemTimerType, EItemID> phoenixes[] =
 		{
-			//Add To User
-			if ( AddItemTimer(pcUser, psPacket->iType, psPacket->iItemID, psPacket->dwTimeTotal) )
-			{
-				//Notify New Item to User...
-				SENDPACKET(pcUser, psPacket);
-			}
-		}
+			{ ITEMTIMERTYPE_PhoenixIce,			ITEMID_PhoenixIce },
+			{ ITEMTIMERTYPE_PhoenixLightning,	ITEMID_PhoenixLightning },
+			{ ITEMTIMERTYPE_PhoenixHeal,		ITEMID_PhoenixHealing },
+			{ ITEMTIMERTYPE_PhoenixFire,		ITEMID_PhoenixFire },
+		};
+		const std::pair<EItemTimerType, EItemID> * pcPhoenix = &phoenixes[min( Dice::RandomI( 0, 100 ) / 25, 3 )];
+		for ( const auto & phoenix : phoenixes )
+			if ( GetPremiumUse( pcUser, phoenix.first ) )
+				pcPhoenix = &phoenix;
+		effect.type	= pcPhoenix->first;
+		iItemID		= pcPhoenix->second;
+	}
+
+	auto Grant = [&]( User * pcTarget )
+	{
+		const ItemPremium * psActive = GetPremiumUse( pcTarget, effect.type );
+		const DWORD dwTime = TimedItems::Extended( psActive ? psActive->dwTimeLeft : 0, effect.seconds );
+		if ( !AddItemTimer( pcTarget, effect.type, iItemID, dwTime ) )
+			return false;
+
+		const bool bOwner = pcTarget == pcUser;
+		PacketNewItemTimer sPacket( iItemID, bOwner ? use.chk1 : 0, bOwner ? use.chk2 : 0 );
+		sPacket.iLength		= sizeof( sPacket );
+		sPacket.iHeader		= PKTHDR_SetItemTimer;
+		sPacket.iType		= effect.type;
+		sPacket.dwTimeLeft	= sPacket.dwTimeTotal = dwTime;
+		SENDPACKET( pcTarget, &sPacket );
+		return true;
+	};
+
+	const char * pszWorldBuff = TimedItems::ServerWideName( effect.type );
+	if ( pszWorldBuff == NULL )
+	{
+		Grant( pcUser );
+		return;
+	}
+
+	for ( int i = 0; i < PLAYERS_MAX; i++ )
+	{
+		User * pcTarget = USERDATATOUSER( &USERSDATA[i] );
+		if ( pcTarget && pcTarget->IsValidAndInGame() && Grant( pcTarget ) )
+			CHATSERVER->SendTitleBox( pcTarget, "Player %s activated a server wide %s buff!", CHARACTERSERVER->GetCharacterName( pcUser->pcUserData ), pszWorldBuff );
 	}
 }
 
@@ -8678,6 +8376,7 @@ bool ItemServer::IsItemTimerFreezedMap( EMapID iMapID, EItemTimerType iType )
 	switch ( iType )
 	{
 		case ITEMTIMERTYPE_PetSystem:
+		case ITEMTIMERTYPE_AutoPlay: // no Auto Play in these maps
 		case ITEMTIMERTYPE_ExpUp:
 		case ITEMTIMERTYPE_ThirdEye:
 		case ITEMTIMERTYPE_HoneyFast: // < exp

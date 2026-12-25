@@ -312,8 +312,7 @@ BOOL LogServer::OnLogCheat( UserData * pcUserData, void * pCheatLog, BOOL bDisco
 
 		case CHEATLOGID_ItemTimerFakeInventory:
 			STRINGFORMAT(szCheatLog, "Character[%s] Fake Item Timer Server[0x%08X][%s][%d x %d]", pszCharacterName, psPacket->LParam, psPacket->LxParam, psPacket->SParam, psPacket->EParam);
-			Disconnect = TRUE;
-			break;
+			break; // the item is refused, so a player out of sync is not kicked
 
 		case 55:
 			if (pcUserData->iGameLevel)

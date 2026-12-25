@@ -52,6 +52,7 @@ enum EItemTimerType
 	ITEMTIMERTYPE_PhoenixHealingSmall	= 45,
 	ITEMTIMERTYPE_SixthSense		= 46,
 	ITEMTIMERTYPE_PetSystem = 58,
+	ITEMTIMERTYPE_AutoPlay			= 59,
 
 	//Server Wide Buffs
 	ITEMTIMERTYPE_SHPRegen			= 47,

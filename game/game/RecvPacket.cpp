@@ -6,6 +6,7 @@
 #include "RecvPacket.h"
 #include "AutoPlay.h"
 #include "../../shared/PartyFinder.h"
+#include "../../shared/OnlinePlayers.h"
 #include "../../shared/AutoPlayTime.h"
 #include "CDamageInfo.h"
 #include "Logger.h"
@@ -159,6 +160,11 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
                 if (psPacket->iHeader == FriendRequests::ProfileOpcode && psPacket->iLength == sizeof(FriendRequests::Profiles))
                     FriendClient::Receive(*reinterpret_cast<const FriendRequests::Profiles*>(psPacket));
             }
+            psPacket->iHeader = 0;
+            break;
+        case OnlinePlayers::Opcode:
+            if (pcSocketData == SOCKETG && psPacket->iLength == sizeof(OnlinePlayers::Result))
+                SocialWindow::Receive(*reinterpret_cast<const OnlinePlayers::Result*>(psPacket));
             psPacket->iHeader = 0;
             break;
         case PartyFinder::Opcode:
