@@ -3499,6 +3499,7 @@ void ItemServer::OnLoadUser( User * pcUser )
 	//Note - only used by game servers
 
 	ZeroMemory( &pcUser->sPremiumData, sizeof( PacketItemPremiumData ) );
+	pcUser->dwAutoPlayHunt			= 0;
 	pcUser->sPremiumData.iSize		= sizeof( PacketItemPremiumData );
 	pcUser->sPremiumData.iHeader	= PKTHDR_PremiumData;
 

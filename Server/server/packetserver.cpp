@@ -187,6 +187,9 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             AutoPlayTimePacket reply;
             reply.sequence = request.sequence;
             reply.mode = request.mode;
+            // The Auto Play item only runs during a hunt. Reading the time does not change that.
+            if (request.mode == AutoPlayTimePacket::Hunt) pcUser->dwAutoPlayHunt = (std::max)(DWORD(1), DWORD(TICKCOUNT));
+            else if (request.mode == AutoPlayTimePacket::Pause) pcUser->dwAutoPlayHunt = 0;
             int character = pcUser->iCharacterID;
             int pass = ITEMSERVER->GetPremiumUse(pcUser, ITEMTIMERTYPE_AutoPlay) != nullptr;
             auto db = SQLCONNECTION(DATABASEID_UserDB_LocalServer_Misc);

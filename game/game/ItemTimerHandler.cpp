@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ItemTimerHandler.h"
+#include "AutoPlay.h"
 
 UI::Image * ItemTimer::pcImageBox;
 
@@ -400,7 +401,7 @@ void CItemTimerHandler::Init()
 	pcPTS->pcImageBackground		= UI::ImageLoader::LoadImage( "game\\images\\items\\premium\\TopPvp_.png" );
 	pcaItemTimerPrefab.push_back(pcPTS);
 
-	ItemTimer * pcAPL = new ItemTimer(ITEMTIMERTYPE_AutoPlay, ITEMID_None, "Auto Play", "Unlimited Auto Play", 0, 0, NULL, NULL);
+	ItemTimer * pcAPL = new ItemTimer(ITEMTIMERTYPE_AutoPlay, ITEMID_None, "Auto Play", "No daily time limit", 0, 0, NULL, NULL);
 	pcAPL->AddFreezeMap( MAPID_BattleTown );
 	pcAPL->AddFreezeMap( MAPID_BlessCastle );
 	pcAPL->AddFreezeMap( MAPID_GhostCastle );
@@ -1221,7 +1222,8 @@ void ItemTimer::OnMouseMove( Point2D * psPosition )
 
 void ItemTimer::CheckFreeze( int iMapID )
 {
-	bFreeze = FALSE;
+	//The server only counts this one down during a hunt
+	bFreeze = iType == ITEMTIMERTYPE_AutoPlay && !AutoPlay::Hunting();
 
 	for (int mapId : vFreezeMaps )
 	{

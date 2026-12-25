@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ClanServer.h"
 #include "characterserver.h"
+#include "../../shared/AutoPlayTime.h"
 #include <math.h>
 #include "Logger.h"
 #include "HNSSkill.h"
@@ -1346,6 +1347,11 @@ BOOL CharacterServer::OnPremiumTimersAndForceOrbTick1s( UserData * pcUserData )
 
 		//is this item's timer frozen in this map? If so skip counting down
 		if ( ITEMSERVER->IsItemTimerFreezedMap( pcUserData->iMapID, psItem->eType ) )
+			continue;
+
+		//Auto Play item: only runs while Auto Play is hunting, which the client confirms every 5s
+		if ( psItem->eType == ITEMTIMERTYPE_AutoPlay &&
+			( pcUser->dwAutoPlayHunt == 0 || TICKCOUNT - pcUser->dwAutoPlayHunt >= AutoPlayTimePacket::LeaseMs ) )
 			continue;
 
 		//Timer has expired (s remaining)

@@ -490,6 +490,7 @@ public:
 	struct PacketItemPremiumData			sPremiumData;
 	DWORD									dwTimeSync;
 	DWORD									dwTimeSavePremium;
+	DWORD									dwAutoPlayHunt;					//When Auto Play last reported a hunt. 0 = off
 	struct PacketItemData					sTempItem;
 
 	int										iCurrentStage;

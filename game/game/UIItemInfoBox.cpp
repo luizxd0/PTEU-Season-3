@@ -1282,7 +1282,7 @@ BOOL ItemInfoBox::FormatItemInfo( ItemData * pcItemData )
 		case ITEMID_AutoPlay12H:
 		case ITEMID_AutoPlay24H:
 		case ITEMID_AutoPlay48H:
-			AddString( 0, FormatString( "Unlimited Auto Play for %d hours.\nThe timer pauses in towns and while offline.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
+			AddString( 0, FormatString( "%d hours of Auto Play.\nThe time only runs while it is hunting.", TimedHours( eItemID ) ), D3DCOLOR_ARGB( 255, 245, 240, 218 ) );
 			AddString( 1, "" );
 			break;
 		case ITEMID_WitchHat:

@@ -13,6 +13,7 @@ namespace PartyFinder { struct Result; }
 namespace AutoPlay
 {
     bool Running();
+    bool Hunting(); // Running and not paused by a manual walk
     void ReceiveFinder(const PartyFinder::Result& result);
     void ReceiveTime(const AutoPlayTimePacket& reply);
     bool AutoAcceptParty();

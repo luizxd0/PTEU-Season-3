@@ -346,13 +346,8 @@ unsigned PassLeft()
 const char* TimeLabel()
 {
     const int left = allowance.Remaining(TICKCOUNT);
-    if (left == TimePacket::Unlimited)
-    {
-        const unsigned pass = PassLeft();
-        if (!pass) return "Unlimited";
-        return pass >= 3600 ? FormatString("%uh %02um", pass / 3600, pass / 60 % 60) :
-            FormatString("%02u:%02u", pass / 60, pass % 60);
-    }
+    // The icon of the Auto Play item shows its time. Only the free hour is counted here.
+    if (left == TimePacket::Unlimited) return "";
     if (left == TimePacket::Busy) return "In use";
     if (left < 0) return allowance.pending ? "Checking" : "Offline";
     if (!left) return "Reset 00:00";
@@ -953,6 +948,7 @@ void ReturnHome(DWORD now, int distance)
 } // namespace
 
 bool Running() { return session.running; }
+bool Hunting() { return session.running && !session.manualWalk; }
 
 void ReceiveTime(const AutoPlayTimePacket& reply)
 {
@@ -1471,9 +1467,10 @@ void Render()
     DrawShopBadge();
     if (!DrawArt(session.manualWalk ? WalkIcon : HuntIcon, b.iX+4, b.iY+3, exhausted ? 0xFF7A7A7A : 0xFFFFFFFF))
         Label({b.iX+3,b.iY,35,b.iHeight}, ">", accent, true, true);
-    Label({b.iX+38,b.iY+2,86,19}, session.manualWalk ? "WALK" :
+    const char* time = TimeLabel();
+    Label({b.iX+38,b.iY+(*time ? 2 : 11),86,19}, session.manualWalk ? "WALK" :
         session.running ? "HUNTING" : "AUTO PLAY", accent, true);
-    Label({b.iX+38,b.iY+20,86,19}, TimeLabel(), exhausted ? accent : pale, true);
+    if (*time) Label({b.iX+38,b.iY+20,86,19}, time, exhausted ? accent : pale, true);
     if (finder.open) { FinderPanel(false); return; }
     if (panel) DrawPanel();
 }
