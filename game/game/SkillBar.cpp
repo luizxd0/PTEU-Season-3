@@ -144,11 +144,18 @@ void UpdateCooldown(Cooldown& state, const Skill& skill, DWORD now)
 
 // --- Items --------------------------------------------------------------------
 
+bool IsPotion(unsigned id)
+{
+    const unsigned type = id & 0xFFFF0000;
+    return type == ITEMTYPE_HealthPotion || type == ITEMTYPE_ManaPotion || type == ITEMTYPE_StaminaPotion;
+}
+
 bool FitsBar(ItemData* item)
 {
     if (!item || !item->bValid) return false;
     const unsigned type = unsigned(item->sItem.sItemID.ToItemType());
     return type == ITEMTYPE_ForceOrb || type == 0x03120000 /* Magic forces */ || type == ITEMTYPE_EtherCore ||
+        type == ITEMTYPE_MonsterCrystal || IsPotion(unsigned(item->sItem.sItemID.ToInt())) ||
         item->sItem.sItemID.ToItemID() == ITEMID_TeleportCore;
 }
 
@@ -161,11 +168,19 @@ Slot ItemOf(ItemData* item)
     return slot;
 }
 
+// Finds the first one in the bag. Potions in the belt come last, as they have keys of their own.
 int CountItem(ItemData* page, unsigned id, int* first = nullptr)
 {
-    int count = 0;
+    int count = 0, found = -1;
     for (int i = 0; i < INVENTORY_DATACOUNT; ++i)
-        if (page[i].bValid && unsigned(page[i].sItem.sItemID.ToInt()) == id && !count++ && first) *first = i;
+    {
+        if (!page[i].bValid || unsigned(page[i].sItem.sItemID.ToInt()) != id) continue;
+        const int amount = IsPotion(id) ? page[i].sItem.iPotionCount : 1;
+        if (amount <= 0) continue;
+        count += amount;
+        if (found < 0 || (page[found].iItemSlot && !page[i].iItemSlot)) found = i;
+    }
+    if (first && found >= 0) *first = found;
     return count;
 }
 
@@ -206,6 +221,13 @@ void UseItem(unsigned id)
         return;
     }
     int index = -1;
+    if (IsPotion(id))
+    {
+        auto* page = CountItem(INVENTORYITEMS, id, &index) ? INVENTORYITEMS : TEMPINVENTORYITEMS;
+        if (index >= 0 || CountItem(page, id, &index)) AutoPlay::DrinkPotion(&page[index]);
+        else TITLEBOX("You have no %s", ItemName(id));
+        return;
+    }
     if (!CountItem(INVENTORYITEMS, id, &index))
     {
         if (CountItem(TEMPINVENTORYITEMS, id)) TITLEBOX("%s is in your other bag", ItemName(id));
@@ -428,7 +450,7 @@ bool PlaceCursorItem(int slot)
     if (slot < 0) return true;
     const Slot content = ItemOf(item);
     if (content.kind) Assign(slot, content);
-    else TITLEBOX("Only skills, forces and cores fit on the skill bar");
+    else TITLEBOX("Only skills, forces, cores, potions and crystals fit on the skill bar");
     // Back into the bag, unless the item may belong to another window.
     if (!WINDOW_ISOPEN_TRADE && !WINDOW_ISOPEN_WAREHOUSE && !WINDOW_ISOPEN_PERSONALSHOP_ME && !WINDOW_ISOPEN_MIXING &&
         !WINDOW_ISOPEN_CRAFTING && !WINDOW_ISOPEN_AGING && !WINDOW_ISOPEN_SMELTING)
@@ -531,15 +553,6 @@ void DrawSweep(Rectangle2D r, float left, DWORD color)
     for (int i = 0; i < _countof(states); ++i) device->SetRenderState(states[i], oldStates[i]);
 }
 
-void Outlined(int font, Rectangle2D r, const char* text, DWORD color, int align)
-{
-    const UINT format = DT_SINGLELINE | align;
-    RECT rect = { r.iX + 1, r.iY + 1, r.iX + r.iWidth + 1, r.iY + r.iHeight + 1 };
-    FONTHANDLER->Draw(font, rect, text, -1, format, 0xFF000000);
-    rect = { r.iX, r.iY, r.iX + r.iWidth, r.iY + r.iHeight };
-    FONTHANDLER->Draw(font, rect, text, -1, format, color);
-}
-
 void DrawFlash(Rectangle2D r, DWORD& began, int duration, int strength, DWORD color, DWORD now)
 {
     if (!began) return;
@@ -618,7 +631,7 @@ void DrawTip(Rectangle2D box, int i)
         }
     }
     else if (slot.kind == Slot::ItemSlot) text = ItemName(slot.id);
-    else text = std::string("Drag a skill, force or core here, or point at it and press ") + labels[i];
+    else text = std::string("Drag a skill or a usable item here, or point at it and press ") + labels[i];
     const int width = FONTHANDLER->GetWidthText(TextFont(), text.c_str(), int(text.size())) + 20;
     const auto r = SlotBox(box, i);
     const int x = max(2, min(r.iX + Size / 2 - width / 2, RESOLUTION_WIDTH - width - 2));

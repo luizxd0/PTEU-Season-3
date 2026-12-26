@@ -4,6 +4,7 @@
 #include "Market.h"
 #include "SocialWindow.h"
 #include "AutoPlay.h"
+#include "CrystalStack.h"
 #include "QuestNavigator.h"
 #include "AutoWalk.h"
 #include "../../shared/PartyFinder.h"
@@ -776,10 +777,14 @@ void AttackTarget(UnitData& target, DWORD now)
     AUTOATTACKMODE = TRUE;
 }
 
+bool Drinking()
+{
+    return UNITDATA->psModelAnimation->iType == ANIMATIONTYPE_Potion || UNITDATA->eNextMotionCode == ANIMATIONTYPE_Potion;
+}
+
 bool Drink(DWORD now)
 {
-    if (UNITDATA->psModelAnimation->iType == ANIMATIONTYPE_Potion ||
-        UNITDATA->eNextMotionCode == ANIMATIONTYPE_Potion) return true;
+    if (Drinking()) return true;
     if (session.lastPotion && now - session.lastPotion < 1100) return false;
 
     ItemData* potion = nullptr;
@@ -879,7 +884,8 @@ struct LootCapacity
             {
                 auto& item = page ? TEMPINVENTORYITEMS[i] : INVENTORYITEMS[i];
                 if (!item.bValid || item.iItemSlot) continue;
-                const int cells = ((item.iWidth + 21) / 22) * ((item.iHeight + 21) / 22);
+                const int cells = CrystalStack::Covered(page ? TEMPINVENTORYITEMS : INVENTORYITEMS, i) ? 0 :
+                    ((item.iWidth + 21) / 22) * ((item.iHeight + 21) / 22);
                 occupied[page] += cells;
                 if (!page && item.sItem.sSpecialItemType[1] == 8) occupied[1] += cells;
                 for (unsigned part : {unsigned(page), unsigned(item.sBaseItemID.ToInt()),
@@ -893,7 +899,8 @@ struct LootCapacity
     bool Allows(ItemID id) const
     {
         if (id.ToItemID() == ITEMID_Gold) return true;
-        if (!room || remaining <= 0) return false;
+        // Another crystal can still fit on a stack.
+        if ((!room && id.ToItemType() != ITEMTYPE_MonsterCrystal) || remaining <= 0) return false;
         const auto rejected = session.rejectedLayout.find(id.ToInt());
         if (rejected != session.rejectedLayout.end() && rejected->second == layout) return false;
         const auto weight = session.requiredWeight.find(id.ToInt());
@@ -1096,6 +1103,11 @@ BagSpace OtherPageSpace(ItemData& incoming)
     const int cell = 22, width = 12 * cell, height = 6 * cell;
     if (!result.slot || incoming.iWidth <= 0 || incoming.iHeight <= 0 ||
         incoming.iWidth > width || incoming.iHeight > height) return {};
+    if (const auto* stack = CrystalStack::Find(TEMPINVENTORYITEMS, incoming))
+    {
+        result.position = stack->sPosition;
+        return result;
+    }
 
     // Same origin, column-first order and 12 by 6 grid as the native bag.
     const int left = READDWORD(0x035E5EF4), top = READDWORD(0x035E417C);
@@ -1162,6 +1174,13 @@ bool CanFitOtherPage(ItemData* item)
 }
 
 bool BagBusy() { return InventoryBusy(); }
+
+bool DrinkPotion(ItemData* potion)
+{
+    if (!potion || !potion->bValid || potion->sItem.iPotionCount <= 0 || Drinking() || !Engine::BeginPotion()) return false;
+    Engine::Potion() = potion;
+    return true;
+}
 
 bool FitsOtherPage(ItemData* item)
 {

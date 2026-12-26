@@ -190,14 +190,24 @@ The connected client can be minimized. Mouse clicks, keyboard shortcuts and inve
 
 ## Skill Bar
 
-Two rows of nine slots above the HUD hold skills, forces and cores: **F1** to **F9**, and **4** to **0**, **-** and **=** below them. Turn the bar on or off with **Show Skill Bar** in the **Interface** tab of the settings. It is on by default. While it is off, only the F1 to F8 skill shortcuts of the game work.
+Two rows of nine slots above the HUD hold skills, forces, cores, potions and crystals: **F1** to **F9**, and **4** to **0**, **-** and **=** below them. Turn the bar on or off with **Show Skill Bar** in the **Interface** tab of the settings. It is on by default. While it is off, only the F1 to F8 skill shortcuts of the game work.
 
-- **Assign** a skill by dragging it from the skill window onto a slot, or point at it there and press the key of the slot. For a force or core, pick it up in the bag and click a slot, or point at it and press the key. Passive skills do not fit.
-- **Use** a slot with its key or a left click. A skill goes to the right mouse button, or to the left one if it only works there or was assigned with the left button held. A click on the slot chooses the side by the button used, where the skill allows both. A force or core is used at once, with the same checks as a right click in the bag. It has to be in the bag page that is selected.
+- **Assign** a skill by dragging it from the skill window onto a slot, or point at it there and press the key of the slot. For an item, pick it up in the bag and click a slot, or point at it and press the key. Passive skills do not fit.
+- **Use** a slot with its key or a left click. A skill goes to the right mouse button, or to the left one if it only works there or was assigned with the left button held. A click on the slot chooses the side by the button used, where the skill allows both. An item is used at once. Forces, cores and crystals have the same checks as a right click in the bag and have to be in the bag page that is selected. Potions work from both pages, and those in the belt are used last.
 - **Rearrange** by dragging from slot to slot. Drag something off the bar to remove it. Drag the grip on the left to move the bar, unless **Lock User Interface** is on. It keeps its place beside the HUD or the closest edges of the screen at every resolution. When something else needs the space, such as the minimap, the chat, the system menu or an open bag, the bar moves to the closest free place and returns afterwards.
 - After a skill is used, its slot flashes and turns dark. The shade clears clockwise with the remaining seconds on top, and the slot flashes again when the skill is ready. An active force shows its remaining time the same way. The number in the corner counts the item in both bags. The gold frame marks the skill on the right mouse button and the blue one the left. Skills that do not work with the equipped weapon are dimmed.
 
 Skills on F1 to F8 are the shortcuts the game already had, so the server saves them with the character. The other slots and the position are saved per character in `game.ini`. An assigned **F8** no longer starts Auto Play. Use the **AUTO PLAY** button, or clear the slot. The keys do nothing while you type in the chat. The code is in `game/game/SkillBar.cpp`.
+
+## Crystal Stacks
+
+Monster crystals of the same kind share one place in the bag, with their number in the corner. New crystals go onto a stack by themselves. Put crystals you already have together by dropping one on another.
+
+- **Move** a stack by picking it up and dropping it somewhere else. You hold one crystal and the rest follows. Hold **Shift** while dropping to separate a single one.
+- **Use** one with a right click or the skill bar. Selling, trading, throwing away and the warehouse also take one at a time, and crystals do not stack in those windows.
+- A stack holds up to 10. A page has 100 records for its items, so it only has room for 10 crystals beyond the fourth of each stack. After that new stacks stop at four. A page of one kind holds 82 crystals instead of 18.
+
+Every crystal stays an item of its own with its own ids, on the server and in the saves. Only its position is shared, so the server needs no update. With an older client the crystals of a stack lie on top of each other and can be picked up one by one. The code is in `game/game/CrystalStack.cpp`.
 
 ## Quests
 

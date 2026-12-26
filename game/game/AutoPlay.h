@@ -34,6 +34,7 @@ namespace AutoPlay
     bool BagBusy();
     bool FitsOtherPage(ItemData* item);
     bool StoreOnOtherPage(ItemData* item);
+    bool DrinkPotion(ItemData* potion); // From either page
 
     // Only native ground pickup dispatch can route items to the other bag.
     class PickupScope

@@ -3,6 +3,8 @@
 #include "SocialWindow.h"
 #include "DLL.h"
 #include "AutoPlay.h"
+#include "CrystalStack.h"
+#include "HudPanel.h"
 #include <ShellAPI.h>
 
 
@@ -2344,9 +2346,38 @@ signed int CustomCheckRecvTrnsItemQue()
 // Keep its normal bag placement and only handle overflow for Auto Play drops.
 static BOOL __fastcall PlaceBagItem(CGameInventory* inventory, void*, ItemData* item)
 {
+	if (inventory == CGameInventory::GetInstance() && CrystalStack::Place(item)) return TRUE;
 	auto place = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, ItemData*)>(0x004BB7B0);
 	if (place(inventory, item)) return TRUE;
 	return inventory == CGameInventory::GetInstance() && AutoPlay::PlaceOnOtherPage(item);
+}
+
+static BOOL __fastcall HasBagSpace(CGameInventory* inventory, void*, ItemData* item)
+{
+	auto check = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, ItemData*)>(0x004B0C60);
+	return check(inventory, item) || CrystalStack::HasRoom(item);
+}
+
+static BOOL __fastcall PickUpBagItem(CGameInventory* inventory, void*, int x, int y, int mode)
+{
+	const BOOL held = ITEMHANDLER->GetMouseItem()->bValid;
+	const BOOL result = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, int, int, int)>(0x004C4D30)(inventory, x, y, mode);
+	if (!held) CrystalStack::PickedUp();
+	return result;
+}
+
+static BOOL __fastcall AimCursorItem(CGameInventory* inventory, void*, ItemData* item)
+{
+	const BOOL result = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, ItemData*)>(0x004BA120)(inventory, item);
+	CrystalStack::Aim(item);
+	return result;
+}
+
+static BOOL __fastcall DropCursorItem(CGameInventory* inventory, void*, ItemData* item, BOOL force)
+{
+	const BOOL result = reinterpret_cast<BOOL(__thiscall*)(CGameInventory*, ItemData*, BOOL)>(0x004BB3F0)(inventory, item, force);
+	if (result) CrystalStack::Dropped(item);
+	return result;
 }
 
 // Tints the cells behind an item with its rarity color. Common items stay plain.
@@ -2368,9 +2399,10 @@ static void __cdecl DrawInventoryRarity(int x, int y, int texture, int sourceX, 
 	const ItemData* items = inventory->saInventoryItems;
 	const bool costume = *(BOOL*)((DWORD)inventory + 0x39BF8) != 0; // Costume shown instead of weapons and armor
 	const int slide = 0x100 - WINDOW_YINVENTORYMOVE;
+	CrystalStack::BeginDraw();
 
 	for (int i = 0; i < INVENTORY_DATACOUNT; ++i)
-		if (items[i].bValid && items[i].iItemSlot == ITEMSLOT_None)
+		if (items[i].bValid && items[i].iItemSlot == ITEMSLOT_None && !CrystalStack::Covered(inventory->saInventoryItems, i))
 			DrawRarity(items[i], items[i].sPosition.iX, items[i].sPosition.iY + slide, items[i].iWidth, items[i].iHeight);
 
 	// A slot box holds left, top, right and bottom. Its item index starts at 1.
@@ -2387,6 +2419,25 @@ static void __cdecl DrawInventoryRarity(int x, int y, int texture, int sourceX, 
 		const int left = place.sBox.iX - (large ? 0 : 1), top = place.sBox.iY + (large ? 4 : -1);
 		DrawRarity(item, left, top + slide, place.sBox.iWidth - left + 1, place.sBox.iHeight - top + 1);
 	}
+}
+
+// The "cannot use" box of a bag item. Stacked crystals would add up to a solid color.
+static void __cdecl DrawBagItemShade(DWORD color, int x, int y, int width, int height)
+{
+	if (CrystalStack::Draw(CrystalStack::Shade, x, y - (0x100 - WINDOW_YINVENTORYMOVE)))
+		ITEMHANDLER->DrawColorBox(color, x, y, width, height);
+}
+
+static void __cdecl DrawBagItem(int x, int y, int texture, int sourceX, int sourceY, int width, int height, int)
+{
+	const int count = CrystalStack::Draw(CrystalStack::Picture, x, y - (0x100 - WINDOW_YINVENTORYMOVE));
+	if (!count) return;
+	ITEMHANDLER->DrawSprite(x, y, texture, sourceX, sourceY, width, height);
+	if (count < 2) return;
+	// The bag is laid out for 800x600. Its sprites are moved to the bottom of the screen while they are drawn, text is not.
+	reinterpret_cast<int(__cdecl*)(int*, int*)>(0x00409C80)(&x, &y);
+	static const int font = FONTHANDLER->CreateFont("Arial", 15, 0, FALSE, TRUE, -1);
+	HudPanel::Outlined(font, {x, y + height - 17, width - 3, 16}, std::to_string(count).c_str(), 0xFFFFFFFF, DT_RIGHT);
 }
 
 void PatchBytes(DWORD p_Address, std::vector<BYTE> bytes)
@@ -2573,6 +2624,14 @@ BOOL APIENTRY DllMain( HMODULE hModule, DWORD  ul_reason_for_call, LPVOID lpRese
 		PatchCallToFunction(0x004B9F29, (DWORD)PlaceBagItem);
 		PatchCallToFunction(0x004BA00C, (DWORD)PlaceBagItem);
 		PatchCallToFunction(0x004B6DED, (DWORD)DrawInventoryRarity);
+		PatchCallToFunction(0x004B70BC, (DWORD)DrawBagItemShade);
+		PatchCallToFunction(0x004B7208, (DWORD)DrawBagItem);
+
+		//Stacks of crystals in the bag
+		PatchCallToFunction(0x004C5E92, (DWORD)PickUpBagItem);
+		PatchCallToFunction(0x004C58C3, (DWORD)AimCursorItem);
+		PatchCallToFunction(0x004C5D2B, (DWORD)DropCursorItem);
+		PatchCallToFunction(0x004E5523, (DWORD)HasBagSpace);
 
 		//Patch SetTransItem to give us more control
 		PatchCallToThisFunction(0x0062D482, (DWORD)CustomSetTransItem);

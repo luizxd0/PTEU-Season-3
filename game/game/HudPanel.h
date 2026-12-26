@@ -17,6 +17,15 @@ inline void Fill(Rectangle2D r, DWORD color)
     GRAPHICENGINE->DrawRectangle2D(r, color);
 }
 
+inline void Outlined(int font, Rectangle2D r, const char* text, DWORD color, int align)
+{
+    const UINT format = DT_SINGLELINE | align;
+    RECT rect = { r.iX + 1, r.iY + 1, r.iX + r.iWidth + 1, r.iY + r.iHeight + 1 };
+    FONTHANDLER->Draw(font, rect, text, -1, format, 0xFF000000);
+    rect = { r.iX, r.iY, r.iX + r.iWidth, r.iY + r.iHeight };
+    FONTHANDLER->Draw(font, rect, text, -1, format, color);
+}
+
 inline int TextFont()
 {
     static const int font = FONTHANDLER->CreateFont("Arial", 16, 0, FALSE, FALSE, -1);

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "CharacterGame.h"
 #include "AutoPlay.h"
+#include "CrystalStack.h"
 
 typedef int( __thiscall *tfnChangeMotion )(void * ptr, int iMotion, int iAnimation);
 tfnChangeMotion fnChangeMotion = (tfnChangeMotion)0x0041F930;
@@ -1350,9 +1351,9 @@ BOOL CharacterGame::CheckInventorySpace( ItemData * psItemData, BOOL bUseTempora
 	tfnCheckInventorySpace fnCheckInventorySpace = (tfnCheckInventorySpace)0x004B0C60;
 
 	if ( bUseTemporaryItem )
-		return fnCheckInventorySpace( 0x035EBB20, &sItemDataTemp );
+		return fnCheckInventorySpace( 0x035EBB20, &sItemDataTemp ) || CrystalStack::HasRoom( psItemData );
 
-	return fnCheckInventorySpace( 0x035EBB20, psItemData );
+	return fnCheckInventorySpace( 0x035EBB20, psItemData ) || CrystalStack::HasRoom( psItemData );
 }
 
 BOOL CharacterGame::CheckInventoryWeight( ItemData * psItemData )
