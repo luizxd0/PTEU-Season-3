@@ -1296,8 +1296,8 @@ void CDamageHandler::ClearExpiredSkillBuffs( User * pcUser, BOOL bForceExpiry )
 	}
 
 
-	if ( pcUser->uEnchantWeaponEndTime &&
-		(TIME > pcUser->uEnchantWeaponEndTime || bForceExpiry) )
+	//CheckAndUpdateSkillStatus above has already cleared the end time when it expired
+	if ( pcUser->eEnchantWeaponElement != EElementID::None && pcUser->uEnchantWeaponEndTime == 0 )
 	{
 		pcUser->uEnchantWeaponNextSwitchTime = 0;
 		pcUser->uEnchantWeaponEndTime = 0;

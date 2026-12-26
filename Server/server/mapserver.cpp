@@ -1384,6 +1384,13 @@ BOOL MapServer::SetSpawnMonster( Map * pcMap, UnitData * pcUnitData )
 			}
 		}
 
+		//Narrow places, such as roofs, have little room around them. Use the point itself.
+		if ( bFound == FALSE && iTargetHeight != CLIP_OUT )
+		{
+			iY = iTargetHeight;
+			bFound = TRUE;
+		}
+
 		if ( bFound == FALSE )
 		{
 			WARN( "SetSpawnMonster - No suitable position found for spawn after 20 attempts. X = %d, Z = %d, MapId = %d", iX, iZ, pcMap->pcBaseMap->iMapID );
@@ -1919,433 +1926,69 @@ BOOL MapServer::UseUnionCore( UserData * pcUserData, struct PacketUseUnionCore *
 	return FALSE;
 }
 
+/// <summary>
+/// The place where the boss of a map appears. It depends on the map only, so another boss in
+/// MapMonster keeps it. The quest navigator leads there too.
+/// </summary>
 BOOL MapServer::SetBossPosition( Map * pcMap, CharacterData * psCharacterData, Point3D * psPosition )
 {
-	BOOL bUpdate = FALSE;
-
-	if ( pcMap && pcMap->pcBaseMap && psCharacterData && psPosition )
+	static const struct { int iMapID, iX, iZ; } saPlaces[] =
 	{
-		int iMapID			= pcMap->pcBaseMap->GetID();
+		{ MAPID_GallubiaValley,        8733873,   9408604 },
+		{ MAPID_FrozenSanctuary,       9722024,  12570546 },
+		{ MAPID_KelvezuLair,           8452925,  13469911 },
+		{ MAPID_LostTemple,           -2997436,   3346561 },
+		{ MAPID_EndlessTowerF3,        1446577, -12316221 },
+		{ MAPID_IceMineF1,             6456813,  -9239019 },
+		{ MAPID_SecretLaboratory,     -3072497, -14107881 },
+		{ MAPID_AncientWeapon,         3275477, -17017423 },
+		{ MAPID_SeaOfAbyss1,          -5814228,    998017 },
+		{ MAPID_HearOfFire,            8795345, -16216073 },
+		{ MAPID_BambooForest,         -1114263,  -2748554 },
+		{ MAPID_MushroomCave,         31670117,   6201469 },
+		{ MAPID_AcasiaForest,         -3031926,  -2666519 },
+		{ MAPID_ValleyOfTranquility,     -9053,  13837242 },
+		{ MAPID_RoadToTheWind,         -363064,  16206218 },
+		{ MAPID_LandOfDusk,            -390672,  11059563 },
+		{ MAPID_ForestOfSpirits,       -548152,   8630622 },
+		{ MAPID_RuinenVillage,          816391,   5777188 },
+		{ MAPID_CastleOfTheLost,       1286267,   2860347 },
+		{ MAPID_RefugeOfTheAncients,    367217,    270939 },
+		{ MAPID_GardenOfFreedom,       1224832,  -2794471 },
+		{ MAPID_AncientsBattlefield,   8093243,   -111757 },
+		{ MAPID_DarkSanctuary,        41543521,   4990031 },
+		{ MAPID_CursedTempleF1,       -3098969,  -9842318 },
+		{ MAPID_Oasis,                 3565703,  -3435929 },
+		{ MAPID_RailwayOfChaos,       12860301,   3382601 },
+		{ MAPID_HeartOfPerum,          9484234,   6755276 },
+		{ MAPID_CursedTempleF2,        -914115, -10498488 },
+		{ MAPID_ForbiddenLand,         8518943,   2584567 },
+		{ MAPID_AncientPrisonF1,      -2935329,  -7034511 },
+		{ MAPID_AncientPrisonF2,      -1168834,  -6370413 },
+		{ MAPID_AncientPrisonF3,       -380928,  -6374400 },
+		{ MAPID_CursedLand,            4174414,   3209236 },
+		{ MAPID_ForgottenLand,         3722645,    238954 },
+		{ MAPID_EndlessTowerF2,        1348255,  -9876894 },
+		{ MAPID_EndlessTowerF1,        3646501, -10321278 },
+		{ MAPID_GreedyLake,            4768778,   5999428 },
+		{ MAPID_LandOfChaos,          -3524681,   -304295 },
+	};
 
-		DWORD dwEffectID	= psCharacterData->iMonsterEffectID;
+	if ( !pcMap || !pcMap->pcBaseMap || !psCharacterData || !psPosition )
+		return FALSE;
 
-		switch ( iMapID )
+	for ( const auto & sPlace : saPlaces )
+	{
+		if ( sPlace.iMapID == pcMap->pcBaseMap->GetID() )
 		{
-			case MAPID_GallubiaValley:
-				if ( dwEffectID == MONSTEREFFECTID_CHAOSCARA )
-				{
-					psPosition->iX = 8733873;
-					psPosition->iY = 0;
-					psPosition->iZ = 9408604;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_FrozenSanctuary:
-				if ( dwEffectID == MONSTEREFFECTID_DEATHKNIGHT )
-				{
-					psPosition->iX = 9722024;
-					psPosition->iY = 0;
-					psPosition->iZ = 12570546;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_KelvezuLair:
-				if ( dwEffectID == MONSTEREFFECTID_KELVEZU )
-				{
-					psPosition->iX = 0x0080FB3D;
-					psPosition->iY = 0;
-					psPosition->iZ = 0x00CD88D7;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_LostTemple:
-				if ( dwEffectID == MONSTEREFFECTID_MOKOVA )
-				{
-					psPosition->iX = -2997436;
-					psPosition->iY = 0;
-					psPosition->iZ = 3346561;
-					bUpdate = TRUE;
-				}
-				break;
-
-			/*case MAPID_EndlessTowerF1:
-				if ( dwEffectID == MONSTEREFFECTID_GOBLINSHAMAN )
-				{
-					psPosition->iX = 3646068;
-					psPosition->iY = 0;
-					psPosition->iZ = -10323850;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_EndlessTowerF2:
-				if ( dwEffectID == MONSTEREFFECTID_GORGON )
-				{
-					psPosition->iX = 1348259;
-					psPosition->iY = 0;
-					psPosition->iZ = -9876309;
-					bUpdate = TRUE;
-				}
-				break;
-
-
-
-				*/
-
-
-			case MAPID_EndlessTowerF3:
-				if ( dwEffectID == MONSTEREFFECTID_DevilShy )
-				{
-					psPosition->iX = 1446577;
-					psPosition->iY = 0;
-					psPosition->iZ = -12316221;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_IceMineF1:
-				if ( dwEffectID == MONSTEREFFECTID_TULLA )
-				{
-					psPosition->iX = 6456813;
-					psPosition->iY = 0;
-					psPosition->iZ = -9239019;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_SecretLaboratory:
-				if ( dwEffectID == MONSTEREFFECTID_Draxos )
-				{
-					psPosition->iX = -3072497;
-					psPosition->iY = 0;
-					psPosition->iZ = -14107881;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_AncientWeapon:
-				if (dwEffectID == MONSTEREFFECTID_Greedy)
-				{
-					psPosition->iX = 3275477;
-					psPosition->iY = 0;
-					psPosition->iZ = -17017423;
-					bUpdate = TRUE;
-				}
-				break;
-
-			//case MAPID_CastleOfTheLost:
-			//	if (dwEffectID == MONSTEREFFECTID_S_F_ELEMENTAL)
-			//	{
-			//		psPosition->iX = 710897;
-			//		psPosition->iY = 0;
-			//		psPosition->iZ = 2010591;
-			//		bUpdate = TRUE;
-			//	}
-			//	break;
-
-			case MAPID_SeaOfAbyss1:
-				if (dwEffectID == MONSTEREFFECTID_Yagditha)
-				{
-					psPosition->iX = -5814228;
-					psPosition->iY = 0;
-					psPosition->iZ = 998017;
-					bUpdate = TRUE;
-					//psPosition->iX = -5821332;
-					//psPosition->iY = 0;
-					//psPosition->iZ = 1068535;
-					//bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_HearOfFire:
-				if (dwEffectID == MONSTEREFFECTID_IGNIS)
-				{
-					psPosition->iX = 8795345;
-					psPosition->iY = 0;
-					psPosition->iZ = -16216073;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_BambooForest:
-				if (dwEffectID == MONSTEREFFECTID_MRGHOST)
-				{
-					psPosition->iX = -1114263;
-					psPosition->iY = 0;
-					psPosition->iZ = -2748554;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_MushroomCave:
-				if (dwEffectID == MONSTEREFFECTID_SCORPION)
-				{
-					psPosition->iX = 31670117;
-					psPosition->iY = 0;
-					psPosition->iZ = 6201469;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_AcasiaForest:
-				if (dwEffectID == MONSTEREFFECTID_HOBGOBLIN)
-				{
-					psPosition->iX = -3031926;
-					psPosition->iY = 0;
-					psPosition->iZ = -2666519;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_ValleyOfTranquility:
-				if (dwEffectID == MONSTEREFFECTID_EGAN)
-				{
-					psPosition->iX = -9053;
-					psPosition->iY = 0;
-					psPosition->iZ = 13837242;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_RoadToTheWind:
-				if (dwEffectID == MONSTEREFFECTID_RABIE)
-				{
-					psPosition->iX = -363064;
-					psPosition->iY = 0;
-					psPosition->iZ = 16206218;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_LandOfDusk:
-				if (dwEffectID == MONSTEREFFECTID_MUTANTRABIE)
-				{
-					psPosition->iX = -390672;
-					psPosition->iY = 0;
-					psPosition->iZ = 11059563;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_ForestOfSpirits:
-				if (dwEffectID == MONSTEREFFECTID_HAUNTINGPLANT)
-				{
-					psPosition->iX = -548152;
-					psPosition->iY = 0;
-					psPosition->iZ = 8630622;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_RuinenVillage:
-				if (dwEffectID == MONSTEREFFECTID_CYCLOPS)
-				{
-					psPosition->iX = 816391;
-					psPosition->iY = 0;
-					psPosition->iZ = 5777188;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_CastleOfTheLost:
-				if (dwEffectID == MONSTEREFFECTID_SKELETON)
-				{
-					psPosition->iX = 1286267;
-					psPosition->iY = 0;
-					psPosition->iZ = 2860347;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_RefugeOfTheAncients:
-				if (dwEffectID == MONSTEREFFECTID_IMP)
-				{
-					psPosition->iX = 367217;
-					psPosition->iY = 0;
-					psPosition->iZ = 270939;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_GardenOfFreedom:
-				if (dwEffectID == MONSTEREFFECTID_HOPT)
-				{
-					psPosition->iX = 1224832;
-					psPosition->iY = 0;
-					psPosition->iZ = -2794471;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_AncientsBattlefield:
-				if (dwEffectID == MONSTEREFFECTID_FIGON)
-				{
-					psPosition->iX = 8093243;
-					psPosition->iY = 0;
-					psPosition->iZ = -111757;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_DarkSanctuary:
-				if (dwEffectID == MONSTEREFFECTID_DARKKNIGHT)
-				{
-					psPosition->iX = 41543521;
-					psPosition->iY = 0;
-					psPosition->iZ = 4990031;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_CursedTempleF1:
-				if (dwEffectID == MONSTEREFFECTID_STYGIANLORD)
-				{
-					psPosition->iX = -3098969;
-					psPosition->iY = 0;
-					psPosition->iZ = -9842318;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_Oasis:
-				if (dwEffectID == MONSTEREFFECTID_DAWLIN)
-				{
-					psPosition->iX = 3565703;
-					psPosition->iY = 0;
-					psPosition->iZ = -3435929;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_RailwayOfChaos:
-				if (dwEffectID == MONSTEREFFECTID_TEMPLEGUARD)
-				{
-					psPosition->iX = 12860301;
-					psPosition->iY = 0;
-					psPosition->iZ = 3382601;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_HeartOfPerum:
-				if (dwEffectID == MONSTEREFFECTID_BABEL)
-				{
-					psPosition->iX = 9484234;
-					psPosition->iY = 0;
-					psPosition->iZ = 6755276;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_CursedTempleF2:
-				if (dwEffectID == MONSTEREFFECTID_RATOO)
-				{
-					psPosition->iX = -914115;
-					psPosition->iY = 0;
-					psPosition->iZ = -10498488;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_ForbiddenLand:
-				if (dwEffectID == MONSTEREFFECTID_STONEGIANT)
-				{
-					psPosition->iX = 8518943;
-					psPosition->iY = 0;
-					psPosition->iZ = 2584567;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_AncientPrisonF1:
-				if (dwEffectID == MONSTEREFFECTID_SKELETONMELEE)
-				{
-					psPosition->iX = -2935329;
-					psPosition->iY = 0;
-					psPosition->iZ = -7034511;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_AncientPrisonF2:
-				if (dwEffectID == MONSTEREFFECTID_MUMMY)
-				{
-					psPosition->iX = -1168834;
-					psPosition->iY = 0;
-					psPosition->iZ = -6370413;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_CursedLand:
-				if (dwEffectID == MONSTEREFFECTID_BARGON)
-				{
-					psPosition->iX = 4174414;
-					psPosition->iY = 0;
-					psPosition->iZ = 3209236;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_ForgottenLand:
-				if (dwEffectID == MONSTEREFFECTID_XETAN)
-				{
-					psPosition->iX = 3722645;
-					psPosition->iY = 0;
-					psPosition->iZ = 238954;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_EndlessTowerF2:
-				if (dwEffectID == MONSTEREFFECTID_DevilShy)
-				{
-					psPosition->iX = 1348255;
-					psPosition->iY = 0;
-					psPosition->iZ = -9876894;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_EndlessTowerF1:
-				if (dwEffectID == MONSTEREFFECTID_GORGON)
-				{
-					psPosition->iX = 3646501;
-					psPosition->iY = 0;
-					psPosition->iZ = -10321278;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_GreedyLake:
-				if (dwEffectID == MONSTEREFFECTID_SPIDER)
-				{
-					psPosition->iX = 4768778;
-					psPosition->iY = 0;
-					psPosition->iZ = 5999428;
-					bUpdate = TRUE;
-				}
-				break;
-
-			case MAPID_LandOfChaos:
-				if (dwEffectID == MONSTEREFFECTID_BLOODYKNIGHT)
-				{
-					psPosition->iX = -3524681;
-					psPosition->iY = 0;
-					psPosition->iZ = -304295;
-					bUpdate = TRUE;
-				}
-				break;
-
-			default:
-				break;
+			psPosition->iX = sPlace.iX;
+			psPosition->iY = 0;
+			psPosition->iZ = sPlace.iZ;
+			return TRUE;
 		}
 	}
 
-	return bUpdate;
+	return FALSE;
 }
 
 /**
