@@ -323,7 +323,8 @@ namespace
                 (request.currency != AnyCurrency && request.currency != entry.currency) ||
                 (request.rarity > 0 && request.rarity != entry.Rarity()) ||
                 (request.spec == 0 && entry.item.eSpecialization) ||
-                (request.spec > 0 && !(entry.item.eSpecialization & request.spec)) ||
+                // The class flags are numbers, not single bits: Pikeman (3) contains Fighter (2).
+                (request.spec > 0 && entry.item.eSpecialization != request.spec) ||
                 entry.item.iLevel < request.minLevel || (request.maxLevel > 0 && entry.item.iLevel > request.maxLevel) ||
                 (request.currency != AnyCurrency && (entry.price < request.minPrice || (request.maxPrice > 0 && entry.price > request.maxPrice))) ||
                 !Matches(entry.words, words)) continue;
