@@ -52,7 +52,6 @@ enum EElementsID
 	BUTTONID_TabTrade,
 	BUTTONID_TabPM,
 	BUTTONID_SendMessage,
-	BUTTONID_Discord,
 
 	//Images
 	IMAGEID_ChatBoxBar,
@@ -82,8 +81,6 @@ public:
 
 	void							OnMouseMove( class CMouse * pcMouse );
 	BOOL							OnMouseClick( class CMouse * pcMouse );
-	void							OnDiscordButtonClick ( UIEventArgs eArgs );
-	void							OnDiscordButton ( UIEventArgs eArgs );
 	BOOL							OnKeyPress( class CKeyboard * pcKeyboard );
 	BOOL							OnMouseScroll( class CMouse * pcMouse );
 	BOOL							OnKeyChar( class CKeyboard * pcKeyboard );

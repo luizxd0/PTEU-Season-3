@@ -17,7 +17,7 @@ static char * szaLoadingImagesLoading[]
 	"ch-ft",
 	"chars",
 	"mrin",
-	"Archer_Alone"
+	"Archer_Alone",
 	"Priestess_Floating",
 	"RIP_EPT",
 	"Map",

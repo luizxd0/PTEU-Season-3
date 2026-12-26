@@ -49,7 +49,7 @@ namespace DiscordAPI
                     large_img_text = large_text;
                 }
                 else
-                    large_img_text = "Playing PristonEU";
+                    large_img_text = "Playing Priston Tale";
 
 			    // TEXT IMAGE LARG DISCORD
 			    drp.largeImageText = large_img_text.c_str();	// image large texto

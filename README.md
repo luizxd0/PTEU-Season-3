@@ -1,4 +1,4 @@
-# PTEU Season 3
+# Priston Tale
 
 Windows client and server source code, shared C++ definitions and project fixes.
 

@@ -17,14 +17,14 @@ BOOL CGameWorld::Init()
 
 #ifdef SKILLS_TESTING_TEMP
 	vWorlds.push_back( new CWorld( WORLDID_None,	 "None",		0x00000000,					0,	   "",	       "",              "",  0x00000000,    0x00000000 ) ); // edit chaos
-	vWorlds.push_back( new CWorld( WORLDID_Seasonal, "Seasonal",	ulFPTSeasonal,		10009, GAME_NAME, "PT EU", "Pristontale.eu", ulFPTMain,		ulFPTMain ) );
+	vWorlds.push_back( new CWorld( WORLDID_Seasonal, "Seasonal",	ulFPTSeasonal,		10009, GAME_NAME, "Priston Tale", "", ulFPTMain,		ulFPTMain ) );
 #else
 	vWorlds.push_back( new CWorld( WORLDID_None,	 "None",		0x00000000,		0,	   "",	"", "", 0x00000000, 0x00000000 ) ); // edit chaos
-	vWorlds.push_back( new CWorld( WORLDID_Babel,	 "Babel",	 ulFPTMain,		10009, GAME_NAME, "PT EU", "Pristontale.eu", ulFPTMain,		ulFPTMain ) );
-	vWorlds.push_back( new CWorld( WORLDID_Seasonal, "Seasonal", ulFPTSeasonal,	10009, GAME_NAME, "PT EU", "Pristontale.eu", ulFPTSeasonal, ulFPTSeasonal ) ); 
+	vWorlds.push_back( new CWorld( WORLDID_Babel,	 "Babel",	 ulFPTMain,		10009, GAME_NAME, "Priston Tale", "", ulFPTMain,		ulFPTMain ) );
+	vWorlds.push_back( new CWorld( WORLDID_Seasonal, "Seasonal", ulFPTSeasonal,	10009, GAME_NAME, "Priston Tale", "", ulFPTSeasonal, ulFPTSeasonal ) ); 
 #endif
 
-	vWorlds.push_back( new CWorld( WORLDID_Dev,		"Dev",		ulFPTDev,		10009, GAME_NAME, "PT EU", "Pristontale.eu", ulFPTDev,		ulFPTDev ) );
+	vWorlds.push_back( new CWorld( WORLDID_Dev,		"Dev",		ulFPTDev,		10009, GAME_NAME, "Priston Tale", "", ulFPTDev,		ulFPTDev ) );
 
 
 #if defined (SEASONAL_IS_ACTIVE) || defined (SKILLS_TESTING_TEMP)

@@ -79,16 +79,6 @@ BOOL CCoinShopWindow::CheckSlots()
 	return TRUE;
 }
 
-void CCoinShopWindow::OnBuyCredits( UIEventArgs eArgs )
-{
-	if( MESSAGEBOX->GetType() )
-		ShellExecute( 0, 0, "https://pristontale.eu/login.php", 0, 0, SW_SHOW );
-
-	pWindow1->Show();
-	MOUSEHANDLER->BlockMouse();
-
-}
-
 void CCoinShopWindow::OnBuyAgingRecovery( int iPrice, UIEventArgs eArgs )
 {
 	if ( MESSAGEBOX->GetType() )
@@ -585,18 +575,6 @@ void CCoinShopWindow::SetItemStatus( struct DefinitionItem * psItemDefinition, c
 		pWindowStatus->SetHeight( pWindowStatus->GetHeight() + 13 );
 	}
 	pListItems->AddWindow( pWindowStatus );
-}
-
-void CCoinShopWindow::OnCreditsButtonClick( UIEventArgs eArgs )
-{
-	MESSAGEBOX->SetBoxType( CMessageBox::BOXTYPEID_OkCancel );
-	MESSAGEBOX->SetTitle( "Page Redirect" );
-	MESSAGEBOX->SetDescription( "You will be redirected to the donation page" );
-	MESSAGEBOX->SetEvent( std::bind( &CCoinShopWindow::OnBuyCredits, this, std::placeholders::_1 ) );
-	MESSAGEBOX->Show();
-
-	pWindow1->Hide();
-	MOUSEHANDLER->UnblockMouse();
 }
 
 void CCoinShopWindow::OnCloseButtonClick( UIEventArgs eArgs )
@@ -1307,12 +1285,6 @@ void CCoinShopWindow::BuildWindow1()
 
 	// Buttons
 	{
-		UI::Button_ptr pButtonCredits = std::make_shared<UI::Button>( Rectangle2D( 24, 334, 93, 23 ) );
-		pButtonCredits->SetID( BUTTONID_Credits );
-		pButtonCredits->SetActiveImage( UI::ImageLoader::LoadActiveImage( "game\\images\\coinshop\\btncredits.png", "game\\images\\coinshop\\btncredits_.png" ) );
-		pButtonCredits->SetEvent( UI::Event::Build( std::bind( &CCoinShopWindow::OnCreditsButtonClick, this, std::placeholders::_1 ) ) );
-		pWindow1->AddElement( pButtonCredits );
-
 		UI::Button_ptr pButtonClose = std::make_shared<UI::Button>( Rectangle2D( 24, 364, 93, 23 ) );
 		pButtonClose->SetID( BUTTONID_Close );
 		pButtonClose->SetActiveImage( UI::ImageLoader::LoadActiveImage( "game\\images\\coinshop\\btnclose.png", "game\\images\\coinshop\\btnclose_.png" ) );

@@ -455,21 +455,6 @@ void CChatBox::OnEnterKeyPressed( UIEventArgs eArgs )
 	}
 }
 
-void CChatBox::OnDiscordButton( UIEventArgs eArgs )
-{
-	if( MESSAGEBOX->GetType() )
-		ShellExecute( 0, 0, "https://discord.gg/tvAT567", 0, 0, SW_SHOW );
-}
-
-void CChatBox::OnDiscordButtonClick( UIEventArgs eArgs )
-{
-	MESSAGEBOX->SetBoxType( CMessageBox::BOXTYPEID_OkCancel );
-	MESSAGEBOX->SetTitle( "Discord" );
-	MESSAGEBOX->SetDescription( "Do you want to visit the Pristontale EU Discord server?" );
-	MESSAGEBOX->SetEvent( std::bind( &CChatBox::OnDiscordButton, this, std::placeholders::_1 ) );
-	MESSAGEBOX->Show();
-}
-
 BOOL CChatBox::IsInputFieldActive()
 {
 	auto pInputField = pWindow1->GetElement<UI::InputField>( INPUTFIELDID_Message );
@@ -942,7 +927,7 @@ void CChatBox::BuildWindow()
 
 	int iMaxLen = MAX_CHATLENGTH - strlen(UNITDATA->sCharacterData.szName) - 3;
 
-	UI::InputField_ptr pInputMessage = std::make_shared<UI::InputField>( Rectangle2D( 25, 195, 245, 23 ) );
+	UI::InputField_ptr pInputMessage = std::make_shared<UI::InputField>( Rectangle2D( 25, 195, 270, 23 ) );
 	pInputMessage->SetID( INPUTFIELDID_Message );
 	pInputMessage->SetGroup( p );
 	pInputMessage->SetFont( "Noto Sans", 16, 0, FALSE, FALSE, -1 );
@@ -960,13 +945,6 @@ void CChatBox::BuildWindow()
 	pButtonSendMessage->SetEvent( UI::Event::Build( std::bind( &CChatBox::OnEnterKeyPressed, this, std::placeholders::_1 ) ) );
 	pButtonSendMessage->SetSelect( TRUE );
 	pWindow1->AddElement( pButtonSendMessage );
-
-	UI::Button_ptr pDiscordButton = std::make_shared<UI::Button>( Rectangle2D( 270, 195, 25, 23 ) );
-	pDiscordButton->SetID( BUTTONID_Discord );
-	pDiscordButton->SetActiveImage( UI::ImageLoader::LoadActiveImage( "game\\images\\UI\\hud\\chatbox\\discord.png", "game\\images\\UI\\hud\\chatbox\\discord_.png" ) );
-	pDiscordButton->SetEvent( UI::Event::Build( std::bind( &CChatBox::OnDiscordButtonClick, this, std::placeholders::_1 ) ) );
-	pDiscordButton->SetSelect( TRUE );
-	pWindow1->AddElement( pDiscordButton );
 }
 
 BOOL CChatBox::IsEmoteMessage( std::string strMessage, std::string & strReplace, int & iEmoteIndex, EChatColor eChatColor )

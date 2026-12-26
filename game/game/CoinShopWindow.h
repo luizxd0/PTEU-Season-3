@@ -10,7 +10,6 @@ protected:
 		WINDOWID_ItemStatus,
 		WINDOWID_ItemPreview,
 
-		BUTTONID_Credits,
 		BUTTONID_Close,
 		BUTTONID_Help,
 		BUTTONID_Buy,
@@ -73,7 +72,6 @@ protected:
 
 	BOOL											CheckSlots();
 
-	void											OnBuyCredits( UIEventArgs eArgs );
 	void											OnBuyAgingRecovery( int iPrice, UIEventArgs eArgs );
 	void											OnItemNotAllowedPerfectize( UIEventArgs eArgs );
 	void											OnItemNotAllowedSwapper( UIEventArgs eArgs );
@@ -83,7 +81,6 @@ protected:
 	void											OnGetItemSwapper( UIEventArgs eArgs );
 
 
-	void											OnCreditsButtonClick( UIEventArgs eArgs );
 	void											OnCloseButtonClick( UIEventArgs eArgs );
 	void											OnHelpButtonClick( UIEventArgs eArgs );
 	void											OnItemButtonClick( class CCoinShopItem * pcItem, UIEventArgs eArgs );
