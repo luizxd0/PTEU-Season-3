@@ -1,10 +1,13 @@
-"""Builds the installer for players from the local Client folder. Needs Inno Setup 6.
+"""Builds the installer for players: the local Client folder and the launcher. Needs Inno Setup 6.
 
 Usage: python game/BuildPlayerClient.py
 
 Client is only read. Left out: accounts, characters, logs, clan image cache, backups and
 modelling tools. game.ini is written with the general settings only, without LastAccount,
 the local Server address or any per-character section.
+
+The launcher comes from the PristonTale-Launcher folder beside this repository (build.ps1 there).
+The finished installer is also shared at /updates, in C:\\PristonTale-Updates.
 """
 import os
 import subprocess
@@ -16,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "Client"
 OUTPUT = ROOT / "bin" / "PlayerClient"
+LAUNCHER = ROOT.parent / "PristonTale-Launcher" / "target" / "release" / "PristonLauncher.exe"
+UPDATES = ROOT.parent / "PristonTale-Updates"
 GENERAL = ("Screen", "Graphics", "Camera", "Audio", "Game", "Personalization", "UI", "Login", "Skills")
 REMOVE = {("Login", "Server"), ("Game", "LastAccount")}
 REPLACE = {("Game", "EnableLootFilter"): "False", ("Personalization", "EnableEquipmentMinLevelFilter"): "False"}
@@ -61,24 +66,34 @@ def find_compiler() -> Path:
 
 def main():
     compiler = find_compiler()
+    if not LAUNCHER.is_file():
+        sys.exit(f"{LAUNCHER} is missing. Run build.ps1 in the launcher folder first.")
+    setup = OUTPUT / "PristonTale-Setup.exe"
     escape = lambda path: str(path).replace("{", "{{")
     files = sorted(rel for f in CLIENT.rglob("*") if f.is_file() and wanted(rel := f.relative_to(CLIENT)))
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # The shared copy is the same file on disk, so it must not be written over during downloads.
+    setup.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         listing, ini = Path(temp) / "files.iss", Path(temp) / "game.ini"
         ini.write_bytes(player_ini())
         listing.write_text("".join(
             f'Source: "{escape(CLIENT / rel)}"; DestDir: "{{app}}\\{escape(rel.parent)}"; Flags: ignoreversion\n'
             for rel in files), "utf-8-sig")
-        defines = {"Files": f'"{listing}"', "GameIni": ini, "Output": OUTPUT, "Version": time.strftime("%Y.%m.%d"),
+        defines = {"Files": f'"{listing}"', "GameIni": ini, "Launcher": LAUNCHER, "Output": OUTPUT, "Version": time.strftime("%Y.%m.%d"),
                    "Icon": ROOT / "game" / "assets" / "installer" / "game.ico"}
         script = Path(temp) / "installer.iss"
         script.write_text("".join(
             f"#define {name} {value if name == 'Files' else chr(34) + str(value) + chr(34)}\n"
             for name, value in defines.items()) + (ROOT / "game" / "PlayerClient.iss").read_text("utf-8"), "utf-8-sig")
         subprocess.run([compiler, "/Qp", script], check=True)
-    setup = OUTPUT / "PristonServer-Setup.exe"
     print(f"{setup}: {len(files) + 1} files, {setup.stat().st_size / 2**30:.2f} GB")
+    if UPDATES.is_dir():
+        shared, new = UPDATES / setup.name, UPDATES / "PristonTale-Setup.part"
+        new.unlink(missing_ok=True)
+        os.link(setup, new)  # Takes no extra space.
+        os.replace(new, shared)
+        print(f"Shared as {shared}")
 
 
 if __name__ == "__main__":

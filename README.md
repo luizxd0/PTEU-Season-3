@@ -36,9 +36,13 @@ To play on the server PC, put `Server=127.0.0.1` under `[Login]` in `game.ini`, 
 
 ## Client for players
 
-Run `python game/BuildPlayerClient.py` after updating `Client`. It needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and writes `bin/PlayerClient/PristonServer-Setup.exe`, defined in `game/PlayerClient.iss`. `Client` itself is only read. Accounts, characters, logs, backups, modelling tools and the local `Server` line are left out.
+`python game/BuildPlayerClient.py` builds `bin/PlayerClient/PristonTale-Setup.exe`, the whole game with the launcher, and shares it at `/updates/PristonTale-Setup.exe` on the website. It needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and a built launcher in `PristonTale-Launcher` beside this repository. The script is `game/PlayerClient.iss`.
 
-The installer is in English and Portuguese and needs no administrator rights. It installs DirectX only when `d3dx9_43.dll` is missing, and Windows then asks for permission. Running a newer installer updates the game and keeps the player's `game.ini`.
+Players install it once. After changing `Client`, open `Publish Update.cmd` in the launcher folder: launchers then download only the changed files. An older installer still works, because its launcher fetches the rest. Build a new one now and then, so new players download less.
+
+`Client` itself is only read. Accounts, characters, logs, backups, modelling tools and the local `Server` line are left out.
+
+The installer is in English and Portuguese and needs no administrator rights. It installs DirectX only when `d3dx9_43.dll` is missing, and Windows then asks for permission. Its shortcuts open the launcher, and `Game.exe` opened directly does the same. Running a newer installer updates the game and keeps the player's `game.ini`. Uninstalling removes the game and the launcher but keeps screenshots.
 
 ## Account Creator
 
