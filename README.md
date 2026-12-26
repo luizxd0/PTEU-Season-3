@@ -36,7 +36,7 @@ To play on the server PC, put `Server=127.0.0.1` under `[Login]` in `game.ini`, 
 
 ## Client for players
 
-`python game/BuildPlayerClient.py` builds `bin/PlayerClient/PristonTale-Setup.exe`, the whole game with the launcher, and shares it at `/updates/PristonTale-Setup.exe` on the website. It needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and a built launcher in `PristonTale-Launcher` beside this repository. The script is `game/PlayerClient.iss`.
+`python game/BuildPlayerClient.py` builds `bin/PlayerClient/PristonTale-Setup.exe`, the whole game with the launcher. Upload it where players download it. After that it is not needed on the PC. It needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and a built launcher in `PristonTale-Launcher` beside this repository. The script is `game/PlayerClient.iss`.
 
 Players install it once. After changing `Client`, open `Publish Update.cmd` in the launcher folder: launchers then download only the changed files. An older installer still works, because its launcher fetches the rest. Build a new one now and then, so new players download less.
 

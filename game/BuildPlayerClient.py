@@ -7,7 +7,7 @@ modelling tools. game.ini is written with the general settings only, without Las
 the local Server address or any per-character section.
 
 The launcher comes from the PristonTale-Launcher folder beside this repository (build.ps1 there).
-The finished installer is also shared at /updates, in C:\\PristonTale-Updates.
+Upload the finished installer from bin/PlayerClient. After that it is not needed on this PC.
 """
 import os
 import subprocess
@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "Client"
 OUTPUT = ROOT / "bin" / "PlayerClient"
 LAUNCHER = ROOT.parent / "PristonTale-Launcher" / "target" / "release" / "PristonLauncher.exe"
-UPDATES = ROOT.parent / "PristonTale-Updates"
 GENERAL = ("Screen", "Graphics", "Camera", "Audio", "Game", "Personalization", "UI", "Login", "Skills")
 REMOVE = {("Login", "Server"), ("Game", "LastAccount")}
 REPLACE = {("Game", "EnableLootFilter"): "False", ("Personalization", "EnableEquipmentMinLevelFilter"): "False"}
@@ -72,8 +71,6 @@ def main():
     escape = lambda path: str(path).replace("{", "{{")
     files = sorted(rel for f in CLIENT.rglob("*") if f.is_file() and wanted(rel := f.relative_to(CLIENT)))
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    # The shared copy is the same file on disk, so it must not be written over during downloads.
-    setup.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         listing, ini = Path(temp) / "files.iss", Path(temp) / "game.ini"
         ini.write_bytes(player_ini())
@@ -88,12 +85,6 @@ def main():
             for name, value in defines.items()) + (ROOT / "game" / "PlayerClient.iss").read_text("utf-8"), "utf-8-sig")
         subprocess.run([compiler, "/Qp", script], check=True)
     print(f"{setup}: {len(files) + 1} files, {setup.stat().st_size / 2**30:.2f} GB")
-    if UPDATES.is_dir():
-        shared, new = UPDATES / setup.name, UPDATES / "PristonTale-Setup.part"
-        new.unlink(missing_ok=True)
-        os.link(setup, new)  # Takes no extra space.
-        os.replace(new, shared)
-        print(f"Shared as {shared}")
 
 
 if __name__ == "__main__":
