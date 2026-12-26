@@ -83,17 +83,19 @@ void Slider(Rectangle2D bar, int& value, int step, int low, int high, DWORD acce
     Fill({bar.iX + filled - 1, middle - 4, 2, 8}, 0xFF5B7382);
 }
 
-// Use the skill board's full-size 49 x 46 buttons. LoadImage adds a
-// reference even for cached files, so only request each skill once.
+// Use the skill board's full-size 49 x 46 buttons. Each has a gray version for
+// a skill that is not learned. LoadImage adds a reference even for cached
+// files, so only request each one once.
 UI::Image* SkillIcon(Skill* skill)
 {
-    const DWORD id = skill ? skill->iID : 0;
+    const bool gray = skill && !Learned(*skill);
+    const DWORD id = skill ? skill->iID | (gray ? 0x80000000 : 0) : 0;
     auto found = skillIcons.find(id);
     if (found != skillIcons.end()) return found->second;
     auto flag = UNITDATA->sCharacterData.iFlag;
     const char* folder = flag == CLASSFLAG_Mechanician ? "Mecha" : GetCharacterClassStringByFlag(flag);
     auto icon = skill
-        ? UI::ImageLoader::LoadImage("image\\Sinimage\\skill\\%s\\Button\\%s.bmp", folder, skill->szFileName)
+        ? UI::ImageLoader::LoadImage("image\\Sinimage\\skill\\%s\\Button\\%s%s.bmp", folder, skill->szFileName, gray ? "_" : "")
         : UI::ImageLoader::LoadImage("image\\Sinimage\\skill\\Skill_Normal.bmp");
     skillIcons.emplace(id, icon);
     return icon;
@@ -105,6 +107,13 @@ void DrawSkillIcon(Skill* skill, int x, int y, int height, DWORD color = 0xFFFFF
         UI::ImageRender::Render(icon, x, y, 49, 46, 0, 0, color, height / 46.0f);
 }
 
+// What is still missing for a skill that is not learned.
+const char* Missing(const Skill& skill)
+{
+    const int level = skill.sSkillInfo.iSkillLevelRequired;
+    return UNITDATA->sCharacterData.iLevel < level ? FormatString("Level %d", level) : "Not learned";
+}
+
 void DrawPotionIcon(int kind, int tier, int x, int y, DWORD color = 0xFFFFFFFF)
 {
     const char codes[] = { 'L', 'M', 'S' };
@@ -113,58 +122,120 @@ void DrawPotionIcon(int kind, int tier, int x, int y, DWORD color = 0xFFFFFFFF)
     if (icon) UI::ImageRender::Render(icon, x, y, 22, 22, 0, 0, color);
 }
 
-void SkillRow(Rectangle2D r, const char* title, Role role, bool click)
+const DWORD lockedText = 0xFF7D929F, lockedRow = 0xFF172A39;
+const DWORD slotColors[] = { mint, gold };
+Role picking = Single; // The slot a clicked skill goes to
+
+void SkillSlot(Rectangle2D r, const char* title, Role role, bool click)
 {
-    const int right = r.iX + r.iWidth - 8, y = r.iY + (r.iHeight - 26) / 2;
-    Rectangle2D automatic(right - 102, y, 48, 26), previous(right - 50, y, 24, 26), next(right - 24, y, 24, 26);
-    const bool editable = !session.running;
+    Rectangle2D automatic(r.iX + r.iWidth - 47, r.iY + 5, 42, 18);
     if (click)
     {
-        if (!editable) return;
-        if (Hover(automatic)) config.skills[role] = -1;
-        else if (Hover(previous)) config.Cycle(role, -1);
-        else if (Hover(next)) config.Cycle(role, 1);
-        else return;
+        if (!Hover(r)) return;
+        picking = role;
+        if (session.running || !Hover(automatic)) return;
+        config.skills[role] = -1;
         Save();
         return;
     }
+    const bool open = picking == role;
+    Rounded(r, open ? slotColors[role] : rowColor);
+    if (open || Hover(r)) Rounded({r.iX + 1, r.iY + 1, r.iWidth - 2, r.iHeight - 2}, open ? 0xFF1C3F43 : rowHover);
     Skill* skill = config.Selected(role);
-    Rounded(r, rowColor);
-    if (skill || role == Single) DrawSkillIcon(skill, r.iX + 6, r.iY + 5, r.iHeight - 10);
+    if (skill || role == Single) DrawSkillIcon(skill, r.iX + 6, r.iY + 7, 36);
     else
     {
-        Rounded({r.iX + 6, r.iY + 5, 44, r.iHeight - 10}, trackColor);
-        Caption({r.iX + 6, r.iY + 5, 44, r.iHeight - 10}, "Off", muted, DT_CENTER);
+        Rounded({r.iX + 6, r.iY + 7, 38, 36}, trackColor);
+        Caption({r.iX + 6, r.iY + 7, 38, 36}, "Off", muted, DT_CENTER);
     }
-    const int x = r.iX + 60, width = automatic.iX - x - 4;
-    // Name the kind of a skill that was made for something else.
-    const SkillUse use = skill ? UseOf(*skill) : UseFor(role);
-    const char* kind = use == UseFor(role) ? "" : use == SkillUse::Area ? "  (area)" :
-        use == SkillUse::Single ? "  (single)" : "  (effect)";
-    Caption({x, r.iY + 6, width, 16}, skill ? FormatString("%s   Lv %d%s", title, skill->iLevel, kind) : title);
-    Label({x, r.iY + 23, width, 20}, skill ? skill->szName : config.Auto(role) ? "None learned" :
+    Caption({r.iX + 50, r.iY + 6, 54, 16}, title, slotColors[role]);
+    Caption({r.iX + 50, r.iY + 26, r.iWidth - 53, 18}, skill ? skill->szName : config.Auto(role) ? "None learned" :
         role == Single ? "Basic attack" : "Disabled", skill ? pale : muted);
-    Chip(automatic, "AUTO", config.Auto(role), editable);
-    Chip(previous, "<", false, editable);
-    Chip(next, ">", false, editable);
+    Chip(automatic, "AUTO", config.Auto(role), !session.running);
 }
 
-// The buffs in the order they are shown: enabled ones by priority, then the rest.
+// Every skill of the class that can go in a slot. Learned ones come first, in
+// the order of SortChoices, then the ones still to learn.
+std::vector<Skill*> AttackSkills(Role role)
+{
+    std::vector<SkillChoice> choices;
+    std::vector<Skill*> skills, locked;
+    for (auto& skill : USESKILLS.saUseSkill)
+    {
+        const SkillUse kind = KindOf(skill);
+        if (!AttackKind(kind)) continue;
+        if (Learned(skill)) choices.push_back({ int(&skill - USESKILLS.saUseSkill), kind, Strength(skill) });
+        else locked.push_back(&skill);
+    }
+    SortChoices(choices, UseFor(role));
+    for (const auto& choice : choices) skills.push_back(&USESKILLS.saUseSkill[choice.id]);
+    skills.insert(skills.end(), locked.begin(), locked.end());
+    return skills;
+}
+
+void SkillGrid(Rectangle2D r, bool click)
+{
+    const auto skills = AttackSkills(picking);
+    const int count = int(skills.size()), columns = max(6, (count + 1) / 2), width = (r.iWidth + 4) / columns;
+    const Skill* used[] = { config.Selected(Single), config.Selected(Area) };
+    const Skill* hovered = nullptr;
+    for (int i = 0; i < count; ++i)
+    {
+        Skill& skill = *skills[i];
+        const bool learned = Learned(skill);
+        Rectangle2D box(r.iX + i % columns * width, r.iY + i / columns * 46, width - 4, 43);
+        const bool lit = Hover(box);
+        if (lit) hovered = &skill;
+        if (click)
+        {
+            if (!lit || !learned || session.running) continue;
+            config.Choose(picking, skill.iID);
+            Save();
+            return;
+        }
+        const Role other = picking == Single ? Area : Single;
+        const DWORD rim = used[picking] == &skill ? slotColors[picking] : used[other] == &skill ? slotColors[other] : 0;
+        const DWORD back = !learned ? lockedRow : lit && !session.running ? rowHover : rowColor;
+        Rounded(box, rim ? rim : back);
+        if (rim) Rounded({box.iX + 1, box.iY + 1, box.iWidth - 2, box.iHeight - 2}, 0xFF1C3F43);
+        DrawSkillIcon(&skill, box.iX + (box.iWidth - 28) / 2, box.iY + 2, 26, learned ? 0xFFFFFFFF : 0xB0FFFFFF);
+        const SkillUse kind = KindOf(skill);
+        Caption({box.iX, box.iY + 28, box.iWidth, 14}, kind == SkillUse::Area ? "Area" : kind == SkillUse::Single ? "Single" : "Effect",
+            learned ? muted : lockedText, DT_CENTER);
+    }
+    if (click) return;
+    const Rectangle2D note(r.iX, r.iY + 92, r.iWidth, 18);
+    if (!hovered)
+        Caption(note, session.running ? "Stop the hunt to change skills" : picking == Single ?
+            "Click a skill to use it on a single target" : "Click a skill to use it on groups", muted, DT_CENTER);
+    else if (Learned(*hovered)) Caption(note, FormatString("%s   Lv %d", hovered->szName, hovered->iLevel), pale, DT_CENTER);
+    else
+    {
+        const std::string missing = Missing(*hovered);
+        Caption(note, FormatString("%s   %s", hovered->szName, missing.c_str()), lockedText, DT_CENTER);
+    }
+}
+
+// The buffs in the order they are shown: enabled ones by priority, then the
+// other learned ones, then the ones still to learn.
 struct BuffRows
 {
     std::vector<Skill*> rows;
-    int enabled = 0, step = 0;
+    int enabled = 0, learned = 0, step = 0;
     Rectangle2D area;
 
-    explicit BuffRows(Rectangle2D r) : area(r.iX + 366, r.iY + 126, 328, 238)
+    explicit BuffRows(Rectangle2D r) : area(r.iX + 366, r.iY + 126, 328, 264)
     {
         for (int slot = 0; slot < MaxBuffSlots; ++slot)
             if (auto skill = config.SelectedBuff(slot)) rows.push_back(skill);
         enabled = int(rows.size());
         for (auto& skill : USESKILLS.saUseSkill)
             if (EligibleBuff(skill) && config.BuffPosition(skill.iID) < 0) rows.push_back(&skill);
-        // Seven full rows fit. Classes with more buffs get shorter ones.
-        step = area.iHeight / max(7, int(rows.size()));
+        learned = int(rows.size());
+        for (auto& skill : USESKILLS.saUseSkill)
+            if (!Learned(skill) && KindOf(skill) == SkillUse::Buff) rows.push_back(&skill);
+        // Eight full rows fit. Classes with more buffs get shorter ones.
+        step = area.iHeight / max(8, int(rows.size()));
     }
 
     int Find(int id) const
@@ -177,7 +248,7 @@ struct BuffRows
     int Target(int from) const
     {
         const int top = MOUSEHANDLER->GetPosition()->iY - held.grabY - area.iY;
-        const int to = max(0, min((top + step / 2) / step, int(rows.size()) - 1));
+        const int to = max(0, min((top + step / 2) / step, learned - 1));
         if (from < enabled) return min(to, enabled - 1);
         return to < enabled ? to : from;
     }
@@ -202,6 +273,15 @@ void DropBuff(Rectangle2D r)
     Save();
 }
 
+void LockedBuff(Rectangle2D r, Skill& skill)
+{
+    const int icon = min(28, r.iHeight - 4);
+    Rounded(r, lockedRow);
+    DrawSkillIcon(&skill, r.iX + 48, r.iY + (r.iHeight - icon) / 2, icon, 0xB0FFFFFF);
+    Label({r.iX + 84, r.iY, 146, r.iHeight}, skill.szName, lockedText);
+    Caption({r.iX + 230, r.iY, r.iWidth - 240, r.iHeight}, Missing(skill), lockedText, DT_RIGHT);
+}
+
 void BuffRow(Rectangle2D r, Skill& skill, int number, bool lifted)
 {
     const bool on = number > 0, editable = !session.running;
@@ -220,7 +300,7 @@ void BuffRow(Rectangle2D r, Skill& skill, int number, bool lifted)
         Caption({r.iX + 21, middle - 9, 20, 18}, FormatString("%d", number), 0xFF1B2530, DT_CENTER);
     }
     const int icon = min(28, r.iHeight - 4);
-    DrawSkillIcon(&skill, r.iX + 48, middle - icon / 2, icon, on ? 0xFFFFFFFF : 0xAABBBBBB);
+    DrawSkillIcon(&skill, r.iX + 48, middle - icon / 2, icon, on ? 0xFFFFFFFF : 0xFFC4C4C4);
     Label({r.iX + 84, r.iY, 146, r.iHeight}, skill.szName, on ? pale : muted);
     // Buffs that cancel each other take turns, so say why one is not being cast.
     const bool active = on && BuffActive(skill.iID);
@@ -237,7 +317,7 @@ void BuffList(Rectangle2D r, bool click)
     if (click)
     {
         if (session.running) return;
-        for (int i = 0; i < count; ++i)
+        for (int i = 0; i < list.learned; ++i)
         {
             if (!Hover(row(i))) continue;
             const auto* mouse = MOUSEHANDLER->GetPosition();
@@ -257,10 +337,10 @@ void BuffList(Rectangle2D r, bool click)
         return;
     }
 
-    Card({r.iX + 356, r.iY + 92, 348, 302}, "BUFF PRIORITY", count && !session.running ? "Drag to change the order" : nullptr);
+    Card({r.iX + 356, r.iY + 92, 348, 302}, "BUFF PRIORITY", list.learned && !session.running ? "Drag to change the order" : nullptr);
     if (!count)
     {
-        Label({x, r.iY + 220, width, 24}, "No buffs learned", muted, true);
+        Label({x, r.iY + 220, width, 24}, "No buffs for this class", muted, true);
         return;
     }
     const int from = held.buff ? list.Find(held.buff) : -1;
@@ -283,26 +363,27 @@ void BuffList(Rectangle2D r, bool click)
             Rounded(row(i), gold);
             Rounded({x + 1, row(i).iY + 1, width - 2, list.step - 5}, trackColor);
         }
+        else if (i >= list.learned) LockedBuff(row(i), *list.rows[i]);
         else BuffRow(row(i), *list.rows[i], i < list.enabled ? i + 1 : 0, false);
     }
     if (gap >= 0)
     {
         auto floating = row(0);
-        floating.iY = max(row(0).iY, min(MOUSEHANDLER->GetPosition()->iY - held.grabY, row(count - 1).iY));
+        floating.iY = max(row(0).iY, min(MOUSEHANDLER->GetPosition()->iY - held.grabY, row(list.learned - 1).iY));
         BuffRow(floating, *list.rows[gap], gap < list.enabled ? gap + 1 : 0, true);
     }
-    Caption({x, r.iY + 367, width, 20}, "Cast from top to bottom, only when not active.", muted, DT_CENTER);
 }
 
 void CombatOptions(Rectangle2D r, bool click)
 {
     const int x = r.iX + 26, width = 310;
     if (!click) Card({r.iX + 16, r.iY + 92, 330, 302}, "ATTACK", "Auto picks the strongest");
-    SkillRow({x, r.iY + 126, width, 50}, "Single", Single, click);
-    SkillRow({x, r.iY + 180, width, 50}, "Area", Area, click);
+    SkillSlot({x, r.iY + 126, 153, 50}, "Single", Single, click);
+    SkillSlot({x + 157, r.iY + 126, 153, 50}, "Area", Area, click);
+    SkillGrid({x, r.iY + 180, width, 110}, click);
 
-    Rectangle2D hits(x, r.iY + 234, width, 34);
-    Rectangle2D fewer(x + width - 134, hits.iY + 5, 24, 24), more(x + width - 32, hits.iY + 5, 24, 24);
+    Rectangle2D hits(x, r.iY + 292, width, 28);
+    Rectangle2D fewer(x + width - 134, hits.iY + 3, 24, 22), more(x + width - 32, hits.iY + 3, 24, 22);
     if (click)
     {
         const int next = config.threshold + Hover(more) - Hover(fewer);
@@ -320,16 +401,16 @@ void CombatOptions(Rectangle2D r, bool click)
         Chip(fewer, "-", false, !session.running && config.threshold > 1);
         Chip(more, "+", false, !session.running && config.threshold < 10);
     }
-    SwitchRow({x, r.iY + 272, width, 34}, "Target bosses", nullptr, config.bosses, click);
+    SwitchRow({x, r.iY + 324, width, 28}, "Target bosses", nullptr, config.bosses, click);
 
+    const Rectangle2D range(x, r.iY + 356, width, 32);
     if (!click)
     {
-        Rounded({x, r.iY + 310, width, 74}, rowColor);
-        Label({x + 12, r.iY + 314, 180, 20}, "Hunt range", huntColor);
-        Label({x + 200, r.iY + 314, 98, 20}, FormatString("%d units", config.radius), pale, true);
-        Caption({x + 12, r.iY + 362, width - 24, 18}, "Attacks and loot inside the gold circle.");
+        Rounded(range, rowColor);
+        Label({x + 12, range.iY, 80, range.iHeight}, "Hunt range", huntColor);
+        Label({x + 232, range.iY, 74, range.iHeight}, FormatString("%d units", config.radius), pale, true);
     }
-    Slider({x + 18, r.iY + 337, width - 36, 22}, config.radius, 100, 100, 1200, huntColor, click);
+    Slider({x + 100, range.iY + 5, 124, 22}, config.radius, 100, 100, 1200, huntColor, click);
     BuffList(r, click);
 }
 

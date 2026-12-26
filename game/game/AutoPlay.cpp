@@ -101,7 +101,7 @@ const SkillProfile& ProfileOf(const Skill& skill)
     traits.summon = SKILLMANAGERHANDLER->IsSummonSkill(id) != FALSE;
     SkillDamage damage;
     UI::SkillInfoBox::SkillLines chained;
-    for (const auto& line : SKILLINFOBOX->DescribeSkill(id, skill.iLevel - 1, &chained))
+    for (const auto& line : SKILLINFOBOX->DescribeSkill(id, max(skill.iLevel, 1) - 1, &chained))
     {
         traits.ReadLine(line.first.c_str(), line.second.c_str());
         damage.ReadLine(line.first.c_str(), line.second.c_str(), false);
@@ -118,22 +118,26 @@ const SkillProfile& ProfileOf(const Skill& skill)
     return profile;
 }
 
-SkillUse UseOf(const Skill& skill)
+bool Learned(const Skill& skill) { return skill.iLevel >= 1 && skill.iLevel <= 10; }
+
+// The game lists every skill of the class, learned or not. The server only
+// offers the first sixteen, so a later one counts once it is learned.
+SkillUse KindOf(const Skill& skill)
 {
-    if (!skill.iID || skill.iLevel < 1 || skill.iLevel > 10 || SKILLDATAHANDLER->IsSkillLocked(skill.iID))
+    const int offered = 16;
+    if (!skill.iID || (&skill - USESKILLS.saUseSkill >= offered && !Learned(skill)) || SKILLDATAHANDLER->IsSkillLocked(skill.iID))
         return SkillUse::None;
     return ProfileOf(skill).use;
 }
+
+SkillUse UseOf(const Skill& skill) { return Learned(skill) ? KindOf(skill) : SkillUse::None; }
 
 SkillUse UseFor(Role role) { return role == Area ? SkillUse::Area : SkillUse::Single; }
 
 // Auto only takes skills made for the slot. By hand any skill but a buff can go there.
 bool Eligible(const Skill& skill, Role role) { return UseOf(skill) == UseFor(role); }
-bool Selectable(const Skill& skill)
-{
-    const SkillUse use = UseOf(skill);
-    return use != SkillUse::None && use != SkillUse::Buff;
-}
+bool AttackKind(SkillUse use) { return use != SkillUse::None && use != SkillUse::Buff; }
+bool Selectable(const Skill& skill) { return AttackKind(UseOf(skill)); }
 
 bool EligibleBuff(const Skill& skill) { return UseOf(skill) == SkillUse::Buff; }
 
@@ -271,18 +275,8 @@ struct Settings
         return -1;
     }
 
-    void Cycle(Role role, int step)
-    {
-        std::vector<SkillChoice> choices;
-        for (auto& skill : USESKILLS.saUseSkill)
-            if (Selectable(skill)) choices.push_back({ int(skill.iID), UseOf(skill), Strength(skill) });
-        SortChoices(choices, UseFor(role));
-        std::vector<int> ids = { 0, -1 };
-        for (const auto& choice : choices) ids.push_back(choice.id);
-        const int count = int(ids.size());
-        const int index = int(std::find(ids.begin(), ids.end(), skills[role]) - ids.begin()) % count;
-        skills[role] = ids[(index + step + count) % count];
-    }
+    // Choosing the same skill again empties the slot.
+    void Choose(Role role, int id) { skills[role] = skills[role] == id ? 0 : id; }
 
     void ToggleBuff(int id)
     {
