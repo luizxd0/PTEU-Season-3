@@ -36,7 +36,9 @@ To play on the server PC, put `Server=127.0.0.1` under `[Login]` in `game.ini`, 
 
 ## Client for players
 
-Run `python game/BuildPlayerClient.py` after updating `Client`. It writes `bin/PlayerClient/PristonServer.zip` without accounts, characters, logs, backups, modelling tools or the local `Server` line. `Client` itself is only read. If the game reports a missing `d3dx9_43.dll`, players run `directx/redist/DXSETUP.exe` from the same folder.
+Run `python game/BuildPlayerClient.py` after updating `Client`. It needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and writes `bin/PlayerClient/PristonServer-Setup.exe`, defined in `game/PlayerClient.iss`. `Client` itself is only read. Accounts, characters, logs, backups, modelling tools and the local `Server` line are left out.
+
+The installer is in English and Portuguese and needs no administrator rights. It installs DirectX only when `d3dx9_43.dll` is missing, and Windows then asks for permission. Running a newer installer updates the game and keeps the player's `game.ini`.
 
 ## Account Creator
 

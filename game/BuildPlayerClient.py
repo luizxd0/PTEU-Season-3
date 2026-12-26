@@ -1,27 +1,24 @@
-"""Builds the client download for players from the local Client folder.
+"""Builds the installer for players from the local Client folder. Needs Inno Setup 6.
 
-Usage: python game/BuildPlayerClient.py [output.zip]
+Usage: python game/BuildPlayerClient.py
 
 Client is only read. Left out: accounts, characters, logs, clan image cache, backups and
 modelling tools. game.ini is written with the general settings only, without LastAccount,
 the local Server address or any per-character section.
 """
 import os
+import subprocess
 import sys
+import tempfile
 import time
-import zipfile
-import zlib
-from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "Client"
-FOLDER = "PristonServer"
+OUTPUT = ROOT / "bin" / "PlayerClient"
 GENERAL = ("Screen", "Graphics", "Camera", "Audio", "Game", "Personalization", "UI", "Login", "Skills")
 REMOVE = {("Login", "Server"), ("Game", "LastAccount")}
 REPLACE = {("Game", "EnableLootFilter"): "False", ("Personalization", "EnableEquipmentMinLevelFilter"): "False"}
-EMPTY = ("save/data", "save/clanDATA", "save/logs", "save/crash", "save/screenshots")
 ROOT_FILES = {"game.exe", "game.dll", "classicclient.dll"}
 DROP_SUFFIX = {".psd", ".bak", ".zip", ".rar", ".7z", ".log", ".dmp", ".pdb"}
 
@@ -54,57 +51,34 @@ def player_ini() -> bytes:
     return ("\r\n".join(out) + "\r\n").encode("latin-1")
 
 
-def pack(rel: str, data: bytes, when):
-    info = zipfile.ZipInfo(f"{FOLDER}/{rel}", when)
-    deflate = zlib.compressobj(6, zlib.DEFLATED, -15)
-    body = deflate.compress(data) + deflate.flush()
-    info.compress_type = zipfile.ZIP_DEFLATED
-    if len(body) >= len(data):
-        body, info.compress_type = data, zipfile.ZIP_STORED
-    info.CRC, info.file_size, info.compress_size = zlib.crc32(data), len(data), len(body)
-    info.external_attr = 0o644 << 16
-    return info, body
-
-
-def pack_file(rel: Path):
-    path = CLIENT / rel
-    when = max(time.localtime(path.stat().st_mtime)[:6], (1980, 1, 1, 0, 0, 0))
-    return pack(rel.as_posix(), path.read_bytes(), when)
-
-
-def append(archive: zipfile.ZipFile, info: zipfile.ZipInfo, body: bytes):
-    # The data is already compressed, so it is written as it is.
-    info.header_offset = archive.fp.tell()
-    archive.fp.write(info.FileHeader())
-    archive.fp.write(body)
-    archive.start_dir = archive.fp.tell()
-    archive.filelist.append(info)
-    archive.NameToInfo[info.filename] = info
-    archive._didModify = True
+def find_compiler() -> Path:
+    for base in (os.environ.get("LOCALAPPDATA", "") + r"\Programs", os.environ.get("ProgramFiles(x86)", "")):
+        compiler = Path(base) / "Inno Setup 6" / "ISCC.exe"
+        if compiler.is_file():
+            return compiler
+    sys.exit('Inno Setup 6 is missing. Install it with "winget install JRSoftware.InnoSetup".')
 
 
 def main():
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "bin" / "PlayerClient" / f"{FOLDER}.zip"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(".partial")
+    compiler = find_compiler()
+    escape = lambda path: str(path).replace("{", "{{")
     files = sorted(rel for f in CLIENT.rglob("*") if f.is_file() and wanted(rel := f.relative_to(CLIENT)))
-    workers = max(2, (os.cpu_count() or 4) // 2)
-    try:
-        with zipfile.ZipFile(partial, "w") as archive, ThreadPoolExecutor(workers) as pool:
-            append(archive, *pack("game.ini", player_ini(), time.localtime()[:6]))
-            for folder in EMPTY:
-                archive.mkdir(f"{FOLDER}/{folder}")
-            waiting = deque()
-            for rel in files:
-                waiting.append(pool.submit(pack_file, rel))
-                if len(waiting) >= workers * 4:
-                    append(archive, *waiting.popleft().result())
-            while waiting:
-                append(archive, *waiting.popleft().result())
-        os.replace(partial, target)
-    finally:
-        partial.unlink(missing_ok=True)
-    print(f"{target}: {len(files) + 1} files, {target.stat().st_size / 2**30:.2f} GB")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temp:
+        listing, ini = Path(temp) / "files.iss", Path(temp) / "game.ini"
+        ini.write_bytes(player_ini())
+        listing.write_text("".join(
+            f'Source: "{escape(CLIENT / rel)}"; DestDir: "{{app}}\\{escape(rel.parent)}"; Flags: ignoreversion\n'
+            for rel in files), "utf-8-sig")
+        defines = {"Files": f'"{listing}"', "GameIni": ini, "Output": OUTPUT, "Version": time.strftime("%Y.%m.%d"),
+                   "Icon": ROOT / "game" / "assets" / "installer" / "game.ico"}
+        script = Path(temp) / "installer.iss"
+        script.write_text("".join(
+            f"#define {name} {value if name == 'Files' else chr(34) + str(value) + chr(34)}\n"
+            for name, value in defines.items()) + (ROOT / "game" / "PlayerClient.iss").read_text("utf-8"), "utf-8-sig")
+        subprocess.run([compiler, "/Qp", script], check=True)
+    setup = OUTPUT / "PristonServer-Setup.exe"
+    print(f"{setup}: {len(files) + 1} files, {setup.stat().st_size / 2**30:.2f} GB")
 
 
 if __name__ == "__main__":
