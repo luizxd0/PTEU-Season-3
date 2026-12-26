@@ -296,8 +296,8 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 					return 0;
 				AutoPlay::BeginManualWalk();
 			}
-			// Two quick clicks on the skill bar are two clicks.
-			else if ( SkillBar::Hovered() && GetForegroundWindow() == hWnd && MOUSEHANDLER->OnMouseClickHandler( WM_LBUTTONDOWN ) )
+			// Two quick clicks on the skill bar or the minimap are two clicks.
+			else if ( (SkillBar::Hovered() || (Game::GetGameMode() == GAMEMODE_InGame && MINIMAPHANDLER->IsHover())) && GetForegroundWindow() == hWnd && MOUSEHANDLER->OnMouseClickHandler( WM_LBUTTONDOWN ) )
 				return 0;
 			bUseOld = TRUE;
 			break;
@@ -319,6 +319,14 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 			if ( GetForegroundWindow() != hWnd )
 				return 0;
 			if ( MOUSEHANDLER->OnMouseClickHandler( uMsg ) )
+				return 0;
+
+			bUseOld = TRUE;
+			break;
+
+		case WM_RBUTTONDBLCLK:
+			if ( GetForegroundWindow() == hWnd && Game::GetGameMode() == GAMEMODE_InGame && MINIMAPHANDLER->IsHover() &&
+				 MOUSEHANDLER->OnMouseClickHandler( WM_RBUTTONDOWN ) )
 				return 0;
 
 			bUseOld = TRUE;

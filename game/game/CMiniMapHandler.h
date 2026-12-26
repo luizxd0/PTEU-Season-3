@@ -35,6 +35,8 @@ public:
 
 	BOOL					OnMouseClick( class CMouse * pcMouse );
 	void					OnMouseMove( class CMouse * pcMouse );
+	BOOL					IsHover();
+	void					ToggleSize();
 	void					ResetMapTextureDeltas();
 	void					OnResolutionChanged();
 	void					OnMiniMapSizeChanged();
@@ -116,6 +118,7 @@ private:
 
 	BOOL					bMapTitleSelected;
 	BOOL					bMapSelected;
+	BOOL					bRightClick = FALSE;
 	Point2D					sPointMouse;
 
 	Rectangle2D				sMiniMapBox;
@@ -145,6 +148,7 @@ private:
 
 
 	void					RenderMap( Point3D sUserPosition );
+	void					WalkToClick( Point2D sMouse );
 	float					GetMapScale(EMapID mapId);
 	void					RenderUser(Point3D sUserPosition, Point3D sUserAngle, int iSize);
 	BOOL					RenderNPC( UnitData * pcUnitData, Point3D sUserPosition, int iSize, BOOL bQuestsOnly );

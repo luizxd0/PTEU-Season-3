@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "CMiniMapHandler.h"
 #include "AutoPlay.h"
+#include "QuestNavigator.h"
 
 CMiniMapHandler::CMiniMapHandler()
 {
@@ -178,9 +179,28 @@ BOOL CMiniMapHandler::OnMouseClick( CMouse * pcMouse )
 	// don't process the mouse click otherwise
 	// player cannot move
 	if (!ISSHOW_MINIMAP)
-		FALSE;
+	{
+		bMapSelected = FALSE;
+		bMapTitleSelected = FALSE;
+		return FALSE;
+	}
 
 	BOOL bRet = FALSE;
+
+	//Right click on the large map walks there. The release belongs to it as well.
+	if ( pcMouse->GetEvent() == EMouseEvent::ClickUpR && bRightClick )
+	{
+		bRightClick = FALSE;
+		return TRUE;
+	}
+
+	if ( pcMouse->GetEvent() == EMouseEvent::ClickDownR )
+	{
+		bRightClick = bLargeMiniMap && IsHover();
+		if ( bRightClick )
+			WalkToClick( *pcMouse->GetPosition() );
+		return bRightClick;
+	}
 
 	// User clicked outside of mini map region
 	if (pcMouse->GetEvent() == EMouseEvent::ClickDownL && !bActive)
@@ -206,6 +226,11 @@ BOOL CMiniMapHandler::OnMouseClick( CMouse * pcMouse )
 		sPointMouse.iX = abs(pcMouse->GetPosition()->iX - GetMiniMapPostion().iX);
 		sPointMouse.iY = abs(pcMouse->GetPosition()->iY - GetMiniMapPostion().iY) - 16;
 	}
+	else if ( !bLargeMiniMap && pcMouse->GetEvent() == EMouseEvent::ClickDownL && IsHover() )
+	{
+		ToggleSize();
+		bRet = TRUE;
+	}
 	else if( !bMapSelected && bLargeMiniMap &&
 		pcMouse->GetEvent() == EMouseEvent::ClickDownL &&
 		pcMouse->GetPosition()->Inside( Rectangle2D( GetMiniMapPostion().iX, GetMiniMapPostion().iY, iMiniMapSize, iMiniMapSize ) ) )
@@ -230,6 +255,72 @@ BOOL CMiniMapHandler::OnMouseClick( CMouse * pcMouse )
 	}
 
 	return bRet;
+}
+
+//Over the map itself, and not over the inventory, skill or character panel that can cover it
+BOOL CMiniMapHandler::IsHover()
+{
+	if ( !ISSHOW_MINIMAP || Game::GetGameMode() != GAMEMODE_InGame )
+		return FALSE;
+
+	Point2D * psMouse = MOUSEHANDLER->GetPosition();
+
+	if ( ( WINDOW_ISOPEN_INVENTORY || WINDOW_ISOPEN_SKILLS || WINDOW_ISOPEN_CHARACTERINFO ) &&
+		psMouse->Inside( Rectangle2D( 0, RESOLUTION_HEIGHT - 212, 800, 212 ) ) )
+		return FALSE;
+
+	return psMouse->Inside( sMiniMapBox );
+}
+
+void CMiniMapHandler::ToggleSize()
+{
+	bLargeMiniMap = !bLargeMiniMap;
+	iMiniMapSize = bLargeMiniMap ? MINIMAP_LARGE_SIZE : MINIMAP_SMALL_SIZE;
+	OnMiniMapSizeChanged();
+}
+
+//The reverse of GetMinimapPositionFromCenter, with the pan and rotation of the map
+void CMiniMapHandler::WalkToClick( Point2D sMouse )
+{
+	if ( UNITDATA->iLoadedMapIndex < 0 || UNITDATA->iLoadedMapIndex > 1 || !FIELDGAME[UNITDATA->iLoadedMapIndex] )
+		return;
+
+	const int iHalf = iMiniMapSize / 2;
+	const float fPixel = ( 256 * 256 * (int)GetMapScale( (EMapID)FIELDGAME[UNITDATA->iLoadedMapIndex]->iMapID ) ) / iHalf / 256.0f;
+	const float fRotation = SETTINGSHANDLER->GetModel()->GetSettings().bARPGCamera ? 0.25f*PI : 0.0f;
+
+	const float fX = float( sMouse.iX - GetMiniMapPostion().iX - iHalf );
+	const float fY = float( sMouse.iY - GetMiniMapPostion().iY - iHalf );
+
+	const Point3D sUser = UNIT->GetPosition();
+	const float fMapX = sUser.iX / 256.0f + ( fX * cos( fRotation ) - fY * sin( fRotation ) - iMiniMapDeltaX ) * fPixel;
+	const float fMapZ = sUser.iZ / 256.0f - ( fY * cos( fRotation ) + fX * sin( fRotation ) - iMiniMapDeltaY ) * fPixel;
+
+	//Next to the edge of a map there may be no ground at the exact spot. Up to 8 pixels off is fine.
+	for ( int iRing = 0; iRing <= 8; iRing++ )
+	{
+		for ( int i = 0; i < ( iRing ? 16 : 1 ); i++ )
+		{
+			const float fGroundX = fMapX + iRing * fPixel * cos( i * PI / 8 );
+			const float fGroundZ = fMapZ + iRing * fPixel * sin( i * PI / 8 );
+
+			//The current map first, then the one next to it
+			for ( int iIndex : { UNITDATA->iLoadedMapIndex, 1 - UNITDATA->iLoadedMapIndex } )
+			{
+				Stage * pcStage = iIndex == 0 ? STAGE1 : STAGE2;
+
+				//-200 is the result without any ground
+				if ( pcStage && FIELDGAME[iIndex] &&
+					pcStage->GetHighestPoint( int( fGroundX * 256 ), int( fGroundZ * 256 ) ) > ( -200 << 8 ) )
+				{
+					QuestNavigator::WalkTo( FIELDGAME[iIndex]->iMapID, fGroundX, fGroundZ );
+					return;
+				}
+			}
+		}
+	}
+
+	TITLEBOX( "You cannot walk there" );
 }
 
 void CMiniMapHandler::OnMouseMove( CMouse * pcMouse )
@@ -548,6 +639,22 @@ void CMiniMapHandler::RenderMap( Point3D sUserPosition )
 			MAP_ID == MAPID_Bellatra)
 		{
 			RenderUser(sUserPosition, UNITDATA->sAngle, iMinimapSize);
+		}
+
+		//The place the character walks to
+		float fGoalX = 0, fGoalZ = 0;
+		if ( QuestNavigator::WalkGoal( fGoalX, fGoalZ ) )
+		{
+			const float fPixel = ( iMinimapSize / half ) / 256.0f;
+			const float fX = half + iMiniMapDeltaX + ( fGoalX - sUserPosition.iX / 256.0f ) / fPixel;
+			const float fY = half + iMiniMapDeltaY - ( fGoalZ - sUserPosition.iZ / 256.0f ) / fPixel;
+
+			D3DXVECTOR2 saRing[17];
+			for ( int i = 0; i < 17; i++ )
+				saRing[i] = D3DXVECTOR2( fX + 6.0f * cos( i * PI / 8 ), fY + 6.0f * sin( i * PI / 8 ) );
+
+			GRAPHICENGINE->DrawPolyline( saRing, 17, 2.5f, D3DCOLOR_XRGB( 255, 217, 151 ) );
+			GRAPHICENGINE->DrawRectangle2D( Rectangle2D( (int)fX - 1, (int)fY - 1, 3, 3 ), D3DCOLOR_XRGB( 255, 217, 151 ) );
 		}
 
 		SetMinimapSize(static_cast<float>(iMiniMapSize) );

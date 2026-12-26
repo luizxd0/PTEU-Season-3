@@ -1058,10 +1058,7 @@ BOOL __cdecl OpenWorldMapGate()
 	else
 	{
 		//toggle size
-		MINIMAPHANDLER->bLargeMiniMap = !MINIMAPHANDLER->bLargeMiniMap;
-
-		MINIMAPHANDLER->iMiniMapSize = MINIMAPHANDLER->bLargeMiniMap ? MINIMAP_LARGE_SIZE : MINIMAP_SMALL_SIZE;
-		MINIMAPHANDLER->OnMiniMapSizeChanged();
+		MINIMAPHANDLER->ToggleSize();
 	}
 
 

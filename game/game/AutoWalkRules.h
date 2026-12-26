@@ -364,6 +364,8 @@ public:
     bool Found() const { return found; }
     int Retries() const { return retries; }
     const std::vector<Point>& Path() const { return path; }
+    // The way to the closest place so far, also before the search is over.
+    std::vector<Point> Closest() const { return path.empty() ? search.Path() : path; }
     const std::vector<Spot>& Avoid() const { return avoid; }
 };
 }

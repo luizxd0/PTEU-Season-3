@@ -69,6 +69,17 @@ struct AutoWalkState
 bool resume = false;            // Start again together with Auto Play
 bool played = false;            // Auto Play was running in the last frame
 
+// A place instead of the quest: a shop to follow the arrow to, or a spot on the minimap to walk to.
+struct
+{
+    bool active = false, walking = false;
+    Target target;
+    std::string name;
+    DWORD updated = 0;
+    Place blocked;              // Where the walk started or was blocked the last time
+    int failures = 0;
+} custom;
+
 // Which Warp Gates count: the ones the player can use, none while walking, or all to give advice.
 enum class Gates { Usable, None, All } gates = Gates::Usable;
 
@@ -246,7 +257,7 @@ public:
             way.y = portal.y;
             way.height = portal.height;
             way.portal = portal.size > 0 && !portal.gate;
-            if (walk.active && portal.size <= 0)
+            if ((walk.active || custom.walking) && portal.size <= 0)
             {
                 const auto onward = Routes(portal.to, portals).To(place);
                 const Place& after = onward.portal >= 0 ? portals[onward.portal].from : place;
@@ -484,14 +495,6 @@ void Ask(QuestData& goal)
     SENDPACKETG(reinterpret_cast<Packet*>(&request), TRUE);
 }
 
-struct
-{
-    bool active = false;
-    Target target;
-    std::string name;
-    DWORD updated = 0;
-} custom;
-
 void DrawArrowAt(int x, int y, const Target& target)
 {
     const Place player = Player();
@@ -542,6 +545,20 @@ bool Refresh(int id)
     return true;
 }
 
+void FindWaypoint()
+{
+    if (custom.updated && TICKCOUNT - custom.updated < 200) return;
+    custom.updated = max(DWORD(1), DWORD(TICKCOUNT));
+    const Place goal = custom.target.place;
+    gates = custom.walking ? Gates::None : Gates::Usable;
+    Choice choice;
+    choice.Try(goal, custom.name);
+    gates = Gates::Usable;
+    custom.target = choice.next;
+    custom.target.place = goal;
+    custom.target.walk.nearest = custom.walking && !custom.target.walk.portal;
+}
+
 Rectangle2D WalkButton()
 {
     return {RESOLUTION_WIDTH / 2 - 60, RESOLUTION_HEIGHT / 5 + ArrowHeight + 48, 120, 22};
@@ -578,7 +595,7 @@ void Tell(const char* message)
 
 void StartWalk()
 {
-    custom.active = false;
+    custom.active = custom.walking = false;
     if (AutoPlay::Running() && !target.hunt) { Tell("Stop Auto Play first"); return; }
     walk = AutoWalkState{};
     walk.active = walk.planning = resume = true;
@@ -653,6 +670,7 @@ int TrialMonster()
 void SetWaypoint(int map, float x, float z, const char* name)
 {
     StopWalk();
+    ClearWaypoint();
     custom.active = true;
     custom.name = name;
     custom.updated = 0;
@@ -660,7 +678,34 @@ void SetWaypoint(int map, float x, float z, const char* name)
     custom.target.place = {map, x, z};
 }
 
-void ClearWaypoint() { custom.active = false; }
+void ClearWaypoint()
+{
+    if (custom.walking) AutoWalk::Stop();
+    custom.active = custom.walking = false;
+}
+
+void WalkTo(int map, float x, float z)
+{
+    if (AutoPlay::Running())
+    {
+        TITLEBOX("Stop Auto Play first");
+        return;
+    }
+    SetWaypoint(map, x, z, "Marked place");
+    custom.walking = true;
+    custom.blocked = Player();
+    custom.failures = 0;
+    resume = false;
+    CHARACTERGAME->CancelAttack();
+    AutoWalk::ManualMove(); // Forget the clicks before this one
+}
+
+bool WalkGoal(float& x, float& z)
+{
+    x = custom.target.place.x;
+    z = custom.target.place.z;
+    return custom.active && custom.walking;
+}
 
 bool OnWaypointClick(CMouse* mouse)
 {
@@ -673,20 +718,13 @@ void RenderWaypoint()
 {
     if (!custom.active || Game::GetGameMode() != GAMEMODE_InGame || !UNITDATA || !UNITDATA->iID) return;
     const Place goal = custom.target.place;
-    if (MAP_ID == goal.map && Distance(Player(), goal) < 150)
+    if (!custom.walking && MAP_ID == goal.map && Distance(Player(), goal) < 150)
     {
         ClearWaypoint();
         TITLEBOX("You have arrived. Click the sign to open the shop.");
         return;
     }
-    if (!custom.updated || TICKCOUNT - custom.updated >= 200)
-    {
-        custom.updated = max(DWORD(1), DWORD(TICKCOUNT));
-        Choice choice;
-        choice.Try(goal, custom.name);
-        custom.target = choice.next;
-        custom.target.place = goal;
-    }
+    FindWaypoint();
     const auto& to = custom.target;
     const int x = RESOLUTION_WIDTH / 2, y = RESOLUTION_HEIGHT / 5;
     std::string label = custom.name;
@@ -697,7 +735,7 @@ void RenderWaypoint()
     }
     HudPanel::Serif({x - 300, y + ArrowHeight + 4, 600, 24}, label.c_str(), labelColor, 17, DT_CENTER);
     HudPanel::Caption({x - 300, y + ArrowHeight + 26, 600, 18}, to.arrow ? to.note.c_str() : FormatString("Go to %s", MapName(goal.map)), HudPanel::pale, DT_CENTER);
-    HudPanel::Chip(WalkButton(), "Remove arrow", false);
+    HudPanel::Chip(WalkButton(), custom.walking ? "Stop pathing" : "Remove arrow", custom.walking);
 }
 
 void SetCamera(int x, int z)
@@ -744,11 +782,43 @@ bool Hunts(const UnitData& unit)
         std::any_of(hunted.begin(), hunted.end(), [&](const Want& want) { return Matches(want, unit); });
 }
 
+// Every frame while walking to a place on the minimap.
+void WalkToPoint()
+{
+    const auto end = [](const char* reason)
+    {
+        ClearWaypoint();
+        TITLEBOX(reason);
+    };
+    if (Game::GetGameMode() != GAMEMODE_InGame || !SOCKETG || !SOCKETG->bConnected || DISCONNECT_TIME) return ClearWaypoint();
+    // Without a map for a moment after a portal.
+    if (!UNITDATA->psModelAnimation || UNITDATA->iLoadedMapIndex < 0 || UNITDATA->iLoadedMapIndex > 1 ||
+        !FIELDGAME[UNITDATA->iLoadedMapIndex]) return;
+    if (UNITDATA->IsDead() || CHARACTERGAME->GetCurrentHP() <= 0 || AutoPlay::Running() || AutoWalk::ManualMove())
+        return ClearWaypoint();
+    FindWaypoint();
+    if (!custom.target.arrow) return end("No way to that place");
+    const auto state = AutoWalk::Go(custom.target.walk);
+    if (state == AutoWalk::State::Blocked)
+    {
+        // Monsters can close the way for a moment. Try again after some progress.
+        const bool stuck = custom.blocked.map == MAP_ID && Distance(Player(), custom.blocked) < 50;
+        if (stuck || ++custom.failures > 1) return end("No way to that place");
+        custom.blocked = Player();
+        AutoWalk::Stop();
+        return;
+    }
+    if (state != AutoWalk::State::Arrived) return;
+    if (Distance(Player(), custom.target.place) > 100) end("This is as close as you can get");
+    else ClearWaypoint();
+}
+
 void Walk()
 {
     const bool playing = AutoPlay::Running();
     if (playing && !played && resume && !walk.active && received && target.hunt && target.arrow) StartWalk();
     played = playing;
+    if (custom.walking) return WalkToPoint();
     if (!walk.active) return;
     if (Game::GetGameMode() != GAMEMODE_InGame || !SOCKETG || !SOCKETG->bConnected || DISCONNECT_TIME) return StopWalk();
     // Without a map for a moment after a teleport.

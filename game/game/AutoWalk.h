@@ -11,6 +11,7 @@ namespace AutoWalk
         float x = 0, z = 0, radius = 40;
         int y = 0, height = 0;  // Only used when the height is known
         bool portal = false;    // Walk into it and wait until the map changes
+        bool nearest = false;   // Go as close as possible when it cannot be reached
 
         // On a border: the map behind it and where to go there.
         int next = -1;

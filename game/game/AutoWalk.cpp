@@ -12,6 +12,9 @@ namespace
 using namespace AutoWalkRules;
 constexpr int PlanningTime = 6;             // Milliseconds per frame
 constexpr double LongestPlanning = 2500;    // Milliseconds in total
+// A place that cannot be reached takes a search of the whole map. The closest spot is known long before.
+constexpr int NearestTime = 12;
+constexpr double LongestNearest = 2000;
 constexpr float LoadedNearBorder = 1000;    // The engine loads the next map from 1086 units
 constexpr DWORD StallTime = 600;
 
@@ -21,6 +24,13 @@ struct Trip
     Goal goal;
     bool crossing = false;      // Planned across the border to the place behind it
     bool partial = false;       // The path ends before the goal
+    bool settled = false;       // The place cannot be reached, so the goal is the closest spot
+    bool limited = false;       // The search ended early, so there may be a closer one
+    Spot closest;
+    float left = 1e9f;          // Distance to the place after the last limited search
+    float way = 0, covered = 0; // Length of the first path, and how far the character walked
+    float rest = 0;             // What was left of the path at the last stall
+    int detours = 0;
     std::unique_ptr<Planner> planner;
     double planned = 0;
     std::vector<Spot> avoid;
@@ -116,7 +126,13 @@ void Plan()
     auto& t = *trip;
     const auto place = [](float x, float z) { return Spot{int(x * Fraction), 0, int(z * Fraction)}; };
     t.goal = Goal{};
-    if (t.crossing)
+    if (t.settled)
+    {
+        t.goal.spot = t.closest;
+        t.goal.radius = 12;
+        t.goal.level = true;
+    }
+    else if (t.crossing)
     {
         t.goal.spot = place(t.to.nextX, t.to.nextZ);
         t.goal.radius = 60;
@@ -161,9 +177,11 @@ State RunPlanner()
     auto& t = *trip;
     using Clock = std::chrono::steady_clock;
     const auto begin = Clock::now();
+    // On the way to a border the place itself is not the goal yet.
+    const bool nearest = t.to.nearest && !t.settled && (t.crossing || t.to.next < 0);
     double spent = 0;
     bool over = false;
-    while (!over && spent < PlanningTime)
+    while (!over && spent < (nearest || t.settled ? NearestTime : PlanningTime))
     {
         over = t.planner->Run(60);
         spent = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
@@ -171,15 +189,35 @@ State RunPlanner()
     t.planned += spent;
     // A path that only failed the rehearsal is still worth walking: it is planned again where it stops.
     const bool usable = !t.planner->Path().empty() && t.planner->Retries() > 0;
-    if (!over && !(usable && t.planned > LongestPlanning)) return t.state;
+    const bool late = (nearest || t.settled) && t.planned > LongestNearest;
+    if (!over && !late && !(usable && t.planned > LongestPlanning)) return t.state;
 
-    const auto path = t.planner->Path();
+    const auto path = t.planner->Closest();
     const bool found = t.planner->Found() || (usable && t.goal.Reached(path.back().spot));
     const auto avoid = t.planner->Avoid();
     t.planner.reset();
-    if (!found && (t.crossing || path.empty() || path.size() < 2 || !ClosedIn(path.back().spot))) return NoWay();
+    if (!found && nearest && t.avoid.empty())
+    {
+        if (path.size() < 2) return t.left < 1e9f ? State::Arrived : NoWay();
+        t.settled = true;
+        t.limited = !over;
+        t.closest = path.back().spot;
+        t.goal.spot = t.closest;
+        t.goal.radius = 12;
+        t.goal.level = true;
+    }
+    else if (!found && (t.crossing || path.size() < 2 || !ClosedIn(path.back().spot))) return NoWay();
     t.partial = !found;
     t.follower.Set(path, avoid);
+    if (t.way <= 0) t.way = t.follower.Left(Here());
+    if (t.to.nearest && !t.avoid.empty() && t.follower.Left(Here()) > t.rest + 1000)
+    {
+        // Rather try the narrow place again than walk around half of the map.
+        t.avoid.clear();
+        if (++t.detours > 3) return State::Blocked;
+        Plan();
+        return State::Planning;
+    }
     t.steered = 0;
     t.before = Here();
     t.checked = TICKCOUNT;
@@ -191,6 +229,19 @@ State Arrive()
 {
     auto& t = *trip;
     Halt();
+    if (t.settled)
+    {
+        const float x = t.crossing ? t.to.nextX : t.to.x, z = t.crossing ? t.to.nextZ : t.to.z;
+        const float left = Length(Here(), {int(x * Fraction), 0, int(z * Fraction)});
+        if (!t.limited || left > t.left - 40) return State::Arrived;
+        // Look again from here, as long as that leads closer.
+        t.left = left;
+        t.settled = false;
+        t.way = t.covered = 0;
+        t.avoid.clear();
+        Plan();
+        return State::Planning;
+    }
     if (t.to.next >= 0)
     {
         // At the border, or as close as possible. Now the next map is loaded.
@@ -239,13 +290,18 @@ State Follow()
     if (now - t.checked < StallTime) return State::Walking;
     const float moved = Length(at, t.before);
     t.walked += moved;
+    t.covered += moved;
     t.checked = now;
     t.before = at;
     if (t.walked > 400) t.stalls = 0;
+    // Detours around a narrow place can lead back and forth.
+    if (t.to.nearest && t.covered > t.way * 1.5f + 800) { Halt(); return State::Blocked; }
     if (moved >= 8) return State::Walking;
     // Something is in the way, such as a monster. Step back and go around that place.
     if (++t.stalls > 6) { Halt(); return State::Blocked; }
-    t.avoid.push_back(Ahead(at, t.heading));
+    t.rest = t.follower.Left(at);
+    // Avoiding a place can close a narrow passage and lead to a long detour. Another run-up is often enough.
+    if (!t.to.nearest || t.stalls > 1) t.avoid.push_back(Ahead(at, t.heading));
     if (t.avoid.size() > 24) t.avoid.erase(t.avoid.begin());
     t.retreat = Retreat(EngineStep, at, t.heading);
     t.retreating = now;

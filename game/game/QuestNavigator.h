@@ -24,6 +24,10 @@ namespace QuestNavigator
     void RenderWaypoint();
     bool OnWaypointClick(CMouse* mouse);
 
+    // Walks to a place the player picked on the minimap, without Warp Gates.
+    void WalkTo(int map, float x, float z);
+    bool WalkGoal(float& x, float& z);
+
     void SetCamera(int x, int z);
     void Receive(const QuestNavigation::Result& result);
 
