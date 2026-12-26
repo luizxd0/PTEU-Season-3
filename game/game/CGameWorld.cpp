@@ -11,9 +11,10 @@ CGameWorld::CGameWorld()
 
 BOOL CGameWorld::Init()
 {
-	ULONG ulFPTSeasonal		= inet_addr( IP_FORTRESS_SEASONAL );
-	ULONG ulFPTMain			= inet_addr(IP_FORTRESS_MAIN);
-	ULONG ulFPTDev			= inet_addr(IP_FORTRESS_DEV);
+	// Every world runs at the address in ServerAddress.h.
+	const ULONG ulFPTMain		= inet_addr( SocketGame::GetServerAddress().c_str() );
+	const ULONG ulFPTSeasonal	= ulFPTMain;
+	const ULONG ulFPTDev		= ulFPTMain;
 
 #ifdef SKILLS_TESTING_TEMP
 	vWorlds.push_back( new CWorld( WORLDID_None,	 "None",		0x00000000,					0,	   "",	       "",              "",  0x00000000,    0x00000000 ) ); // edit chaos

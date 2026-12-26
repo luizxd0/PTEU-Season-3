@@ -103,6 +103,7 @@ public:
 	bool							  Active() { return bActive; }
 
 	static SocketData				* Connect(const char * pszIP, int iPort);
+	static std::string				  GetServerAddress();
 	static DWORD WINAPI				  Receiver(SocketData * sd);
 	static DWORD WINAPI				  Sender(SocketData * sd);
 	static BOOL WINAPI				  CheckConnection();

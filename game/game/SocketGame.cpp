@@ -3,6 +3,7 @@
 #include "SocketGame.h"
 #include "AutoPlay.h"
 #include "LoginProtocol.h"
+#include "ServerAddress.h"
 #include <mutex>
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -275,10 +276,43 @@ BOOL SocketGame::IsHandlingReservedPackets()
 	return bHandlingReservedPackets;
 }
 
+// Looked up once, then kept until the game closes. A failed lookup is tried again on the next call.
+std::string SocketGame::GetServerAddress()
+{
+	static std::mutex mutex;
+	static std::string address;
+
+	std::lock_guard<std::mutex> lock(mutex);
+	if (address.empty())
+	{
+		INI::CReader cReader("game.ini");
+		const std::string host = cReader.ReadString("Login", "Server");
+		address = ServerAddress::Resolve(host.empty() ? ServerAddress::Host : host);
+	}
+	return address.empty() ? ServerAddress::Unresolved : address;
+}
+
+// The servers list their own local address. Players reach them all where they logged in.
+static void UseServerAddress(PacketServerList * psList)
+{
+	const std::string address = SocketGame::GetServerAddress();
+	const char * pszEnd = reinterpret_cast<const char*>(psList) + psList->iLength;
+	for (auto & server : psList->sServers)
+	{
+		if (reinterpret_cast<const char*>(&server + 1) > pszEnd)
+			break;
+		for (auto & szIP : server.szaIP)
+			STRINGCOPY(szIP, address.c_str());
+	}
+}
+
 void SocketGame::HandlePacket(SocketData * sd, PacketReceiving * p)
 {
 	Packet * psPacket = (Packet*)p->baPacket;
 	int len = psPacket->iLength;
+
+	if (psPacket->iHeader == PKTHDR_ServerList && len <= MAX_PKTSIZ)
+		UseServerAddress(static_cast<PacketServerList*>(psPacket));
 
 	if (sd == SOCKETL && psPacket->iHeader == PKTHDR_UserInfo)
 		ClanClient::ClearSelection();
@@ -519,6 +553,9 @@ int SocketGame::GetConnectionsAlive()
 SocketData * SocketGame::Connect(const char * pszIP, int iPort)
 { //conn thread: 521230
 	SocketData * sd = NULL;
+
+	const std::string address = GetServerAddress();
+	pszIP = address.c_str();
 
 	if ((sd = GetInstance()->GetSocketData(pszIP, iPort)) == NULL)
 	{

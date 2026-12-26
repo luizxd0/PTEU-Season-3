@@ -26,6 +26,18 @@ Windows client and server source code, shared C++ definitions and project fixes.
 - Tier 3 reward messages use the correct chat function during hand-in and reconnect.
 - Guarded item timer saves accept zero affected rows while preserving SQL error reporting.
 
+## Server address
+
+Players connect to the host name in `game/game/ServerAddress.h`, now `pristontale.servegame.com`. The client uses that address for the login and game servers and ignores the local addresses in the servers' `server.ini`. Changing the host name needs a new `game.dll` for every player.
+
+Forward TCP ports 10009 (login) and 10007 (game) to the server PC. Never forward the SQL Server port.
+
+To play on the server PC, put `Server=127.0.0.1` under `[Login]` in `game.ini`, because many routers cannot reach their own public address. Leave that line out of the client you give to players.
+
+## Client for players
+
+Run `python game/BuildPlayerClient.py` after updating `Client`. It writes `bin/PlayerClient/PristonServer.zip` without accounts, characters, logs, backups, modelling tools or the local `Server` line. `Client` itself is only read. If the game reports a missing `d3dx9_43.dll`, players run `directx/redist/DXSETUP.exe` from the same folder.
+
 ## Account Creator
 
 Open `Server-Files\AccountCreator.exe` to create a game account on `.\PTPRISTON`. The tool uses your Windows permissions for UserDB. Run `Server\BuildAccountCreator.cmd` to rebuild it.
