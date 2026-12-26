@@ -6,7 +6,6 @@ typedef class CLaunchGame Launch;
 class CLaunchGame
 {
 private:
-	BOOL									DecryptArg( char * Arg );
 	BOOL									IsVMWare();
 	BOOL									IsVirtualPC();
 public:

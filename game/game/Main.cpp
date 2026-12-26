@@ -393,11 +393,11 @@ extern "C" int __stdcall WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, 
 {
 	HookExceptionHandler();
 
-	GameCore::Hooks();
-
-	// Verify code launcher
+	// Before anything is loaded: an outdated client may not even get that far.
 	Launch_ptr pLaunchGame = std::make_shared<Launch>();
 	pLaunchGame->OpenGameHandler( lpCmdLine );
+
+	GameCore::Hooks();
 
 	ProtectProcess();
 

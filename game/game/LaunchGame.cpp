@@ -1,27 +1,12 @@
 #include "stdafx.h"
 #include "LaunchGame.h"
 #include <Shellapi.h>
+#include "LoginDigest.h"
+#include "SocketGame.h"
 
 CLaunchGame::CLaunchGame()
 {
 
-}
-
-BOOL CLaunchGame::DecryptArg( char * Arg )
-{
-	
-	int ilstrlenA = lstrlenA( Arg );
-	if ( ilstrlenA > 2 )
-	{
-		if ( ( Arg[ 0 ] != '/' ) || ( Arg[ 1 ] != 'j' ) )
-			return FALSE;
-	}
-	else
-	{
-		return FALSE;
-	}
-
-	return TRUE;
 }
 
 BOOL CLaunchGame::IsVMWare()
@@ -97,44 +82,40 @@ BOOL CLaunchGame::IsVirtualPC()
 	return rc;
 }
 
+// The launcher passes the time and its digest. Must match ticket() in the launcher's main.rs.
+// This stops shortcuts and old habits. Clients that are really out of date are refused by the
+// server, which compares GAME_VERSION.
+static BOOL HasLauncherTicket()
+{
+	char szTicket[ 128 ] = { 0 };
+	const DWORD dwLength = GetEnvironmentVariableA( "PRISTON_TICKET", szTicket, _countof( szTicket ) );
+	SetEnvironmentVariableA( "PRISTON_TICKET", NULL );
+
+	char * pszDigest = strchr( szTicket, '-' );
+	if ( dwLength == 0 || dwLength >= _countof( szTicket ) || pszDigest == NULL )
+		return FALSE;
+	*pszDigest++ = 0;
+
+	char szExpected[ 65 ] = { 0 };
+	LoginProtocol::WriteDigest( szExpected, "PristonLauncher:", szTicket );
+	const long long iAge = _time64( NULL ) - _atoi64( szTicket );
+	return _stricmp( szExpected, pszDigest ) == 0 && iAge >= -120 && iAge <= 120;
+}
+
 void CLaunchGame::OpenGameHandler( char * Args )
 {
-	if ( !DecryptArg( Args ) )
-	{
-		STARTUPINFOA stStart;
-		PROCESS_INFORMATION hProcinfo;
-		memset( &stStart, 0, sizeof( stStart ) );
-		memset( &hProcinfo, 0, sizeof( hProcinfo ) );
-
 #ifndef _DEBUG
-						
-		
-		//if (strcmp(Args, "PTEU_LAUNCH_LAUNCHER") == 0 ||	//Launch the new launcher then exit (for future updates)
-		//	strcmp(Args, "PTEU") == 0 ||					//Old parameter
-		//	strcmp(Args, "PTEU_NEW") == 0)					//Old parameter
-		//{
-		//	CreateProcess("Launcher.exe", NULL, NULL, NULL, FALSE, NULL, NULL, NULL, &stStart, &hProcinfo);
-		//	exit(0);
-		//}		
+	// A client that plays on its own computer is the server owner's and needs no launcher.
+	if ( HasLauncherTicket() || SocketGame::GetServerAddress().compare( 0, 4, "127." ) == 0 )
+		return;
 
-		////If it's not 'PTEU_REBORN' (the expected parameter) then we exit and launch Launcher.exe
-		//if (strcmp(Args, "PTEU_REBORN") != 0)
-		//{
-		//	CreateProcess("Launcher.exe", NULL, NULL, NULL, FALSE, NULL, NULL, NULL, &stStart, &hProcinfo);
-		//	exit(0);
-		//}
-
-
-		//ShellExecuteA( NULL, "open", "launcherPTEU.exe", NULL, NULL, SW_SHOWNORMAL );
-		//ExitProcess(0);
+	char szLauncher[ MAX_PATH ] = { 0 };
+	DWORD dwSize = sizeof( szLauncher );
+	const BOOL bFound = RegGetValueA( HKEY_CURRENT_USER, "Software\\PristonLauncher", "Path", RRF_RT_REG_SZ, NULL, szLauncher, &dwSize ) == ERROR_SUCCESS;
+	if ( !bFound || (INT_PTR)ShellExecuteA( NULL, "open", szLauncher, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
+		MessageBoxA( NULL, "Please open the game with the Priston Server launcher.\nAbra o jogo pelo launcher do Priston Server.", GAME_NAME, MB_OK | MB_ICONINFORMATION );
+	ExitProcess( 0 );
 #endif
-	}
-
-	/*if ( IsVMWare() )
-		ExitProcess( 0 );
-	if ( IsVirtualPC() )
-		ExitProcess( 0 );*/
-	
 }
 
 CLaunchGame::~CLaunchGame()
