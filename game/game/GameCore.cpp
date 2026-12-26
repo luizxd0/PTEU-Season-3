@@ -2,6 +2,7 @@
 #include "Dex.h"
 #include "QuestNavigator.h"
 #include "Market.h"
+#include "SkillBar.h"
 #include "SocialWindow.h"
 #include "QuestTracker.h"
 #include "GameCore.h"
@@ -545,10 +546,13 @@ void GameCore::Shutdown()
 
 BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 {
-	if ( AutoPlay::OnKeyPress( pcKeyboard ) )
+	//an assigned slot comes before the other uses of F8 and F9
+	const bool bSkillBar = SkillBar::Wants( pcKeyboard );
+
+	if ( !bSkillBar && AutoPlay::OnKeyPress( pcKeyboard ) )
 		return TRUE;
 
-	if ( pcKeyboard->GetEvent() == EKeyboardEvent::KeyDown && pcKeyboard->GetKey() == VK_F9 && GM_MODE )
+	if ( !bSkillBar && pcKeyboard->GetEvent() == EKeyboardEvent::KeyDown && pcKeyboard->GetKey() == VK_F9 && GM_MODE )
 		bDebug = !bDebug;
 
 	if ( pcSkillInfoBox->OnKeyPress ( pcKeyboard ) )
@@ -586,6 +590,8 @@ BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 	if (pcNeverSinkHandler->OnKeyPress( pcKeyboard ) )
 		return TRUE;
 	if (pcStableHandler->GetWindow()->OnKeyPress( pcKeyboard ) )
+		return TRUE;
+	if ( SkillBar::OnKeyPress( pcKeyboard ) )
 		return TRUE;
 
 	return FALSE;
@@ -755,6 +761,8 @@ BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 		return TRUE;
 
 	//drawn behind every window
+	if ( SkillBar::OnMouseClick( pcMouse ) )
+		return TRUE;
 	if ( QuestTracker::OnMouseClick( pcMouse ) )
 		return TRUE;
 	if ( QuestNavigator::OnWaypointClick( pcMouse ) )
@@ -972,6 +980,7 @@ void GameCore::Render2D()
 {
 	QuestTracker::Render();
 	QuestNavigator::RenderWaypoint();
+	SkillBar::Render();
 	ITEMTIMERHANDLER->Render();
 	pcChristmasHandler->Render();
 	pcShamanHandler->RenderParticle();

@@ -165,6 +165,7 @@ BOOL CSettingsModel::ReadSettings()
 		sSettingsData.bShowNextBossTimer = cReader.ReadBool( "UI", "ShowNextBossTimer" );
 		sSettingsData.bShowNameAboveHead = cReader.ReadBool("UI", "ShowNameAboveHead");
 		sSettingsData.bShowFrameAboveHead = cReader.ReadBool("UI", "ShowFrameAboveHead");
+		sSettingsData.bShowSkillBar = cReader.ReadString( "UI", "ShowSkillBar" ) != "False"; //on until it is turned off
 		sSettingsData.bShowNotice = cReader.ReadBool( "UI", "ShowNotice" );
 		sSettingsData.bTargetDistance = cReader.ReadBool( "UI", "TargetDistance" );
 		sSettingsData.bTargetHPValue = cReader.ReadBool( "UI", "TargetHPValue" );
@@ -290,6 +291,7 @@ void CSettingsModel::WriteSettings()
 		cReader.WriteBool( "UI", "ShowNextBossTimer", sSettingsData.bShowNextBossTimer );
 		cReader.WriteBool("UI", "ShowNameAboveHead", sSettingsData.bShowNameAboveHead);
 		cReader.WriteBool("UI", "ShowFrameAboveHead", sSettingsData.bShowFrameAboveHead);
+		cReader.WriteBool( "UI", "ShowSkillBar", sSettingsData.bShowSkillBar );
 		cReader.WriteBool( "UI", "ShowNotice", sSettingsData.bShowNotice );
 		cReader.WriteBool( "UI", "TargetDistance", sSettingsData.bTargetDistance );
 		cReader.WriteBool( "UI", "TargetHPValue", sSettingsData.bTargetHPValue );

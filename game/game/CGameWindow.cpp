@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "CGameWindow.h"
 #include "AutoPlay.h"
+#include "SkillBar.h"
 
 CGameWindow * CGameWindow::pcInstance;
 
@@ -295,6 +296,9 @@ LRESULT CGameWindow::WndProc( UINT uMsg, WPARAM wParam, LPARAM lParam )
 					return 0;
 				AutoPlay::BeginManualWalk();
 			}
+			// Two quick clicks on the skill bar are two clicks.
+			else if ( SkillBar::Hovered() && GetForegroundWindow() == hWnd && MOUSEHANDLER->OnMouseClickHandler( WM_LBUTTONDOWN ) )
+				return 0;
 			bUseOld = TRUE;
 			break;
 

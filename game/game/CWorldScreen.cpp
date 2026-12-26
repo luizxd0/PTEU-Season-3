@@ -3,6 +3,7 @@
 #include "FriendClient.h"
 #include "Dex.h"
 #include "Market.h"
+#include "SkillBar.h"
 #include "SocialWindow.h"
 #include "CWorldScreen.h"
 #include "AutoPlay.h"
@@ -37,6 +38,7 @@ void CWorldScreen::Shutdown()
 	AutoPlay::LeaveWorld();
 	Dex::LeaveWorld();
 	Market::LeaveWorld();
+	SkillBar::LeaveWorld();
 	QuestNavigator::StopWalk();
 	COINHANDLER->ClearDeliveries();
 }

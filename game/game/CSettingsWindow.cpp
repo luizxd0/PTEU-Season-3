@@ -515,6 +515,8 @@ void CSettingsWindow::Load()
 		if (SETTINGSHANDLER->GetModel()->GetSettings().bShowFrameAboveHead)
 			pCheckBoxFrameAboveHead->SetCheck(TRUE);
 
+		pWindowInterface->GetElement<UI::CheckBox>( CHECKBOXID_ShowSkillBar )->SetCheck( SETTINGSHANDLER->GetModel()->GetSettings().bShowSkillBar );
+
 		auto pCheckBoxShowNotice = pWindowInterface->GetElement<UI::CheckBox>( CHECKBOXID_ShowNotice );
 		if( SETTINGSHANDLER->GetModel()->GetSettings().bShowNotice )
 			pCheckBoxShowNotice->SetCheck( TRUE );
@@ -835,6 +837,7 @@ void CSettingsWindow::Save()
 		SETTINGSHANDLER->GetModel()->GetSettings().bShowNextBossTimer = pCheckBoxNextBossTimer->IsChecked() ? TRUE : FALSE;
 		SETTINGSHANDLER->GetModel()->GetSettings().bShowNameAboveHead = pCheckBoxNameAboveHead->IsChecked() ? TRUE : FALSE;
 		SETTINGSHANDLER->GetModel()->GetSettings().bShowFrameAboveHead = pCheckBoxFrameAboveHead->IsChecked() ? TRUE : FALSE;
+		SETTINGSHANDLER->GetModel()->GetSettings().bShowSkillBar = pWindowInterface->GetElement<UI::CheckBox>( CHECKBOXID_ShowSkillBar )->IsChecked() ? TRUE : FALSE;
 		SETTINGSHANDLER->GetModel()->GetSettings().bShowNotice = pCheckBoxShowNotice->IsChecked() ? TRUE : FALSE;
 		SETTINGSHANDLER->GetModel()->GetSettings().bTargetDistance = pCheckBoxTargetDistance->IsChecked() ? TRUE : FALSE;
 		SETTINGSHANDLER->GetModel()->GetSettings().bTargetHPValue = pCheckBoxTargetHPValue->IsChecked() ? TRUE : FALSE;
@@ -1258,6 +1261,7 @@ void CSettingsWindow::OnResetButtonClick( UIEventArgs eArgs )
 
 
 		pCheckBoxLockUI->SetCheck( FALSE );
+		pWindowInterface->GetElement<UI::CheckBox>( CHECKBOXID_ShowSkillBar )->SetCheck( TRUE );
 	//	pCheckBoxSaveUI->SetCheck( TRUE );
 
 		pCheckBoxShowParty->SetCheck( TRUE );
@@ -2726,6 +2730,14 @@ void CSettingsWindow::BuildWindow1Interface()
 	pCheckBoxLockUI->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\checkbox.png" ), UI::ImageLoader::LoadImage( "game\\images\\UI\\checkbox_.png" ) );
 	pCheckBoxLockUI->SetID( CHECKBOXID_LockUI );
 	pWindowInterface->AddElement( pCheckBoxLockUI );
+
+	//Show Skill Bar
+	UI::CheckBox_ptr pCheckBoxSkillBar = std::make_shared<UI::CheckBox>( Rectangle2D( 250, 48, 13, 13 ) );
+	pCheckBoxSkillBar->SetFont( "Arial", 16, 6, FALSE, FALSE, -1 );
+	pCheckBoxSkillBar->SetText( "Show Skill Bar" );
+	pCheckBoxSkillBar->SetImage( UI::ImageLoader::LoadImage( "game\\images\\UI\\checkbox.png" ), UI::ImageLoader::LoadImage( "game\\images\\UI\\checkbox_.png" ) );
+	pCheckBoxSkillBar->SetID( CHECKBOXID_ShowSkillBar );
+	pWindowInterface->AddElement( pCheckBoxSkillBar );
 
 	//Title Minimap
 	UI::ImageBox_ptr pMinimapBar = std::make_shared<UI::ImageBox>( Rectangle2D( 34, 72, 339, 23 ) );

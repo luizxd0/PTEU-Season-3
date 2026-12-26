@@ -210,6 +210,7 @@ public:
 		CHECKBOXID_TargetHPPercent,
 		CHECKBOXID_ShowNameAboveHead,
 		CHECKBOXID_ShowFrameAboveHead,
+		CHECKBOXID_ShowSkillBar,
 		CHECKBOXID_CustomZoom,
 		CHECKBOXID_CustomZoomTown,
 

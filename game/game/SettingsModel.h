@@ -67,6 +67,7 @@ private:
 		BOOL											bShowNextBossTimer;
 		BOOL											bShowNameAboveHead;
 		BOOL											bShowFrameAboveHead;
+		BOOL											bShowSkillBar;
 		BOOL											bShowNotice;
 		BOOL											bTargetDistance;
 		BOOL											bTargetHPValue;

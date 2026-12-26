@@ -879,6 +879,9 @@
     <ClInclude Include="Market.h">
       <Filter>Header Files\Game\Controller\Manager</Filter>
     </ClInclude>
+    <ClInclude Include="SkillBar.h">
+      <Filter>Header Files\Game\Controller\Manager</Filter>
+    </ClInclude>
     <ClInclude Include="ShopFigure.h">
       <Filter>Header Files\Game\Controller\Manager</Filter>
     </ClInclude>
@@ -1827,6 +1830,9 @@
       <Filter>Source Files\Game\Controller\Manager</Filter>
     </ClCompile>
     <ClCompile Include="Market.cpp">
+      <Filter>Source Files\Game\Controller\Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="SkillBar.cpp">
       <Filter>Source Files\Game\Controller\Manager</Filter>
     </ClCompile>
     <ClCompile Include="ShopFigure.cpp">

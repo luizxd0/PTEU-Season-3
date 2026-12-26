@@ -25,6 +25,7 @@ struct MiniMapData
 class CMiniMapHandler
 {
 public:
+	Rectangle2D				GetMiniMapBox() { return sMiniMapBox; }
 							CMiniMapHandler();
 	virtual				   ~CMiniMapHandler();
 
@@ -165,7 +166,6 @@ private:
 	BOOL					IsCurrentUserSecondMap ( int iMapID );
 	BOOL					IsCurrentUserMap( MiniMapData  * psMap );
 
-	Rectangle2D				GetMiniMapBox() { return sMiniMapBox; }
 	Point2D					GetMiniMapPostion() { return Point2D(sMiniMapBox.iX, sMiniMapBox.iY); }
 	void					SetMiniMapBox(Rectangle2D sRect) { sMiniMapBox = sRect; }
 

@@ -188,6 +188,17 @@ Click **AUTO PLAY** in the upper right to configure a character. Press **F8** to
 
 The connected client can be minimized. Mouse clicks, keyboard shortcuts and inventory windows keep the hunt running. Hold the left mouse button on the ground to walk manually. The crossed swords switch to a winged boot and **WALK** while hunting is paused. Release to resume hunting around your new position. Use **F8** or **Stop Hunting** to stop manually. Entering town or another restricted area, dying or disconnecting ends the hunt. Changing maps outside manual walking also ends it.
 
+## Skill Bar
+
+Two rows of nine slots above the HUD hold skills, forces and cores: **F1** to **F9**, and **4** to **0**, **-** and **=** below them. Turn the bar on or off with **Show Skill Bar** in the **Interface** tab of the settings. It is on by default. While it is off, only the F1 to F8 skill shortcuts of the game work.
+
+- **Assign** a skill by dragging it from the skill window onto a slot, or point at it there and press the key of the slot. For a force or core, pick it up in the bag and click a slot, or point at it and press the key. Passive skills do not fit.
+- **Use** a slot with its key or a left click. A skill goes to the right mouse button, or to the left one if it only works there or was assigned with the left button held. A click on the slot chooses the side by the button used, where the skill allows both. A force or core is used at once, with the same checks as a right click in the bag. It has to be in the bag page that is selected.
+- **Rearrange** by dragging from slot to slot. Drag something off the bar to remove it. Drag the grip on the left to move the bar, unless **Lock User Interface** is on. It keeps its place beside the HUD or the closest edges of the screen at every resolution. When something else needs the space, such as the minimap, the chat, the system menu or an open bag, the bar moves to the closest free place and returns afterwards.
+- After a skill is used, its slot flashes and turns dark. The shade clears clockwise with the remaining seconds on top, and the slot flashes again when the skill is ready. An active force shows its remaining time the same way. The number in the corner counts the item in both bags. The gold frame marks the skill on the right mouse button and the blue one the left. Skills that do not work with the equipped weapon are dimmed.
+
+Skills on F1 to F8 are the shortcuts the game already had, so the server saves them with the character. The other slots and the position are saved per character in `game.ini`. An assigned **F8** no longer starts Auto Play. Use the **AUTO PLAY** button, or clear the slot. The keys do nothing while you type in the chat. The code is in `game/game/SkillBar.cpp`.
+
 ## Quests
 
 **Active Quests** on the left side of the screen lists every quest in progress with its objectives. Quests for the current map come first and finished ones show **Ready to hand in**. Select **-** or **+** beside the heading to minimize or restore the list, and drag the heading to move it. Both are saved per character in `game.ini`. Use the mouse wheel when the list is longer than the space available. Left-click a quest to highlight it and start the navigator. Click it again to stop. Right-click it to cancel the quest. The Quest Book opens with **Q**. The first 18 quests also keep their **Q** icon beside the active buffs, with the objectives in its tooltip and right-click to cancel.
