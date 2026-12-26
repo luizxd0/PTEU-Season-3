@@ -10,7 +10,7 @@ namespace Market
 {
 namespace
 {
-    enum State { InShop, Sold, TakenBack };
+    enum State { InShop, Sold, TakenBack, SoldAndCleared };
 
     struct Goods
     {
@@ -33,6 +33,7 @@ namespace
         int map = 0, x = 0, y = 0, z = 0;
         time_t opened = 0, closes = 0;
         int goods[Slots] = {};  // listing in each slot, or 0
+        Look look{};            // of the figure that stands at the shop
 
         bool IsOpen(time_t now) const { return closes > now; }
     };
@@ -58,6 +59,7 @@ namespace
         bool Prepare(const char* query) { return open && db->Prepare(query); }
         void Bind(int at, const int& value) { db->BindParameterInput(at, PARAMTYPE_Integer, const_cast<int*>(&value)); }
         void Bind(int at, const std::string& value) { db->BindParameterInput(at, PARAMTYPE_String, const_cast<char*>(value.c_str())); }
+        void Bind(int at, const Look& value) { db->BindParameterInput(at, PARAMTYPE_Binary, const_cast<Look*>(&value), sizeof(value)); }
         void Bind(int at, const ::Item& value) { db->BindParameterInput(at, PARAMTYPE_Binary, const_cast<::Item*>(&value), sizeof(value)); }
         bool Run() { return db->Execute() != FALSE; }
         bool Change() { return db->ExecuteUpdate() != FALSE; }
@@ -65,6 +67,7 @@ namespace
         int Int(int at) { int value = 0; db->GetData(at, PARAMTYPE_Integer, &value); return value; }
         std::string Text(int at) { char value[64] = {}; db->GetData(at, PARAMTYPE_String, value, sizeof(value)); return value; }
         void Read(int at, ::Item& item) { db->GetBinaryData(at, &item, sizeof(item)); }
+        void Read(int at, Look& look) { db->GetBinaryData(at, &look, sizeof(look)); }
     };
 
     std::string Print(const char* format, ...)
@@ -118,7 +121,8 @@ namespace
             Database db;
             if (!db.Prepare("SELECT CharacterID,AccountName,CharacterName,Title,CAST(OnMarket AS int),Map,X,Y,Z,"
                 "ISNULL(DATEDIFF(SECOND,OpenedAt,GETDATE()),0),"
-                "ISNULL(CASE WHEN ClosesAt>GETDATE() THEN DATEDIFF(SECOND,GETDATE(),ClosesAt) END,0) FROM dbo.MarketStall") || !db.Run()) return;
+                "ISNULL(CASE WHEN ClosesAt>GETDATE() THEN DATEDIFF(SECOND,GETDATE(),ClosesAt) END,0),"
+                "CAST(ISNULL(DATALENGTH(Look),0) AS int),Look FROM dbo.MarketStall") || !db.Run()) return;
             while (db.Next())
             {
                 Shop shop;
@@ -134,6 +138,8 @@ namespace
                 shop.opened = now - db.Int(10);
                 const int left = db.Int(11);
                 shop.closes = left > 0 ? now + left : 0;
+                if (db.Int(12) == sizeof(Look)) db.Read(13, shop.look);
+                if (!shop.look.Valid()) shop.look = Look{};
                 shops[shop.character] = shop;
             }
         }
@@ -403,6 +409,7 @@ namespace
             row.items = short(found[i].second);
             row.map = short(shop.map);
             row.online = IsOnline(shop.character);
+            if (action == Signs) row.look = shop.look;
             Copy(row.title, shop.title);
             Copy(row.seller, shop.name);
         }
@@ -440,13 +447,22 @@ namespace
         Send(user, reply);
     }
 
+    // The rows stay in the database, so a loss can still be repaired.
+    bool ClearHistory(int character)
+    {
+        Database db;
+        if (!db.Prepare("UPDATE dbo.MarketItem SET State=3 WHERE CharacterID=? AND State=1 AND Paid=1")) return false;
+        db.Bind(1, character);
+        return db.Run();
+    }
+
     // --- Changes --------------------------------------------------------------
 
     bool Save(const Shop& shop)
     {
         Database db;
         if (!db.Prepare("UPDATE dbo.MarketStall SET AccountName=?,CharacterName=?,Title=?,OnMarket=?,Map=?,X=?,Y=?,Z=?,"
-            "OpenedAt=DATEADD(SECOND,?,GETDATE()),ClosesAt=DATEADD(SECOND,?,GETDATE()) WHERE CharacterID=?")) return false;
+            "OpenedAt=DATEADD(SECOND,?,GETDATE()),ClosesAt=DATEADD(SECOND,?,GETDATE()),Look=? WHERE CharacterID=?")) return false;
         const time_t now = time(nullptr);
         const int market = shop.market, age = shop.opened ? int(shop.opened - now) : 0,
             left = shop.IsOpen(now) ? int(shop.closes - now) : 0;
@@ -460,7 +476,8 @@ namespace
         db.Bind(8, shop.z);
         db.Bind(9, age);
         db.Bind(10, left);
-        db.Bind(11, shop.character);
+        db.Bind(11, shop.look);
+        db.Bind(12, shop.character);
         return db.Change();
     }
 
@@ -691,6 +708,8 @@ namespace
         changed.x = packet.x;
         changed.y = packet.y;
         changed.z = packet.z;
+        changed.look = packet.look.Valid() ? packet.look : Look{};
+        if (!packet.look.Valid()) WARN("Market: no figure for the shop of %s, the look is not valid", shop.name.c_str());
         changed.opened = now;
         changed.closes = now + OpenHours * 3600;
         if (!Save(changed)) return "The shop could not be saved.";
@@ -822,7 +841,7 @@ void Handle(User* user, Packet* packet)
 {
     const auto& request = *reinterpret_cast<const Request*>(packet);
     if (!GAME_SERVER || !user->IsValidAndInGame() || user->iCharacterID <= 0 || packet->iLength < sizeof(Request)) return;
-    if (packet->iLength != (request.action == Add ? sizeof(AddRequest) : sizeof(Request))) return;
+    if (packet->iLength != RequestSize(request.action)) return;
 
     // A client asks a few times per second at most.
     static std::unordered_map<int, std::pair<DWORD, int>> recent;
@@ -848,6 +867,7 @@ void Handle(User* user, Packet* packet)
     net.z = data->sPosition.iZ >> 8;
     net.request = request;
     if (request.action == Add) net.item = reinterpret_cast<const AddRequest*>(packet)->item;
+    if (request.action == Open) net.look = reinterpret_cast<const OpenRequest*>(packet)->look;
     NETSERVER->SendPacket(login->pcSocketData, &net);
 }
 
@@ -867,6 +887,9 @@ void HandleNet(SocketData*, NetRequest& packet)
         case Shops: return SendShops(user, Shops, request, 0);
         case Signs: return SendShops(user, Signs, request, packet.map);
         case Sales: return SendSales(user);
+        case ClearSales:
+            if (!ClearHistory(user->iCharacterID)) return Tell(user, "The sales history could not be cleared.", true);
+            return SendSales(user);
         case Details:
         {
             const auto found = goods.find(request.id);
@@ -904,7 +927,7 @@ void HandleNet(SocketData*, NetRequest& packet)
     else if (request.action == Open)
     {
         problem = OpenShop(*shop, packet);
-        if (problem.empty()) Tell(user, Print("Your shop is open for %d hours. You can walk away or log out.", int(OpenHours)));
+        if (problem.empty()) Tell(user, Print("Your shop is open for %d hours. You can close the game: your character stays here and keeps selling.", int(OpenHours)));
     }
     else if (request.action == Close) problem = CloseShop(*shop);
     if (!problem.empty()) Tell(user, problem, true);

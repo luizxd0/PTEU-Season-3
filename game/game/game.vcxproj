@@ -366,6 +366,7 @@
     <ClInclude Include="HudPanel.h" />
     <ClInclude Include="Dex.h" />
     <ClInclude Include="Market.h" />
+    <ClInclude Include="ShopFigure.h" />
     <ClInclude Include="QuestNavigator.h" />
     <ClInclude Include="QuestNavigatorRules.h" />
     <ClInclude Include="QuestTracker.h" />
@@ -714,6 +715,7 @@
     <ClCompile Include="ManageWindow.cpp" />
     <ClCompile Include="Dex.cpp" />
     <ClCompile Include="Market.cpp" />
+    <ClCompile Include="ShopFigure.cpp" />
     <ClCompile Include="QuestNavigator.cpp" />
     <ClCompile Include="QuestTracker.cpp" />
     <ClCompile Include="SocialWindow.cpp" />

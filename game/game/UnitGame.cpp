@@ -97,7 +97,7 @@ Unit * UnitGame::UnitDataToUnit( UnitData * pcUnitData )
 		//The View Unit
 		pcUnit = &cViewUnit;
 	}
-	else if ( (pcUnitData - pcaUnitData) < MAX_UNITS )
+	else if ( pcUnitData >= pcaUnitData && (pcUnitData - pcaUnitData) < MAX_UNITS )
 	{
 		//Withing the Unit Array
 		pcUnit = pcaUnit + (pcUnitData - pcaUnitData);

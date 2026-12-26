@@ -15,6 +15,10 @@ namespace Market
     void Hide();
     void LeaveWorld();
     void Render();
+    bool Holding();             // The own shop is open here, and the character stays with it
+    void Hold();                // Before the world step
+    void RenderFigures();       // The characters at the shops, together with the other characters
+    void RenderFigureShadows();
     void RenderSigns(int x, int y, int z, int pitch, int yaw, int roll);
     void Receive(const Reply& reply);
     bool OnMouseClick(CMouse* mouse);

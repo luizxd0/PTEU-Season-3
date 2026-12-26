@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "AutoWalk.h"
 #include "AutoWalkRules.h"
+#include "Market.h"
 #include <chrono>
 #include <memory>
 
@@ -106,7 +107,7 @@ bool Interrupted()
 {
     const int animation = UNITDATA->GetAnimation();
     const auto field = [](int offset) { return *reinterpret_cast<const int*>(reinterpret_cast<const char*>(UNITDATA) + offset); };
-    return animation >= ANIMATIONTYPE_Falling || MOUSEHANDLER->IsNoMove() || field(0x4978) || field(0x4AB8) ||
+    return animation >= ANIMATIONTYPE_Falling || MOUSEHANDLER->IsNoMove() || Market::Holding() || field(0x4978) || field(0x4AB8) ||
         READDWORD(0x00CD93DC); // Teleporting, or choosing where to
 }
 

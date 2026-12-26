@@ -1,4 +1,5 @@
 #pragma once
+#include <cctype>
 #include <climits>
 #include <cstring>
 
@@ -17,6 +18,7 @@ namespace Market
         Details,                    // the complete item of one listing
         Add, Remove, Price, Settings, Open, Close, Buy,
         Notice, Take, Give,         // only answers: a message, an item that left the bag, an item for the bag
+        ClearSales,                 // empties the history. Gold that still waits for the seller stays in it
         ActionCount
     };
     enum Currency : char { Gold, Credits, AnyCurrency };
@@ -45,11 +47,49 @@ namespace Market
         ::Item item;
     };
 
+    // How the owner looked when the shop opened. A figure with this look stands at the shop until it closes,
+    // also while the owner plays on or is offline. The models are files in char\tmABCD.
+    struct Look
+    {
+        char body[24], head[24];
+        unsigned left, right;                   // item codes, or 0
+        short angle;
+        char job, unused;
+
+        static bool Model(const char (&name)[24], const char* type)
+        {
+            const size_t size = strnlen(name, sizeof(name));
+            if (size < 5 || size >= sizeof(name) || _stricmp(name + size - 4, type)) return false;
+            for (size_t i = 0; i < size - 4; ++i)
+                if (!isalnum((unsigned char)name[i]) && name[i] != '_' && name[i] != '-') return false;
+            return true;
+        }
+        static bool Hand(unsigned code) { return !code || code >> 24 == 0x01 || code >> 16 == 0x0204 || code >> 16 == 0x0303; }
+        // It comes from a client and is drawn by all others.
+        bool Valid() const
+        {
+            return Model(body, ".ini") && (!head[0] || Model(head, ".inf")) && Hand(left) && Hand(right) &&
+                angle >= 0 && angle < 4096 && job > 0 && job <= 10;
+        }
+    };
+
+    struct OpenRequest
+    {
+        Request request;
+        Look look;
+    };
+
+    inline int RequestSize(int action)
+    {
+        return action == Add ? sizeof(AddRequest) : action == Open ? sizeof(OpenRequest) : sizeof(Request);
+    }
+
     struct NetRequest : Packet
     {
         int object, character, map, x, y, z;
         Request request;
         ::Item item;
+        Look look;
     };
 
     struct Row
@@ -67,6 +107,7 @@ namespace Market
         short items, map;
         char online, unused[3];
         char title[TitleSize], seller[24];
+        Look look;                              // only in the shops of this town
     };
     struct SlotRow
     {
@@ -131,7 +172,7 @@ namespace Market
         template <class T> const T* Rows() const { return reinterpret_cast<const T*>(body + CardSize(action)); }
     };
 
-    static_assert(sizeof(Request) == 88 && sizeof(Row) == 100 && sizeof(ShopRow) == 92 && sizeof(SlotRow) == 56 &&
+    static_assert(sizeof(Request) == 88 && sizeof(Row) == 100 && sizeof(Look) == 60 && sizeof(ShopRow) == 152 && sizeof(SlotRow) == 56 &&
         sizeof(SaleRow) == 76 && sizeof(ShopCard) == 88 && sizeof(Reply) == Reply::HeadSize + BodySize &&
         sizeof(ShopCard) + Slots * sizeof(SlotRow) <= BodySize, "Market packet layout");
 

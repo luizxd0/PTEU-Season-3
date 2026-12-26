@@ -4,6 +4,7 @@
 #include "Dex.h"
 #include "HudPanel.h"
 #include "QuestNavigator.h"
+#include "ShopFigure.h"
 #include "SocialWindow.h"
 #include <algorithm>
 #include <map>
@@ -20,7 +21,7 @@ constexpr DWORD faded = 0xFF7F909C, amber = 0xFFFFCC73, coral = 0xFFFFB6A0, line
 
 enum Page { MarketPage, MapPage, StallPage, VisitPage };
 enum Menu { NoMenu, FilterMenu, CurrencyMenu, TownMenu };
-enum Question { NoQuestion, AskOpen, AskBuy };
+enum Question { NoQuestion, AskOpen, AskBuy, AskClear };
 
 bool open = false, capture = false, dragging = false;
 int panelX = -1, panelY = -1, dragX = 0, dragY = 0;
@@ -70,8 +71,11 @@ Place place;
 std::vector<ShopRow> signs, signsArriving;
 int signsMap = -1;
 DWORD signsAsked = 0;
-struct Sign { Rectangle2D box; int shop, x, z; };
+int homeMap = -1;               // the town in which the server has told about the own shop
+DWORD homeAsked = 0;
+struct Sign { Rectangle2D box, body; int shop, x, z; };
 std::vector<Sign> drawnSigns;
+int selectedShop = 0;           // The one under the mouse
 
 DWORD busy = 0;                 // A change was sent and is not answered yet
 int priceFor = 0;               // Ask for the price of this item as soon as it is in the shop
@@ -376,13 +380,17 @@ const char* NoRoom(int id, unsigned code, int count)
     return nullptr;
 }
 
+// The game marks a held item with every equipment slot it passes over, also with one it does not fit. Only an
+// item in the bag can be worn.
+bool Worn(const ItemData* item) { return item->iItemSlot && item != ITEMHANDLER->GetMouseItem(); }
+
 // The stacks of one kind of potion: in the hand, on both pages of the bag and last in the belt.
 std::vector<ItemData*> StacksOf(unsigned code)
 {
     std::vector<ItemData*> stacks, belt;
     const auto add = [&](ItemData* data)
     {
-        if (data->bValid && unsigned(data->sItem.sItemID.ToInt()) == code) (data->iItemSlot ? belt : stacks).push_back(data);
+        if (data->bValid && unsigned(data->sItem.sItemID.ToInt()) == code) (Worn(data) ? belt : stacks).push_back(data);
     };
     add(ITEMHANDLER->GetMouseItem());
     for (int i = 0; i < INVENTORY_DATACOUNT; ++i) add(INVENTORYITEMS + i);
@@ -405,13 +413,25 @@ void SendAdd(const ::Item& item, int slot)
     if (SOCKETG && SOCKETG->bConnected) SENDPACKETG(reinterpret_cast<Packet*>(&request), TRUE);
 }
 
+// The figure at the shop looks like the character does now.
+void SendOpen()
+{
+    if (busy && TICKCOUNT - busy < 5000) return;
+    busy = max(DWORD(1), DWORD(TICKCOUNT));
+    OpenRequest request;
+    request.request.length = sizeof(request);
+    request.request.action = Open;
+    request.look = ShopFigure::Own();
+    if (SOCKETG && SOCKETG->bConnected) SENDPACKETG(reinterpret_cast<Packet*>(&request), TRUE);
+}
+
 // A stack in the hand goes to the shop as it is. For one in the bag the player chooses how many.
 void Put(ItemData* item, int slot)
 {
     if (!mine.ready) return;
     const unsigned code = item->sItem.sItemID.ToInt();
     const bool potion = IsPotion(code);
-    if (item->iItemSlot) { Say(potion ? "Take the potions out of the belt first." : "Take the item off first.", true); return; }
+    if (Worn(item)) { Say(potion ? "Take the potions out of the belt first." : "Take the item off first.", true); return; }
     if (const char* problem = Refusal(item->sItem)) { Say(problem, true); return; }
     if (int(mine.slots.size()) >= Slots) { Say("Your shop is full.", true); return; }
     if (!potion || item->sItem.iPotionCount <= 1 || item == ITEMHANDLER->GetMouseItem()) { SendAdd(item->sItem, slot); return; }
@@ -423,7 +443,7 @@ void Put(ItemData* item, int slot)
     {
         // Some may be gone by now.
         int have = 0;
-        for (const auto* stack : StacksOf(code)) if (!stack->iItemSlot) have += stack->sItem.iPotionCount;
+        for (const auto* stack : StacksOf(code)) if (!Worn(stack)) have += stack->sItem.iPotionCount;
         const int count = Amount(text), most = min(have, int(MaxStack));
         if (count < 1 || count > most) { Say(most ? Print("You can put 1 to %s of them in the shop.", Number(most).c_str()) : "You no longer have these potions.", true); return; }
         ::Item part;
@@ -433,13 +453,20 @@ void Put(ItemData* item, int slot)
     });
 }
 
+// A mark on the held item would take off what is worn in that slot.
+void Discard(ItemData* item)
+{
+    if (item == ITEMHANDLER->GetMouseItem()) item->iItemSlot = 0;
+    ITEMHANDLER->DeleteItem(item);
+}
+
 // Takes exactly the number the server took. The stack itself may have changed since it was sent.
 void RemovePotions(::Item& wanted)
 {
     int left = wanted.iPotionCount;
     auto stacks = StacksOf(wanted.sItemID.ToInt());
     std::stable_partition(stacks.begin(), stacks.end(), [&](const ItemData* data)
-        { return !data->iItemSlot && data->sItem.iChk1 == wanted.iChk1 && data->sItem.iChk2 == wanted.iChk2; });
+        { return !Worn(data) && data->sItem.iChk1 == wanted.iChk1 && data->sItem.iChk2 == wanted.iChk2; });
     if (!stacks.empty()) PLAYMINISOUND(stacks.front()->iInvItemSound);
     for (auto* stack : stacks)
     {
@@ -447,7 +474,7 @@ void RemovePotions(::Item& wanted)
         if (taken <= 0) continue;
         left -= taken;
         stack->sItem.iPotionCount -= taken;
-        if (!stack->sItem.iPotionCount) ITEMHANDLER->DeleteItem(stack);
+        if (!stack->sItem.iPotionCount) Discard(stack);
     }
     ITEMHANDLER->ValidateInventoryItems();
     ITEMHANDLER->ResetInventoryItemChecksum();
@@ -474,7 +501,7 @@ void RemoveFromBag(const ::Item& item, int id)
     if (found)
     {
         PLAYMINISOUND(found->iInvItemSound);
-        ITEMHANDLER->DeleteItem(found);
+        Discard(found);
         CHARACTERGAME->UpdateWeight();
         SAVE;
     }
@@ -698,6 +725,8 @@ void SalesPage(int x, int y)
         Text({x + Left, y + 250, Wide, 24}, "Reading your sales...", muted, DT_CENTER);
         return;
     }
+    if (std::any_of(sales.begin(), sales.end(), [](const SaleRow& sale) { return sale.paid != 0; }) &&
+        Flat({x + Width - Left - 120, y + 57, 120, 28}, "Clear history")) { question = AskClear; return; }
     if (clicking) return;
     constexpr int Shown = 11;
     salesScroll = max(0, min(salesScroll, int(sales.size()) - Shown));
@@ -802,8 +831,8 @@ void StallPageView(int x, int y)
         const bool empty = mine.slots.empty();
         Label({x + Left, bottom, 560, 22}, empty ? "Your shop is empty" : left ? "Your shop is open." : "Your shop is closed.", left ? mint : gold);
         Text({x + Left, bottom + 21, 660, 18}, empty ? "Right-click an item in your inventory to add it, or drop it on a free slot. Up to 30 items." : left ?
-            "Select an item to change its price. You can add and remove items without closing the shop." :
-            "Select an item to set its price. The shop opens where you stand and stays there for 24 hours.", muted);
+            "Select an item to change its price. If you close the game, your character stays here and keeps selling." :
+            "Select an item to set its price. Your character stays here while the shop is open, also when you are offline.", muted);
     }
 
     if (!clicking && !question && Hover(market))
@@ -861,8 +890,35 @@ void VisitPageView(int x, int y)
 
 // --- Questions ----------------------------------------------------------------
 
+void ClearView(int x, int y)
+{
+    const Rectangle2D r(x + (Width - 430) / 2, y + 150, 430, 172);
+    if (!clicking)
+    {
+        Fill({x + 4, y + 47, Width - 8, Height - 52}, 0xA0000000);
+        Plate(r, brass, 0xFF0F1417);
+        Plate({r.iX + 3, r.iY + 3, r.iWidth - 6, r.iHeight - 6}, 0xFF54432E, 0xFF0F1417);
+        Serif({r.iX, r.iY + 12, r.iWidth, 32}, "CLEAR THE HISTORY?", gold, 24, DT_CENTER);
+        Fill({r.iX + 16, r.iY + 48, r.iWidth - 32, 1}, brass);
+        Text({r.iX, r.iY + 60, r.iWidth, 18}, "All your finished sales leave this list for good.", pale, DT_CENTER);
+        Text({r.iX, r.iY + 80, r.iWidth, 18}, "Gold that is still waiting for you stays in it.", muted, DT_CENTER);
+    }
+    const int buttons = r.iY + r.iHeight - 46;
+    if (Metal({r.iX + 68, buttons, 140, 32}, "Clear", RedButton))
+    {
+        question = NoQuestion;
+        salesReady = false;
+        salesScroll = 0;
+        salesAsked = max(DWORD(1), DWORD(TICKCOUNT));
+        Ask(ClearSales);
+        return;
+    }
+    if (Metal({r.iX + r.iWidth - 208, buttons, 140, 32}, "Back", BrownButton)) question = NoQuestion;
+}
+
 void QuestionView(int x, int y)
 {
+    if (question == AskClear) return ClearView(x, y);
     const Rectangle2D r(x + (Width - 430) / 2, y + 116, 430, question == AskOpen ? 300 : 236);
     if (!clicking)
     {
@@ -901,9 +957,9 @@ void QuestionView(int x, int y)
             }
             Fill({table.iX + 14, table.iY + 86, table.iWidth - 28, 1}, line);
             Text({r.iX, r.iY + 204, r.iWidth, 18}, mine.card.market ? "The fee comes off each sale. Credits round up, at least 1 Credit." : "Buyers only find your shop here in town.", muted, DT_CENTER);
-            Text({r.iX, r.iY + 222, r.iWidth, 18}, "The shop stays on this spot, even when you walk away or log out.", muted, DT_CENTER);
+            Text({r.iX, r.iY + 222, r.iWidth, 18}, "You cannot walk while it is open. It stays open when you log out.", muted, DT_CENTER);
         }
-        if (Metal({r.iX + 68, buttons, 140, 32}, "Open shop", GreenButton)) { question = NoQuestion; Change(Open); return; }
+        if (Metal({r.iX + 68, buttons, 140, 32}, "Open shop", GreenButton)) { question = NoQuestion; SendOpen(); return; }
     }
     else
     {
@@ -1330,13 +1386,6 @@ void MapPageView(int x, int y)
         }
         at(float(place.x), float(place.z), px, py);
         DrawArt(PinArt, px - 15, py - 35);
-        const std::string first = place.item.empty() ? place.seller : place.seller + "  -  " + place.item;
-        const std::string second = place.item.empty() ? place.title : Money(place.price, place.currency);
-        const int wide = max(Measure(CaptionFont(), first), Measure(CaptionFont(), second)) + 20;
-        const int tagX = max(area.iX + 6, min(px - wide / 2, area.iX + area.iWidth - wide - 6)), tagY = py + 46 > area.iY + area.iHeight ? py - 80 : py + 6;
-        Plate({tagX, tagY, wide, 40}, brass, 0xE80A0E11);
-        Text({tagX + 10, tagY + 2, wide, 18}, first, gold);
-        Text({tagX + 10, tagY + 20, wide, 18}, second, pale);
     }
     const int side = x + 572, wide = 230;
     Plate({side, y + 56, wide, 448}, line, 0xFF0B0F12);
@@ -1407,6 +1456,14 @@ void Show(Page target)
     open = true;
 }
 
+// The own shop, if it is open in this town and has something to sell.
+const ShopRow* OwnSign()
+{
+    if (signsMap != MAP_ID || !InTown()) return nullptr;
+    for (const auto& shop : signs) if (!_stricmp(shop.seller, UNITDATA->sCharacterData.szName)) return &shop;
+    return nullptr;
+}
+
 // The shops around the character change slowly. Every answer brings one part of the list.
 void UpdateSigns()
 {
@@ -1414,12 +1471,14 @@ void UpdateSigns()
     {
         signs.clear();
         drawnSigns.clear();
+        ShopFigure::Clear();
         signsMap = -1;
         return;
     }
     if (signsMap != MAP_ID)
     {
         signs.clear();
+        ShopFigure::Clear();
         signsMap = MAP_ID;
         signsAsked = 0;
     }
@@ -1431,6 +1490,24 @@ void UpdateSigns()
 }
 
 bool IsOpen() { return open; }
+
+bool Holding() { return OwnSign() != nullptr; }
+
+// Like the old personal shop: the character cannot leave while the shop is open. After a login the character
+// goes back to it, because the shop stays open while the owner is offline.
+void Hold()
+{
+    if (!InTown()) { homeMap = -1; homeAsked = 0; return; }
+    if (homeMap != MAP_ID && (!homeAsked || TICKCOUNT - homeAsked > 3000))
+    {
+        homeAsked = max(DWORD(1), DWORD(TICKCOUNT));
+        Ask(Mine);
+    }
+    const auto* shop = OwnSign();
+    if (!shop) return;
+    UNITDATA->bWalking = FALSE;
+    if (DistanceTo(signsMap, shop->x, shop->z) > 4) ShopFigure::Stand(signsMap, shop->x, shop->y, shop->z, shop->look.angle);
+}
 
 bool InTown()
 {
@@ -1482,7 +1559,9 @@ void LeaveWorld()
     signs.clear();
     signsArriving.clear();
     drawnSigns.clear();
-    signsMap = -1;
+    ShopFigure::Clear();
+    signsMap = homeMap = -1;
+    homeAsked = 0;
     tips.clear();
     tipsAsked.clear();
     busy = 0;
@@ -1519,39 +1598,61 @@ void Render()
     Panel();
 }
 
+void RenderFigures()
+{
+    if (signsMap == MAP_ID && InTown()) ShopFigure::Draw(signs, selectedShop);
+}
+
+void RenderFigureShadows()
+{
+    if (signsMap == MAP_ID && InTown()) ShopFigure::DrawShadows();
+}
+
 void RenderSigns(int x, int y, int z, int pitch, int yaw, int roll)
 {
     drawnSigns.clear();
+    selectedShop = 0;
     if (signs.empty() || signsMap != MAP_ID || !InTown()) return;
     RENDERER->SetCameraPosition(x, y, z, pitch, yaw, roll);
-    struct Found { const ShopRow* shop; int depth; Point2D at; };
+    struct Found { const ShopRow* shop; int depth; Point2D at; Rectangle2D body, box; std::string first, second; };
     std::vector<Found> found;
     for (const auto& shop : signs)
     {
         if (DistanceTo(signsMap, shop.x, shop.z) > 1100) continue;
-        RECT rect{};
+        RECT rect{}, body{};
         Point2D at;
-        const int depth = RENDERER->GetRectangle2D(shop.x << 8, (shop.y + 62) << 8, shop.z << 8, 256, 256, &rect, &at);
+        int height = 0;
+        if (!ShopFigure::Find(shop.shop, body, height)) body = RECT{};
+        const int depth = RENDERER->GetRectangle2D(shop.x << 8, (shop.y + max(62, height + 8)) << 8, shop.z << 8, 256, 256, &rect, &at);
         if (depth <= 0 || at.iX < -200 || at.iX > RESOLUTION_WIDTH + 200 || at.iY < -100 || at.iY > RESOLUTION_HEIGHT + 100) continue;
-        found.push_back({&shop, depth, at});
+        Found entry{&shop, depth, at};
+        entry.first = Print("< %d Item%s >", int(shop.items), shop.items == 1 ? "" : "s");
+        entry.second = Fit(CaptionFont(), Print("%s: %s", shop.seller, shop.title), 200);
+        const int wide = max(Measure(CaptionFont(), entry.first), Measure(CaptionFont(), entry.second)) + 18;
+        entry.box = {at.iX - wide / 2, at.iY - 40, wide, 38};
+        // The figure is narrower than its rectangle.
+        const int side = (body.right - body.left) / 5;
+        entry.body = {body.left + side, body.top, body.right - body.left - 2 * side, body.bottom - body.top};
+        found.push_back(entry);
     }
     // The nearest ones are drawn last and get the click.
     std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.depth > b.depth; });
+    // A character or NPC under the mouse goes before a figure.
+    if (!open && Available())
+        for (const auto& entry : found) if (Hover(entry.box) || (!UNITDATA_HOVER && Hover(entry.body))) selectedShop = entry.shop->shop;
     for (const auto& entry : found)
     {
         const auto& shop = *entry.shop;
-        const std::string first = Print("< %d Item%s >", int(shop.items), shop.items == 1 ? "" : "s");
-        const std::string second = Fit(CaptionFont(), Print("%s: %s", shop.seller, shop.title), 200);
-        const int wide = max(Measure(CaptionFont(), first), Measure(CaptionFont(), second)) + 18;
-        const Rectangle2D box(entry.at.iX - wide / 2, entry.at.iY - 40, wide, 38);
-        const bool hover = Hover(box) && !open;
+        const auto& box = entry.box;
+        const int wide = box.iWidth;
+        const bool hover = selectedShop == shop.shop;
         DrawArt(PinArt, entry.at.iX - 15, box.iY - 36);
         Fill(box, hover ? gold : brass);
         Fill({box.iX + 1, box.iY + 1, box.iWidth - 2, box.iHeight - 2}, 0xE0120D0A);
-        Caption({box.iX, box.iY + 2, wide, 17}, first.c_str(), gold, DT_CENTER);
-        Caption({box.iX, box.iY + 18, wide, 17}, second.c_str(), shop.online ? pale : muted, DT_CENTER);
+        Caption({box.iX, box.iY + 2, wide, 17}, entry.first.c_str(), gold, DT_CENTER);
+        Caption({box.iX, box.iY + 18, wide, 17}, entry.second.c_str(), shop.online ? pale : muted, DT_CENTER);
         for (int i = 0; i < 6; ++i) Fill({entry.at.iX - 5 + i, box.iY + box.iHeight + i, 11 - 2 * i, 1}, hover ? gold : brass);
-        drawnSigns.push_back({{box.iX, box.iY - 34, box.iWidth, box.iHeight + 34}, shop.shop, shop.x, shop.z});
+        drawnSigns.push_back({{box.iX, box.iY - 34, box.iWidth, box.iHeight + 34}, entry.body, shop.shop, shop.x, shop.z});
     }
 }
 
@@ -1614,7 +1715,21 @@ void Receive(const Reply& reply)
             stall.ready = true;
             busy = 0;
             // The own sign appears at once.
-            if (reply.action == Mine && wasOpen != (stall.card.secondsLeft > 0)) signsAsked = 0;
+            if (reply.action != Mine) return;
+            if (wasOpen != (stall.card.secondsLeft > 0)) signsAsked = 0;
+            if (!InTown()) return;
+            if (!stall.card.secondsLeft)    // and the owner can walk at once
+            {
+                const auto* sign = OwnSign();
+                if (sign) signs.erase(signs.begin() + (sign - signs.data()));
+            }
+            else if (homeMap != MAP_ID && stall.card.map != MAP_ID && Town(stall.card.map) &&
+                std::any_of(stall.slots.begin(), stall.slots.end(), [](const SlotRow& slot) { return slot.price > 0 && !slot.display; }))
+            {
+                ShopFigure::Stand(stall.card.map, stall.card.x, 0, stall.card.z, 0);
+                return;
+            }
+            homeMap = MAP_ID;
             return;
         }
         case Sales:
@@ -1675,23 +1790,32 @@ bool OnMouseClick(CMouse* mouse)
 
 bool OnSignClick(CMouse* mouse)
 {
-    if (mouse->GetEvent() != EMouseEvent::ClickDownL || open || !Available() || !InTown() || ITEMHANDLER->GetMouseItem()->bValid) return false;
+    if (mouse->GetEvent() != EMouseEvent::ClickDownL || !Available() || !InTown() || ITEMHANDLER->GetMouseItem()->bValid) return false;
     // The windows of the original game are at the bottom and do not take the click before this.
     const int y = MOUSEHANDLER->GetPosition()->iY;
     if (y > RESOLUTION_HEIGHT - 60 || ((WINDOW_ISOPEN_INVENTORY || WINDOW_ISOPEN_CHARACTERINFO || WINDOW_ISOPEN_SKILLS) && y > RESOLUTION_HEIGHT - 240) ||
         WINDOW_ISOPEN_WAREHOUSE || WINDOW_ISOPEN_TRADE || WINDOW_ISOPEN_NPC_SHOP) return false;
-    for (auto sign = drawnSigns.rbegin(); sign != drawnSigns.rend(); ++sign)
+    if (!open) for (auto sign = drawnSigns.rbegin(); sign != drawnSigns.rend(); ++sign)
     {
-        if (!Hover(sign->box)) continue;
-        if (DistanceTo(signsMap, sign->x, sign->z) > Reach) TITLEBOX("Move closer to the shop");
+        const bool close = DistanceTo(signsMap, sign->x, sign->z) <= Reach;
+        // A click on a figure far away walks there.
+        if (!Hover(sign->box) && (UNITDATA_HOVER || !close || !Hover(sign->body))) continue;
+        if (!close) TITLEBOX("Move closer to the shop");
         else VisitShop(sign->shop);
         return capture = true;
     }
-    return false;
+    if (!Holding()) return false;
+    TITLEBOX("Close your shop before you walk away");
+    return capture = true;
 }
 
 bool OnItemClick(ItemData* item)
 {
+    if (item && item->bValid && item->sItem.sItemID.ToItemID() == ITEMID_TeleportCore && Holding() && !(open && page == StallPage))
+    {
+        TITLEBOX("Close your shop before you leave");
+        return true;
+    }
     if (!open || page != StallPage || salesTab || question || !item || !item->bValid) return false;
     Put(item, -1);
     return true;

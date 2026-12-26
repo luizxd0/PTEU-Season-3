@@ -125,22 +125,22 @@ Click the market stall beside the Dex icon in the upper right. The Market only o
 
 - **Items** lists everything for sale in both towns, with search, categories, sorting, and filters for class, rarity, level, price, currency and town. Hover an item to see its stats.
 - **Players** lists the open shops.
-- **Show on map** marks a shop on the map of its town. **Set waypoint** closes the window and shows an arrow that leads there. The Market does not sell by itself: buy at the shop. Click its sign in the town, or **Visit shop** once it is close.
+- **Show on map** marks a shop on the map of its town. **Set waypoint** closes the window and shows an arrow that leads there. The Market does not sell by itself: buy at the shop. Click the seller or the sign in the town, or **Visit shop** once it is close.
 
 ### Personal shop
 
 Click **My shop** in the Market, or the personal shop button of the original interface, which now opens the same window. Right-click an item in the inventory to add it, or drop it on a free slot, and set its price. A shop has 30 places. Prices may be written as `250k` or `1.5m`.
 
-- **Open shop** puts the shop where the character stands, at least 60 units from the next one. It stays open for 24 hours, also while the owner walks away or logs out. Items and prices can be changed while it is open. After it closes, the items stay in it until the owner takes them back.
+- **Open shop** puts the shop where the character stands, at least 60 units from the next one. It stays open for 24 hours. The character cannot walk away while the shop is open. The owner can close the game: the character stays there under the sign, dressed as it was when the shop opened, and keeps selling. After the next login in a town the owner stands at the shop again until it closes, sells out or is closed. Click the character or the sign to visit a shop. Items and prices can be changed while it is open. After it closes, the items stay in it until the owner takes them back.
 - **On the Market** shows the items in the Market for a fee of 5% per sale. Credits round up, so the fee is at least 1 Credit, and prices in Credits start at 10. Without it there is no fee, but buyers only find the shop in town.
 - **Display only** shows an item without selling it.
-- **Sales** lists the last 100 sales. Credits are paid at once. Gold is paid while the seller's character is in the game and can carry it, so a price cannot be higher than what the character may carry.
+- **Sales** lists the last 100 sales. **Clear history** empties the list, except for gold that still waits for the seller. The rows stay in the database with State 3. Credits are paid at once. Gold is paid while the seller's character is in the game and can carry it, so a price cannot be higher than what the character may carry.
 
 Life, mana and stamina potions of every size can be sold. A stack takes one slot, has one price and is bought as a whole. Right-click a stack in the bag to choose how many go to the shop. Quest items, event items and items bound to the character cannot be sold. Items leave the inventory when they go to the shop and are kept in UserDB. A character with items in the shop or Gold waiting cannot be deleted. The rules and numbers are in `shared/Market.h`.
 
 ### Market installation
 
-1. Run only the Market block at the end of `db/UserDB.sql` on an existing UserDB, from the comment `-- The Market.` on. It creates `MarketStall`, `MarketItem` and the procedure `MarketBuy`. Fresh installs include it. Without them the Market reports that it is not available.
+1. Run only the Market block at the end of `db/UserDB.sql` on an existing UserDB, from the comment `-- The Market.` on. It creates `MarketStall`, `MarketItem` and the procedure `MarketBuy`. Fresh installs include it. Without them the Market reports that it is not available. If `MarketStall` exists from an earlier version, add the column for the figure with `ALTER TABLE dbo.MarketStall ADD Look varbinary(64) NULL;`.
 2. Copy `market.png`, `panel_market.png`, `button_red.png`, `slot.png`, `gold.png`, `credit.png` and `pin.png` from `game/assets/hud` to `Client/game/images/hud`.
 3. Deploy the matching client, login server and game server together.
 

@@ -171,6 +171,7 @@ EScreen CWorldScreen::Frame()
 	// The native world step also advances movement, attack and pickup traces.
 	AutoPlay::Update();
 	QuestNavigator::Walk();
+	Market::Hold();
 	COINHANDLER->UpdateDeliveries();
 	{
 		AutoPlay::FrameSkill binding;

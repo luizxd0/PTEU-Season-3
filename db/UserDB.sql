@@ -615,8 +615,9 @@ BEGIN
 END;
 GO
 -- The Market. MarketStall is the shop of a character, open while ClosesAt is ahead.
+-- Look is what the owner wore, for the figure that stands at the shop.
 -- MarketItem keeps every item that was ever in a shop, with the complete item, so a loss can be repaired.
--- State: 0 in the shop, 1 sold, 2 taken back. Currency: 0 gold, 1 credits (UserInfo.Coins).
+-- State: 0 in the shop, 1 sold, 2 taken back, 3 sold and cleared from the sales history. Currency: 0 gold, 1 credits (UserInfo.Coins).
 -- Paid is 1 once the seller has the money. Credits arrive with the sale, gold when the seller is in the game.
 CREATE TABLE dbo.[MarketStall] (
     [CharacterID] int NOT NULL,
@@ -630,6 +631,7 @@ CREATE TABLE dbo.[MarketStall] (
     [Z] int NOT NULL CONSTRAINT [DF_MarketStall_Z] DEFAULT ((0)),
     [OpenedAt] datetime NULL,
     [ClosesAt] datetime NULL,
+    [Look] varbinary(64) NULL,
     CONSTRAINT [PK_MarketStall] PRIMARY KEY CLUSTERED ([CharacterID])
 );
 GO

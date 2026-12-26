@@ -680,6 +680,8 @@ BOOL Render3D( int iX, int iY, int iZ, int iAX, int iAY, int iAZ )
 		}
 	}
 
+	Market::RenderFigures();
+
 	int iLastRenderedCounter = iRenderedCounter;
 
 	//Press A key?
@@ -1064,6 +1066,7 @@ void WINAPI Render( int iX, int iY, int iZ, int iAX, int iAY, int iAZ )
 	}
 
 	RenderModelShadow( iX, iY, iZ, iAX, iAY, iAZ );
+	Market::RenderFigureShadows();
 
 	UpdateUITextures();
 
