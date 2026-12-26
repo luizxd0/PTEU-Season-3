@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "MarketServer.h"
 #include "DexServer.h"
 #include "FriendRequestServer.h"
 
@@ -832,6 +833,8 @@ void Server::Tick( ETickType iTickType )
 			TRADEHANDLER->Tick1s ();
 			TESTMAPHANDLER->Tick1s ();
 			LOGSERVER->OnLogUsersOnline ();
+
+			Market::Tick();
 
 			if ( GAME_SERVER )
 			{

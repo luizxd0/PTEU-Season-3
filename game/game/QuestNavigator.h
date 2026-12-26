@@ -2,6 +2,7 @@
 #include "../../shared/QuestNavigation.h"
 
 class QuestData;
+class CMouse;
 
 // The arrow that leads to the goal of the quest selected in the quest tracker.
 namespace QuestNavigator
@@ -16,6 +17,12 @@ namespace QuestNavigator
     bool Ready(QuestData& goal);        // Only an NPC is left to visit
     bool Pathing();                     // On, with monsters as the goal
     bool Hunts(const UnitData& unit);   // The goal needs this monster
+
+    // An arrow to a place instead of the quest, such as a shop from the Market.
+    void SetWaypoint(int map, float x, float z, const char* name);
+    void ClearWaypoint();
+    void RenderWaypoint();
+    bool OnWaypointClick(CMouse* mouse);
 
     void SetCamera(int x, int z);
     void Receive(const QuestNavigation::Result& result);

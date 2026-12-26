@@ -653,6 +653,8 @@ void OpenClan(int npcId, unsigned token)
     clanNpcOpened = TICKCOUNT;
 }
 
+void WhisperTo(const char* name) { Whisper(name); }
+
 void Close()
 {
     clanNpcToken = 0;

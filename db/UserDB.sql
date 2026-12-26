@@ -614,3 +614,74 @@ BEGIN
         DATEDIFF(millisecond,@now,DATEADD(day,1,CAST(@today AS datetime2))) AS ResetMs;
 END;
 GO
+-- The Market. MarketStall is the shop of a character, open while ClosesAt is ahead.
+-- MarketItem keeps every item that was ever in a shop, with the complete item, so a loss can be repaired.
+-- State: 0 in the shop, 1 sold, 2 taken back. Currency: 0 gold, 1 credits (UserInfo.Coins).
+-- Paid is 1 once the seller has the money. Credits arrive with the sale, gold when the seller is in the game.
+CREATE TABLE dbo.[MarketStall] (
+    [CharacterID] int NOT NULL,
+    [AccountName] varchar(32) NOT NULL,
+    [CharacterName] varchar(32) NOT NULL,
+    [Title] varchar(40) NOT NULL,
+    [OnMarket] bit NOT NULL CONSTRAINT [DF_MarketStall_OnMarket] DEFAULT ((1)),
+    [Map] int NOT NULL CONSTRAINT [DF_MarketStall_Map] DEFAULT ((0)),
+    [X] int NOT NULL CONSTRAINT [DF_MarketStall_X] DEFAULT ((0)),
+    [Y] int NOT NULL CONSTRAINT [DF_MarketStall_Y] DEFAULT ((0)),
+    [Z] int NOT NULL CONSTRAINT [DF_MarketStall_Z] DEFAULT ((0)),
+    [OpenedAt] datetime NULL,
+    [ClosesAt] datetime NULL,
+    CONSTRAINT [PK_MarketStall] PRIMARY KEY CLUSTERED ([CharacterID])
+);
+GO
+CREATE TABLE dbo.[MarketItem] (
+    [ID] int IDENTITY(1,1) NOT NULL,
+    [CharacterID] int NOT NULL,
+    [Slot] int NOT NULL,
+    [State] int NOT NULL CONSTRAINT [DF_MarketItem_State] DEFAULT ((0)),
+    [ItemCode] int NOT NULL,
+    [ItemName] varchar(32) NOT NULL,
+    [Chk1] int NOT NULL,
+    [Chk2] int NOT NULL,
+    [Item] varbinary(1024) NOT NULL,
+    [Price] int NOT NULL CONSTRAINT [DF_MarketItem_Price] DEFAULT ((0)) CHECK ([Price] >= 0),
+    [Currency] int NOT NULL CONSTRAINT [DF_MarketItem_Currency] DEFAULT ((0)) CHECK ([Currency] IN (0,1)),
+    [DisplayOnly] int NOT NULL CONSTRAINT [DF_MarketItem_DisplayOnly] DEFAULT ((0)),
+    [ListedAt] datetime NOT NULL CONSTRAINT [DF_MarketItem_ListedAt] DEFAULT (getdate()),
+    [EndedAt] datetime NULL,
+    [BuyerID] int NULL,
+    [BuyerName] varchar(32) NULL,
+    [Fee] int NOT NULL CONSTRAINT [DF_MarketItem_Fee] DEFAULT ((0)),
+    [Paid] int NOT NULL CONSTRAINT [DF_MarketItem_Paid] DEFAULT ((0)),
+    CONSTRAINT [PK_MarketItem] PRIMARY KEY CLUSTERED ([ID])
+);
+GO
+CREATE INDEX [IX_MarketItem_Character] ON dbo.[MarketItem] ([CharacterID], [State], [EndedAt]);
+GO
+-- Sells one item. The login server has already taken the gold of the buyer. Credits change hands here,
+-- together with the item or not at all.
+-- Result: 0 sold, 1 no longer for sale at this price, 2 not enough credits, 3 the seller's account is missing.
+CREATE PROCEDURE dbo.MarketBuy @ID int, @Buyer int, @BuyerAccount varchar(32), @BuyerName varchar(32),
+    @Price int, @Currency int, @Fee int
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @seller varchar(32);
+    BEGIN TRANSACTION;
+    UPDATE i SET State=1, EndedAt=GETDATE(), BuyerID=@Buyer, BuyerName=@BuyerName, Fee=@Fee,
+        Paid=IIF(@Currency=1,1,0), @seller=s.AccountName
+    FROM dbo.MarketItem i JOIN dbo.MarketStall s ON s.CharacterID=i.CharacterID
+    WHERE i.ID=@ID AND i.State=0 AND i.DisplayOnly=0 AND i.Price=@Price AND i.Currency=@Currency
+        AND @Price>0 AND @Fee>=0 AND @Fee<=@Price AND i.CharacterID<>@Buyer AND s.ClosesAt>GETDATE();
+    IF @@ROWCOUNT<>1 BEGIN ROLLBACK; SELECT 1 AS Result; RETURN; END;
+    IF @Currency=1
+    BEGIN
+        UPDATE dbo.UserInfo SET Coins=Coins-@Price WHERE AccountName=@BuyerAccount AND Coins>=@Price;
+        IF @@ROWCOUNT<>1 BEGIN ROLLBACK; SELECT 2 AS Result; RETURN; END;
+        UPDATE dbo.UserInfo SET Coins=Coins+@Price-@Fee WHERE AccountName=@seller;
+        IF @@ROWCOUNT<>1 BEGIN ROLLBACK; SELECT 3 AS Result; RETURN; END;
+    END;
+    COMMIT;
+    SELECT 0 AS Result;
+END;
+GO

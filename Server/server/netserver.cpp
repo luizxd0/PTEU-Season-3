@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "MarketServer.h"
 #include "netserver.h"
 #include "ClanServer.h"
 #include "UserServer.h"
@@ -1610,6 +1611,14 @@ void NetServer::OnReceivePacket( User * pcUser, void * pPacket )
 		auto* request = static_cast<BuffPacks::GrantPacket*>(pPacket);
 		if (request->iLength == sizeof(*request))
 			COINSHOPHANDLER->HandleBuffPack(pcUserData->pcSocketData, request);
+		return;
+	}
+
+	if (iPacketID == PKTHDR_NetMarket)
+	{
+		auto* request = static_cast<Market::NetRequest*>(pPacket);
+		if (request->iLength == sizeof(*request))
+			Market::HandleNet(pcUserData->pcSocketData, *request);
 		return;
 	}
 

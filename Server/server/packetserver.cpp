@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "MarketServer.h"
 #include "ClanServer.h"
 #include "DexServer.h"
 #include "FriendRequestServer.h"
@@ -183,6 +184,9 @@ BOOL PacketServer::AnalyzePacket( User * pcUser, PacketReceiving * p )
             if (GAME_SERVER && pcUser->IsValidAndInGame() && pcUser->iCharacterID > 0 &&
                 psPacket->iLength == sizeof(Dex::Request))
                 Dex::Handle(pcUser, *reinterpret_cast<const Dex::Request*>(psPacket));
+            return TRUE;
+        case Market::Opcode:
+            Market::Handle(pcUser, psPacket);
             return TRUE;
         case AutoPlayTimePacket::Opcode:
         {

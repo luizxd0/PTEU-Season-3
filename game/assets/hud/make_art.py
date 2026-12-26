@@ -506,6 +506,106 @@ def dex(size=36):
     return s.image()
 
 
+def market(size=36):
+    """A market stall: a striped awning over a counter with goods."""
+    s = Sheet(size, size)
+    k = size / 36
+    halo(s, 18 * k, 16 * k, 19 * k, (110, 190, 120), .7)
+    def shape(points, stops, bevel, base=.5, gain=.7, outline=1.1, shadow=.5, soften=.4):
+        m = s.mask()
+        s.poly(m, [(px * k, py * k) for px, py in points])
+        s.metal(m, stops, bevel, base, gain, outline, shadow, soften)
+    def ball(x, y, d, stops, base=.55):
+        m = s.mask()
+        s.stroke(m, [(x * k, y * k)], [d * k])
+        s.metal(m, stops, d * k * .4, base, .7, .8, .3)
+    # The dark inside and two posts.
+    shape([(5.6, 12), (30.4, 12), (30.4, 26), (5.6, 26)], [(0, (10, 8, 10)), (1, (58, 40, 30))], 2, .35, .4, .6)
+    for x in (5, 28.4):
+        shape([(x, 12), (x + 2.8, 12), (x + 2.8, 33), (x, 33)], LEATHER, 1.2, .5)
+    # Goods on the counter.
+    ball(11.6, 22.4, 5.4, RUBY)
+    ball(17.8, 21.4, 6.4, AZURE)
+    ball(24.4, 22.4, 5.4, GOLD, .62)
+    shape([(3.4, 24.6), (32.6, 24.6), (31.6, 32.8), (4.4, 32.8)], LEATHER, 2.2, .5)
+    shape([(2.8, 23.8), (33.2, 23.8), (33.2, 26.6), (2.8, 26.6)], GOLD, 1.2, .56, .6, .9, .3)
+    # Awning: five stripes that end in round flaps.
+    cream = [(0, (120, 96, 66)), (.5, (232, 214, 176)), (1, (255, 250, 232))]
+    for i in range(5):
+        top0, top1 = 7.4 + i * 4.24, 7.4 + (i + 1) * 4.24
+        low0, low1 = 2.6 + i * 6.16, 2.6 + (i + 1) * 6.16
+        flap = [tuple(p) for p in bezier((low1, 13.4), (low1, 18.4), (low0, 18.4), (low0, 13.4), 14)]
+        shape([(top0, 3.4), (top1, 3.4)] + flap, cream if i % 2 else JADE, 1.5, .56, .6, .8, .3)
+    shape([(6.6, 2), (29.4, 2), (29.4, 4.6), (6.6, 4.6)], GOLD, 1.1, .58, .6, .9, .2)
+    return s.image()
+
+
+# --- Market -----------------------------------------------------------------
+
+def slot(width=64, height=86):
+    """A place for an item, with small knots in the middle of each side."""
+    s = Sheet(width, height)
+    m = s.mask()
+    ImageDraw.Draw(m).rectangle((*s.at(4, 4), *s.at(width - 4, height - 4)), fill=255)
+    ys = np.mgrid[0:s.h * S, 0:s.w * S][0] / (s.h * S)
+    s.over(np.stack([20 - 6 * ys, 25 - 6 * ys, 28 - 6 * ys], -1), np.asarray(m, float) / 255 * .96)
+    rail = s.mask()
+    ImageDraw.Draw(rail).rectangle((*s.at(3, 3), *s.at(width - 3, height - 3)), outline=255, width=round(1.6 * S))
+    for x, y, dx, dy in ((width / 2, 3, 1, 0), (width / 2, height - 3, 1, 0), (3, height / 2, 0, 1), (width - 3, height / 2, 0, 1)):
+        s.stroke(rail, [(x, y)], [4])
+        for side in (-1, 1):
+            s.stroke(rail, [(x + side * dx * 5, y + side * dy * 5)], [2.8])
+    dim = [(int(r * .72), int(g * .72), int(b * .72)) for _, (r, g, b) in BRONZE]
+    s.metal(rail, [(at, c) for (at, _), c in zip(BRONZE, dim)], 1, .5, .5, .7, .3)
+    return s.image()
+
+
+def gold(size=14):
+    """A small heap of gold bars, for prices."""
+    s = Sheet(size, size)
+    for points in ([(4.6, 3.4), (10.6, 3.4), (12, 7.6), (3.2, 7.6)], [(1.6, 7), (6.6, 7), (7.6, 11.6), (.8, 11.6)],
+                   [(7.8, 7), (12.4, 7), (13.4, 11.6), (7, 11.6)]):
+        m = s.mask()
+        s.poly(m, points)
+        s.metal(m, GOLD, 1.2, .62, .7, .7, .2)
+    return s.image()
+
+
+def credit(size=14):
+    """The coin of the Premium Shop, for prices."""
+    s = Sheet(size, size)
+    amber = [(0, (60, 20, 4)), (.35, (176, 78, 14)), (.6, (244, 146, 38)), (.85, (255, 206, 112)), (1, (255, 246, 214))]
+    m = s.mask()
+    s.stroke(m, [(size / 2, size / 2)], [size - 2])
+    s.metal(m, amber, 1.8, .56, .7, .8, .2)
+    letter = s.mask()
+    a = np.radians(np.linspace(48, 312, 60))
+    s.stroke(letter, np.stack([size / 2 + 2.6 * np.cos(a), size / 2 + 2.6 * np.sin(a)], -1), [1.7] * 60)
+    s.metal(letter, [(0, (70, 24, 6)), (1, (120, 44, 8))], .6, .4, .3, 0, 0)
+    return s.image()
+
+
+def pin(width=30, height=38):
+    """Marks a stall on the map and above its sign. The tip is the place."""
+    s = Sheet(width, height)
+    c = width / 2
+    drop = s.mask()
+    s.stroke(drop, [(c, 14)], [24])
+    s.poly(drop, [(c - 9.4, 21.4), (c + 9.4, 21.4), (c, 35)])
+    s.metal(drop, GOLD, 2.4, .55, .7, 1.1, .5)
+    face = s.mask()
+    s.stroke(face, [(c, 14)], [18])
+    s.metal(face, [(0, (30, 14, 8)), (1, (92, 52, 28))], 2, .4, .4, .8, 0)
+    # The same awning as on the badge, only three stripes.
+    for i in range(3):
+        x0, x1 = c - 6.6 + i * 4.4, c - 6.6 + (i + 1) * 4.4
+        flap = [tuple(p) for p in bezier((x1, 14), (x1, 18), (x0, 18), (x0, 14), 10)]
+        m = s.mask()
+        s.poly(m, [(x0 + .8 * (1 - i), 8.6), (x1 + .8 * (1 - i) - .2, 8.6)] + flap)
+        s.metal(m, RUBY if i % 2 == 0 else [(0, (120, 96, 66)), (1, (255, 250, 232))], 1, .6, .5, .6, 0)
+    return s.image()
+
+
 def main():
     jobs = {
         "panel_720": lambda: frame(720, 492),
@@ -514,7 +614,11 @@ def main():
         "button": lambda: button(48, 32, [(0, (24, 42, 56)), (1, (52, 80, 100))]),
         "button_brown": lambda: button(48, 32, [(0, (52, 28, 16)), (1, (122, 76, 46))]),
         "button_green": lambda: button(48, 32, [(0, (20, 62, 30)), (1, (72, 138, 66))]),
-        "hunt": hunt, "walk": walk, "party": party, "shop": shop, "dex": dex,
+        "button_red": lambda: button(48, 32, [(0, (74, 14, 14)), (1, (168, 52, 44))]),
+        # The divider lies under the left rail, so the whole body has the dark tone.
+        "panel_market": lambda: frame(820, 520, split=4),
+        "slot": slot, "gold": gold, "credit": credit, "pin": pin,
+        "hunt": hunt, "walk": walk, "party": party, "shop": shop, "dex": dex, "market": market,
     }
     for name in sys.argv[1:] or jobs:
         jobs[name]().save(OUT / f"{name}.png", optimize=True)

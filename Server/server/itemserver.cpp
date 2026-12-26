@@ -6919,6 +6919,8 @@ BOOL ItemServer::TakeCoinShopItem( User * pcUser, const char * pszCode, Item & s
 
 	//Received before it is sent, so it can never be handed out twice
 	AddItemInventory( pcUserData, sItem.sItemID.ToItemID(), sItem.iChk1, sItem.iChk2 );
+	if ( sItem.sItemID.ToItemBase() == ITEMBASE_Potion )
+		AddPotion( pcUserData, sItem.sItemID.ToInt(), sItem.iPotionCount );
 	SQLItemLogBox( pcUser, &sItem, sBoxItem.iID, 1 );
 	return TRUE;
 }
@@ -6998,6 +7000,8 @@ BOOL ItemServer::OpenItemBox( UserData * pcUserData, BOOL bRetrieveItem )
 
 							//Put Item In Server Inventory
 							ITEMSERVER->AddItemInventory( pcUserData, p.sItem.sItemID.ToItemID(), p.sItem.iChk1, p.sItem.iChk2 );
+							if ( p.sItem.sItemID.ToItemBase() == ITEMBASE_Potion )
+								ITEMSERVER->AddPotion( pcUserData, p.sItem.sItemID.ToInt(), p.sItem.iPotionCount );
 						}
 					}
 

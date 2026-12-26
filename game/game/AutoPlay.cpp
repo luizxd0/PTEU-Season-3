@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "HudPanel.h"
 #include "Dex.h"
+#include "Market.h"
 #include "SocialWindow.h"
 #include "AutoPlay.h"
 #include "QuestNavigator.h"
@@ -1537,6 +1538,23 @@ void DrawDexBadge()
     }
 }
 
+Rectangle2D MarketBadge() { return {DexBadge().iX - 50, DexBadge().iY, 42, 42}; }
+
+void DrawMarketBadge()
+{
+    const auto b = MarketBadge();
+    const bool town = Market::InTown();
+    BadgePlate(b, Market::IsOpen() ? mint : town ? gold : 0xFF969696, town ? 0xFF906130 : 0xFF626262);
+    if (!DrawArt(MarketIcon, b.iX+3, b.iY+3, town ? 0xFFFFFFFF : 0xFF6A6A6A)) Label(b, "MK", town ? gold : 0xFF969696, true, true);
+    if (Hover(b) && !Market::IsOpen() && !finder.open && !panel)
+    {
+        const int width = town ? 70 : 216;
+        Rectangle2D info(b.iX + 21 - width / 2, b.iY + 46, width, 26);
+        Fill(info, 0xF0101E2B);
+        Label(info, town ? "Market" : "Market: Ricarten and Pillai only", town ? gold : pale, true);
+    }
+}
+
 void ToggleShop()
 {
     ClosePanels();
@@ -1583,6 +1601,7 @@ void Render()
     const DWORD brass = exhausted ? 0xFF626262 : 0xFF906130;
     BadgePlate(b, accent, brass);
     Fill({b.iX+41,b.iY+6,1,b.iHeight-12}, brass);
+    DrawMarketBadge();
     DrawDexBadge();
     DrawFinderBadge();
     DrawShopBadge();
@@ -1598,12 +1617,14 @@ void ClosePanels()
 {
     panel = dragging = finder.open = finder.mapList = false;
     Dex::Close();
+    Market::Hide();
 }
 
 void OpenFinder()
 {
     SocialWindow::Close();
     Dex::Close();
+    Market::Hide();
     panel = dragging = false;
     finder.open = true;
     finder.opened = TICKCOUNT;
@@ -1653,6 +1674,15 @@ bool OnMouseClick(CMouse* mouse)
         }
         return true;
     }
+    if (showControls && Hover(MarketBadge()) && !(panel && Hover(Panel())))
+    {
+        if (left)
+        {
+            capture = true;
+            Market::Toggle();
+        }
+        return true;
+    }
     if (showControls && Hover(Badge()) && !(panel && Hover(Panel())))
     {
         if (left)
@@ -1660,6 +1690,7 @@ bool OnMouseClick(CMouse* mouse)
             finder.open = false;
             SocialWindow::Close();
             Dex::Close();
+            Market::Hide();
             panel = !panel;
             capture = true;
         }

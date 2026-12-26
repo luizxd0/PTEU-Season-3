@@ -10,6 +10,7 @@ namespace SocialWindow
     void Close();
     void OpenClan(int npcId, unsigned token);
     void AddFriend(const char* name);
+    void WhisperTo(const char* name);   // Opens the chat with a whisper to this player
     void Receive(const OnlinePlayers::Result& result);
     void Render();
     bool OnKeyPress(CKeyboard* keyboard);

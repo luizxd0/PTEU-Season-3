@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "MarketServer.h"
 #include "ClanServer.h"
 #include "accountserver.h"
 #include "../../shared/LoginDigest.h"
@@ -1612,6 +1613,9 @@ void AccountServer::DeleteCharacter( UserData * pcUserData, PacketDeleteCharacte
 		{
 			// Do not orphan a clan or leave stale membership counts.
 			if (CHARACTERSERVER->SQLGetCharacterClanID(psPacket->szCharname) != 0) return;
+
+			// The shop still has items or gold of this character.
+			if (Market::HoldsProperty(psPacket->szCharname)) return;
 
 			// Old Character
 			char szFilePath[ 128 ] = { 0 };

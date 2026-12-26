@@ -369,6 +369,7 @@ enum PacketsHeader
 	PKTHDR_NetClanCreate							= 0x7F000074, // authenticated game/login request and reply
 	PKTHDR_NetUseTimedItem							= 0x7F000076, // authenticated game/login request and reply
 	PKTHDR_NetBuffPack								= 0x7F000077, // authenticated login/game request and reply
+	PKTHDR_NetMarket								= 0x7F000078, // authenticated game to login request, see shared/Market.h
 	PKTHDR_NetResumeMorionPromotion					= 0x7F000075, // Raymon clicked after a cancelled return
 
     PKTHDR_Connected                                = 0x48470080,

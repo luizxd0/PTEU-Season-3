@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Market.h"
 #include "ItemWindowHandler.h"
 
 typedef BOOL( __thiscall *tfnCheckItemSell )(DWORD dwClass, ItemData * psItemData);
@@ -1005,6 +1006,8 @@ BOOL CItemWindowHandler::OnMouseClick( CMouse * pcMouse )
 			}
 		}
 
+		if ( psItemData && Market::OnItemClick( psItemData ) )
+			return TRUE;
 		if ( psItemData && OnBlacksmithAutoPlaceItem( psItemData ) )
 			return TRUE;
 		if ( psItemData && OnPersonalShopAutoPlaceItem( psItemData ) )

@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "Dex.h"
+#include "QuestNavigator.h"
+#include "Market.h"
 #include "SocialWindow.h"
 #include "QuestTracker.h"
 #include "GameCore.h"
@@ -577,6 +579,8 @@ BOOL GameCore::OnKeyPress(CKeyboard * pcKeyboard)
 		return TRUE;
 	if ( Dex::OnKeyPress( pcKeyboard ) )
 		return TRUE;
+	if ( Market::OnKeyPress( pcKeyboard ) )
+		return TRUE;
 	if ( pcQuestBookHandler->OnKeyPress( pcKeyboard ) )
 		return TRUE;
 	if (pcNeverSinkHandler->OnKeyPress( pcKeyboard ) )
@@ -632,6 +636,8 @@ BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 	if ( SocialWindow::OnMouseClick( pcMouse ) )
 		return TRUE;
 	if ( Dex::OnMouseClick( pcMouse ) )
+		return TRUE;
+	if ( Market::OnMouseClick( pcMouse ) )
 		return TRUE;
 	if ( AutoPlay::OnMouseClick( pcMouse ) )
 		return TRUE;
@@ -751,6 +757,10 @@ BOOL GameCore::OnMouseClick( class CMouse * pcMouse )
 	//drawn behind every window
 	if ( QuestTracker::OnMouseClick( pcMouse ) )
 		return TRUE;
+	if ( QuestNavigator::OnWaypointClick( pcMouse ) )
+		return TRUE;
+	if ( Market::OnSignClick( pcMouse ) )
+		return TRUE;
 
 	return FALSE;
 }
@@ -762,6 +772,8 @@ BOOL GameCore::OnMouseScroll( class CMouse * pcMouse )
 	if ( SocialWindow::OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if ( Dex::OnMouseScroll( pcMouse ) )
+		return TRUE;
+	if ( Market::OnMouseScroll( pcMouse ) )
 		return TRUE;
 	if ( AutoPlay::OnMouseScroll( pcMouse ) )
 		return TRUE;
@@ -799,6 +811,7 @@ void GameCore::OnMouseMove( class CMouse * pcMouse )
 {
 	AutoPlay::OnMouseMove( pcMouse );
 	Dex::OnMouseMove( pcMouse );
+	Market::OnMouseMove( pcMouse );
 	pcInputBox->OnMouseMove( pcMouse );
 	pcItemTimerHandler->OnMouseMove( pcMouse );
 	pcMessageBoxHandler->OnMouseMove( pcMouse );
@@ -958,6 +971,7 @@ void GameCore::Render3D()
 void GameCore::Render2D()
 {
 	QuestTracker::Render();
+	QuestNavigator::RenderWaypoint();
 	ITEMTIMERHANDLER->Render();
 	pcChristmasHandler->Render();
 	pcShamanHandler->RenderParticle();
@@ -981,6 +995,7 @@ void GameCore::Render2D()
 	AutoPlay::Render();
 	SocialWindow::Render();
 	Dex::Render();
+	Market::Render();
 	pcMessageBoxHandler->Render();
 	pcInputBox->Render();
 	pcTitleBoxHandler->Render();

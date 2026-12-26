@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Market.h"
 #include "ClanClient.h"
 #include "EXE.h"
 #include "AutoPlay.h"
@@ -1071,6 +1072,7 @@ void WINAPI Render( int iX, int iY, int iZ, int iAX, int iAY, int iAZ )
 	Render3DEngine( iX, iY, iZ, iAX, iAY, iAZ );
 
 	AutoPlay::RenderWorldRanges( iX, iY, iZ, iAX, iAY, iAZ );
+	Market::RenderSigns( iX, iY, iZ, iAX, iAY, iAZ );
 	QuestNavigator::SetCamera( iX, iZ );
 	RenderModel2D( iX, iY, iZ, iAX, iAY, iAZ );
 

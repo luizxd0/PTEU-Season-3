@@ -8,6 +8,7 @@
 #include "../../shared/PartyFinder.h"
 #include "../../shared/OnlinePlayers.h"
 #include "Dex.h"
+#include "Market.h"
 #include "QuestNavigator.h"
 #include "../../shared/AutoPlayTime.h"
 #include "CDamageInfo.h"
@@ -182,6 +183,12 @@ BOOL RecvPacket::AnalyzePacket( SocketData * pcSocketData, Packet * psPacket )
         case Dex::Opcode:
             if (pcSocketData == SOCKETG && reinterpret_cast<const Dex::Reply*>(psPacket)->Valid(psPacket->iLength))
                 Dex::Receive(*reinterpret_cast<const Dex::Reply*>(psPacket));
+            psPacket->iHeader = 0;
+            break;
+        case Market::Opcode:
+            // The login server owns bags and money, so it answers.
+            if (pcSocketData == SOCKETL && reinterpret_cast<const Market::Reply*>(psPacket)->Valid(psPacket->iLength))
+                Market::Receive(*reinterpret_cast<const Market::Reply*>(psPacket));
             psPacket->iHeader = 0;
             break;
         case AutoPlayTimePacket::Opcode:

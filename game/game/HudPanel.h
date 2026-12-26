@@ -93,14 +93,16 @@ inline void Serif(Rectangle2D r, const char* text, DWORD color, int size = 17, i
 }
 
 // Shared artwork, made by game/assets/hud/make_art.py.
-enum ArtId { PanelArt, FinderArt, CloseArt, SlateButton, BrownButton, GreenButton, HuntIcon, WalkIcon, PartyIcon, ShopIcon, DexIcon, ArtCount };
+enum ArtId { PanelArt, FinderArt, CloseArt, SlateButton, BrownButton, GreenButton, HuntIcon, WalkIcon, PartyIcon, ShopIcon, DexIcon,
+    MarketIcon, MarketArt, RedButton, SlotArt, GoldIcon, CreditIcon, PinArt, ArtCount };
 inline UI::Image* art[ArtCount] = {};
 inline bool artTried[ArtCount] = {};
 
 inline UI::Image* Art(ArtId id)
 {
     static const char* files[] = { "panel_720", "panel_820", "close", "button", "button_brown", "button_green",
-        "hunt", "walk", "party", "shop", "dex" };
+        "hunt", "walk", "party", "shop", "dex", "market", "panel_market", "button_red", "slot", "gold", "credit", "pin" };
+    static_assert(_countof(files) == ArtCount, "One file per ArtId");
     if (!artTried[id])
     {
         artTried[id] = true;
@@ -130,9 +132,9 @@ inline void ReleaseArt()
 const int FrameSide = 26, FrameTop = 62, FrameMargin = 18;
 
 // Ornate border, cloth header band and the title on its plaque.
-inline void Frame(Rectangle2D r, const char* title)
+inline void Frame(Rectangle2D r, const char* title, ArtId id = ArtCount)
 {
-    const ArtId id = r.iWidth == 720 ? PanelArt : FinderArt;
+    if (id == ArtCount) id = r.iWidth == 720 ? PanelArt : FinderArt;
     if (!DrawArt(id, r.iX - FrameSide, r.iY - FrameTop))
     {
         Fill(r, 0xFFAD8A52);
@@ -205,7 +207,7 @@ inline void TabButton(Rectangle2D box, const char* text, bool selected)
 // Party Finder and the party roster share one reference per class.
 inline UI::Image* portraits[11] = {};
 
-inline void Portrait(int job, int x, int y)
+inline void Portrait(int job, int x, int y, float width = 34.0f)
 {
     if (job < 1 || job >= _countof(portraits)) return;
     auto& icon = portraits[job];
@@ -216,7 +218,7 @@ inline void Portrait(int job, int x, int y)
     }
     if (icon && icon->GetTexture() && icon->GetWidth())
         UI::ImageRender::Render(icon->GetTexture(), x, y, icon->GetWidth(), icon->GetHeight(),
-            0, 0, 0xFFFFFFFF, 34.0f / icon->GetWidth());
+            0, 0, 0xFFFFFFFF, width / icon->GetWidth());
 }
 
 inline void Button(Rectangle2D box, const char* text, bool active = false, DWORD color = pale)

@@ -1136,6 +1136,18 @@ void Close()
     open = capture = dragging = false;
 }
 
+bool DrawItem(Rectangle2D box, unsigned code)
+{
+    // Render() only counts the files of a frame while the Dex is open.
+    static DWORD frame = 0;
+    if (!open && frame != TICKCOUNT)
+    {
+        frame = TICKCOUNT;
+        loads = 3;
+    }
+    return DrawPicture(box, ItemFile(code), true);
+}
+
 void LeaveWorld()
 {
     Close();

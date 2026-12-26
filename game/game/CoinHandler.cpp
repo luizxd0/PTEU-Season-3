@@ -337,6 +337,12 @@ void CCoinHandler::EndDelivery( const char * pszProblem )
 	TITLEBOX( "%s", strText.c_str() );
 }
 
+void CCoinHandler::ReceiveItem( Item & sItem )
+{
+	if ( AutoPlay::BagBusy() || !PlaceItem( sItem ) )
+		vArrived.push_back( sItem );
+}
+
 void CCoinHandler::ClearDeliveries()
 {
 	vDeliveries.clear();
@@ -396,8 +402,7 @@ void CCoinHandler::UpdateDeliveries()
 void CCoinHandler::HandlePacket( PacketCoinDeliver * psPacket )
 {
 	if ( psPacket->bItem )
-		if ( AutoPlay::BagBusy() || !PlaceItem( psPacket->sItem ) )
-			vArrived.push_back( psPacket->sItem );
+		ReceiveItem( psPacket->sItem );
 
 	//An answer after the timeout still brings its item
 	if ( vDeliveries.empty() || vDeliveries.front().iID != psPacket->iID )

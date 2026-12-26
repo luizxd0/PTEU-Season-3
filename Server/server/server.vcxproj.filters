@@ -462,6 +462,9 @@
     <ClInclude Include="DexServer.h">
       <Filter>Header Files\Server\Handler\Quest</Filter>
     </ClInclude>
+    <ClInclude Include="MarketServer.h">
+      <Filter>Header Files\Server\Handler\Quest</Filter>
+    </ClInclude>
     <ClInclude Include="QuestNavigationServer.h">
       <Filter>Header Files\Server\Handler\Quest</Filter>
     </ClInclude>
@@ -793,6 +796,9 @@
       <Filter>Source Files\Server\Handler\Party</Filter>
     </ClCompile>
     <ClCompile Include="DexServer.cpp">
+      <Filter>Source Files\Server\Handler\Quest</Filter>
+    </ClCompile>
+    <ClCompile Include="MarketServer.cpp">
       <Filter>Source Files\Server\Handler\Quest</Filter>
     </ClCompile>
     <ClCompile Include="QuestNavigationServer.cpp">

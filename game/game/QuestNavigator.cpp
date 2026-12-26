@@ -484,7 +484,15 @@ void Ask(QuestData& goal)
     SENDPACKETG(reinterpret_cast<Packet*>(&request), TRUE);
 }
 
-void DrawArrowAt(int x, int y)
+struct
+{
+    bool active = false;
+    Target target;
+    std::string name;
+    DWORD updated = 0;
+} custom;
+
+void DrawArrowAt(int x, int y, const Target& target)
 {
     const Place player = Player();
     const float wanted = atan2f(target.waypoint.x - player.x, target.waypoint.z - player.z) -
@@ -560,7 +568,7 @@ void Follow(int id)
     QuestTracker::Show(id);
 }
 
-bool ButtonShown() { return walk.active || (received && target.arrow); }
+bool ButtonShown() { return !custom.active && (walk.active || (received && target.arrow)); }
 
 void Tell(const char* message)
 {
@@ -570,6 +578,7 @@ void Tell(const char* message)
 
 void StartWalk()
 {
+    custom.active = false;
     if (AutoPlay::Running() && !target.hunt) { Tell("Stop Auto Play first"); return; }
     walk = AutoWalkState{};
     walk.active = walk.planning = resume = true;
@@ -639,6 +648,56 @@ int TrialMonster()
     const auto& weapon = equipped.sItem;
     return equipped.bValid && weapon.eCraftType == ITEMCRAFTTYPE_QuestWeapon && weapon.sMatureBar.sCur > 0 &&
         weapon.uQuestMonId != QUEST_MONSTERID_ANY ? int(weapon.uQuestMonId) : 0;
+}
+
+void SetWaypoint(int map, float x, float z, const char* name)
+{
+    StopWalk();
+    custom.active = true;
+    custom.name = name;
+    custom.updated = 0;
+    custom.target = Target{};
+    custom.target.place = {map, x, z};
+}
+
+void ClearWaypoint() { custom.active = false; }
+
+bool OnWaypointClick(CMouse* mouse)
+{
+    if (!custom.active || mouse->GetEvent() != EMouseEvent::ClickDownL || !HudPanel::Hover(WalkButton())) return false;
+    ClearWaypoint();
+    return true;
+}
+
+void RenderWaypoint()
+{
+    if (!custom.active || Game::GetGameMode() != GAMEMODE_InGame || !UNITDATA || !UNITDATA->iID) return;
+    const Place goal = custom.target.place;
+    if (MAP_ID == goal.map && Distance(Player(), goal) < 150)
+    {
+        ClearWaypoint();
+        TITLEBOX("You have arrived. Click the sign to open the shop.");
+        return;
+    }
+    if (!custom.updated || TICKCOUNT - custom.updated >= 200)
+    {
+        custom.updated = max(DWORD(1), DWORD(TICKCOUNT));
+        Choice choice;
+        choice.Try(goal, custom.name);
+        custom.target = choice.next;
+        custom.target.place = goal;
+    }
+    const auto& to = custom.target;
+    const int x = RESOLUTION_WIDTH / 2, y = RESOLUTION_HEIGHT / 5;
+    std::string label = custom.name;
+    if (to.arrow)
+    {
+        DrawArrowAt(x, y, to);
+        label = FormatString("%s  -  %dm", custom.name.c_str(), int((Distance(Player(), to.waypoint) + to.beyond) / UnitsPerMetre));
+    }
+    HudPanel::Serif({x - 300, y + ArrowHeight + 4, 600, 24}, label.c_str(), labelColor, 17, DT_CENTER);
+    HudPanel::Caption({x - 300, y + ArrowHeight + 26, 600, 18}, to.arrow ? to.note.c_str() : FormatString("Go to %s", MapName(goal.map)), HudPanel::pale, DT_CENTER);
+    HudPanel::Chip(WalkButton(), "Remove arrow", false);
 }
 
 void SetCamera(int x, int z)
@@ -822,7 +881,7 @@ bool OnMouseClick()
 
 void Render(int id)
 {
-    if (!Refresh(id)) return;
+    if (!Refresh(id) || custom.active) return;
     auto* goal = CQUESTGAME->GetQuestInstance()->GetQuest(id);
     const int x = RESOLUTION_WIDTH / 2, y = RESOLUTION_HEIGHT / 5;
     std::string label = target.name, note = target.note;
@@ -833,7 +892,7 @@ void Render(int id)
     }
     else if (target.arrow)
     {
-        DrawArrowAt(x, y);
+        DrawArrowAt(x, y, target);
         const int metres = int((Distance(Player(), target.waypoint) + target.beyond) / UnitsPerMetre);
         if (target.search) note = FormatString("None in sight. Next spawn area: %dm", metres);
         else label = FormatString("%s  -  %dm", target.name.c_str(), metres);

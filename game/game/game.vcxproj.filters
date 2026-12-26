@@ -876,6 +876,9 @@
     <ClInclude Include="Dex.h">
       <Filter>Header Files\Game\Controller\Manager</Filter>
     </ClInclude>
+    <ClInclude Include="Market.h">
+      <Filter>Header Files\Game\Controller\Manager</Filter>
+    </ClInclude>
     <ClInclude Include="QuestNavigator.h">
       <Filter>Header Files\Game\Controller\Manager</Filter>
     </ClInclude>
@@ -1818,6 +1821,9 @@
       <Filter>Source Files\Game\Controller\Manager</Filter>
     </ClCompile>
     <ClCompile Include="Dex.cpp">
+      <Filter>Source Files\Game\Controller\Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="Market.cpp">
       <Filter>Source Files\Game\Controller\Manager</Filter>
     </ClCompile>
     <ClCompile Include="QuestNavigator.cpp">

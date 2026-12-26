@@ -216,6 +216,8 @@
                      "ClassDef":  0,
                      "FriendRemoval":  0,
                      "ItemBox":  0,
+                     "MarketItem":  0,
+                     "MarketStall":  0,
                      "NotificationData":  0,
                      "PTLocalRank3Claims":  0,
                      "Tier4ArenaEntry":  0,
@@ -226,6 +228,7 @@
                            "AutoPlayTime",
                            "GiveWantedMoriphTitlesBasedOnKills",
                            "GiveWantedWolfTitlesBasedOnKills",
+                           "MarketBuy",
                            "PTLocalArchive",
                            "PTLocalRank3",
                            "Tier4TrialAction"

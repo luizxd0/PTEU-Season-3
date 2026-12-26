@@ -40,6 +40,8 @@ public:
 
 	void												OpenCoinShopNPC();
 
+	//An item the server has put into the bag
+	void												ReceiveItem( struct Item & sItem );
 	void												UpdateDeliveries();
 	void												ClearDeliveries();
 
