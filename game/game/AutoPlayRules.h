@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -22,14 +23,6 @@ namespace AutoPlayRules
     inline bool NeedsPotion(int current, int maximum, int percent)
     {
         return percent > 0 && maximum > 0 && current * 100 < maximum * percent;
-    }
-
-    enum class Attack { Basic, Single, Area };
-    inline Attack ChooseAttack(int count, int threshold, bool areaReady, bool singleReady)
-    {
-        if (areaReady && count >= threshold)
-            return Attack::Area;
-        return singleReady ? Attack::Single : Attack::Basic;
     }
 
     // What a skill is, taken from the server's skill type, the engine's skill
@@ -57,17 +50,34 @@ namespace AutoPlayRules
         }
     };
 
-    enum class SkillUse { None, Single, Area, Buff };
+    // Other is anything else that can be cast, such as heals, charms and marks.
+    enum class SkillUse { None, Single, Area, Buff, Other };
     inline SkillUse Classify(const SkillTraits& skill)
     {
         if (skill.passive) return SkillUse::None;
         if (skill.summon || (skill.buff && (!skill.targeted || skill.timerIcon)) ||
             (!skill.targeted && skill.timerIcon && !skill.debuff))
             return SkillUse::Buff;
-        // Heals, charms and marks do not wear a monster down.
-        if (skill.buff || !skill.damage) return SkillUse::None;
+        if (skill.buff || !skill.damage) return SkillUse::Other;
         if (skill.radius > 0 || skill.width > 0) return SkillUse::Area;
-        return skill.targeted ? SkillUse::Single : SkillUse::None;
+        return skill.targeted ? SkillUse::Single : SkillUse::Other;
+    }
+
+    // The skills offered for a slot: those made for it first, then the rest,
+    // both from the most damage to the least.
+    struct SkillChoice
+    {
+        int id;
+        SkillUse use;
+        double damage;
+    };
+    inline void SortChoices(std::vector<SkillChoice>& choices, SkillUse wanted)
+    {
+        std::stable_sort(choices.begin(), choices.end(), [wanted](const SkillChoice& a, const SkillChoice& b)
+        {
+            const bool fitsA = a.use == wanted, fitsB = b.use == wanted;
+            return fitsA != fitsB ? fitsA : a.damage > b.damage;
+        });
     }
 
     // The damage one cast deals to a monster, following the server's formulas:

@@ -36,6 +36,7 @@ namespace Engine
     DropItemView*& PendingDrop() { return *reinterpret_cast<DropItemView**>(0x00CF48A8); }
     ItemData*& Potion() { return *reinterpret_cast<ItemData**>(0x035EB670); }
     DWORD WorldTime() { return READDWORD(0x00CF4750); }
+    Skill* UsedSkill() { return reinterpret_cast<Skill*>(READDWORD(0x03673B78)); } // The last one played
 
     void Trace(UnitData* monster, DropItemView* drop)
     {
@@ -124,9 +125,14 @@ SkillUse UseOf(const Skill& skill)
     return ProfileOf(skill).use;
 }
 
-bool Eligible(const Skill& skill, Role role)
+SkillUse UseFor(Role role) { return role == Area ? SkillUse::Area : SkillUse::Single; }
+
+// Auto only takes skills made for the slot. By hand any skill but a buff can go there.
+bool Eligible(const Skill& skill, Role role) { return UseOf(skill) == UseFor(role); }
+bool Selectable(const Skill& skill)
 {
-    return UseOf(skill) == (role == Area ? SkillUse::Area : SkillUse::Single);
+    const SkillUse use = UseOf(skill);
+    return use != SkillUse::None && use != SkillUse::Buff;
 }
 
 bool EligibleBuff(const Skill& skill) { return UseOf(skill) == SkillUse::Buff; }
@@ -142,6 +148,19 @@ bool StrikesAroundCaster(const Skill& skill)
         case SKILLID_Diastrophism: case SKILLID_DivineLightning: return true;
     }
     return false;
+}
+
+// Healing also takes a target, but here it is meant for the player and not for the monster.
+bool CastOnSpot(const Skill& skill) { return !ProfileOf(skill).traits.targeted || skill.iID == SKILLID_Healing; }
+
+// The damage of one cast, to compare skills.
+double Strength(const Skill& skill)
+{
+    const auto& unit = UNITDATA->sCharacterData;
+    const auto& profile = ProfileOf(skill);
+    // Stuns and slows that deal no damage only serve when nothing else is learned.
+    return profile.damage.PerCast(max(1.0, (double(unit.iMinDamage) + unit.iMaxDamage) / 2)) +
+        (profile.traits.targeted && !profile.traits.debuff ? 0.01 : 0);
 }
 
 const EItemType potionTypes[] = { ITEMTYPE_HealthPotion, ITEMTYPE_ManaPotion, ITEMTYPE_StaminaPotion };
@@ -182,7 +201,7 @@ struct Settings
             }
         };
         field("Radius", radius, 100, 1200);
-        field("MinimumHits", threshold, 2, 10);
+        field("MinimumHits", threshold, 1, 10);
         field("Health", hp, 0, 95);
         field("Mana", mp, 0, 95);
         field("Stamina", sp, 0, 95);
@@ -222,21 +241,15 @@ struct Settings
     {
         Skill* best = nullptr;
         double bestScore = 0;
-        const auto& unit = UNITDATA->sCharacterData;
-        const double attackPower = max(1.0, (double(unit.iMinDamage) + unit.iMaxDamage) / 2);
         for (auto& skill : USESKILLS.saUseSkill)
         {
-            if (!Eligible(skill, role)) continue;
             if (!Auto(role))
             {
-                if (skills[role] == skill.iID) return &skill;
+                if (skills[role] == skill.iID && Selectable(skill)) return &skill;
                 continue;
             }
-            if (usable && !usable(&skill)) continue;
-            // Stuns and slows that deal no damage only serve when nothing else is learned.
-            const auto& profile = ProfileOf(skill);
-            const double score = profile.damage.PerCast(attackPower) +
-                (profile.traits.targeted && !profile.traits.debuff ? 0.01 : 0);
+            if (!Eligible(skill, role) || (usable && !usable(&skill))) continue;
+            const double score = Strength(skill);
             if (best && score <= bestScore) continue;
             best = &skill;
             bestScore = score;
@@ -260,15 +273,15 @@ struct Settings
 
     void Cycle(Role role, int step)
     {
-        int choices[MaxBuffSlots + 2] = { 0, -1 };
-        int count = 2, index = skills[role] == -1 ? 1 : 0;
+        std::vector<SkillChoice> choices;
         for (auto& skill : USESKILLS.saUseSkill)
-        {
-            if (!Eligible(skill, role)) continue;
-            if (skill.iID == skills[role]) index = count;
-            choices[count++] = skill.iID;
-        }
-        skills[role] = choices[(index + step + count) % count];
+            if (Selectable(skill)) choices.push_back({ int(skill.iID), UseOf(skill), Strength(skill) });
+        SortChoices(choices, UseFor(role));
+        std::vector<int> ids = { 0, -1 };
+        for (const auto& choice : choices) ids.push_back(choice.id);
+        const int count = int(ids.size());
+        const int index = int(std::find(ids.begin(), ids.end(), skills[role]) - ids.begin()) % count;
+        skills[role] = ids[(index + step + count) % count];
     }
 
     void ToggleBuff(int id)
@@ -292,7 +305,10 @@ struct Session
     int map = -1, player = 0, target = 0, skipped = 0;
     DWORD started = 0, lastTick = 0, lastPotion = 0, lastBuff = 0, skipTime = 0, cleanup = 0;
     std::map<DWORD, DWORD> lastBuffAttempt; // By skill, as the order can change
-    DWORD lastAreaCast = 0, areaCastDelay = 0;
+    struct Rest { DWORD since, time; };
+    std::map<DWORD, Rest> rests; // Skills that wait before they are used again
+    DWORD lastCast = 0;          // On the spot
+    DWORD skillSince = 0;        // When the current skill was chosen
     Point3D origin;
     Progress progress;
     Skill* skill = nullptr;
@@ -663,10 +679,12 @@ int CountHits(Skill& skill, UnitData& target)
     }
     else if (StrikesAroundCaster(skill)) // Includes bonuses from masteries.
         range = max(range, SKILLMANAGERHANDLER->GetSkillRange(&skill) >> 8);
-    if (range <= 0 || range > 4096) return 0;
+    if (range > 4096) return 0;
+    // A skill without a size counts the crowd around the target.
+    const bool sized = range > 0;
     // Sword of Justice and Spiritual Flare only have a size of 1 in SkillData.
     if (range < 20) range = 100;
-    const auto& center = line || StrikesAroundCaster(skill) ? self : target.sPosition;
+    const auto& center = line || (sized && StrikesAroundCaster(skill)) ? self : target.sPosition;
     if (DistanceSquared(center, target.sPosition) > range * range) return 0;
     int count = 0;
     for (int i = 0; i < MAX_UNITS; ++i)
@@ -736,40 +754,57 @@ void AttackTarget(UnitData& target, DWORD now)
         return;
     }
 
-    // Auto falls back to the next strongest skill while the best one lacks mana or its weapon.
-    Skill* area = config.Selected(Area, Ready);
-    Skill* single = config.Selected(Single, Ready);
-    int count = area ? CountHits(*area, target) : 0;
-    bool useArea = count >= config.threshold && Ready(area);
-    if (useArea && !ProfileOf(*area).traits.targeted)
+    // Skills that deal no damage would keep the monster alive, so attacks go in between.
+    Skill* current = session.skill;
+    if (current && !ProfileOf(*current).traits.damage)
     {
-        useArea = false;
-        if (!session.lastAreaCast || now - session.lastAreaCast >= session.areaCastDelay)
+        const bool casting = UNITDATA->psModelAnimation->iType == ANIMATIONTYPE_Skill && Engine::UsedSkill() == current;
+        if (casting) session.rests[current->iID] = { now, 5000 };
+        // The game can refuse a skill, for example against the wrong kind of monster.
+        else if (now - session.skillSince > 4000) session.rests[current->iID] = { now, 8000 };
+    }
+
+    // Auto falls back to the next strongest skill while the best one lacks mana or its weapon.
+    Skill* next = nullptr;
+    const char* chosen = "Basic attack";
+    for (Role role : { Area, Single })
+    {
+        Skill* skill = config.Selected(role, Ready);
+        if (!Ready(skill)) continue;
+        const auto rest = session.rests.find(skill->iID);
+        if (rest != session.rests.end() && now - rest->second.since < rest->second.time) continue;
+        // In the single slot an area skill only has to reach the target.
+        if ((role == Area || UseOf(*skill) != SkillUse::Single) &&
+            CountHits(*skill, target) < (role == Area ? config.threshold : 1)) continue;
+        const char* action = role == Area ? "Area attack" : "Single target";
+        if (!CastOnSpot(*skill))
         {
-            if (Swinging())
-            {
-                // Finish this swing without starting another, then cast.
-                CHARACTERGAME->CancelAttack();
-                AUTOATTACKMODE = FALSE;
-                return;
-            }
-            Release();
-            session.target = target.iID;
-            CastHere(area, &target);
-            // Attack between stuns and slows, and after a cast the game refused.
-            session.lastAreaCast = now;
-            const bool cast = Swinging() || UNITDATA->eNextMotionCode == ANIMATIONTYPE_Skill;
-            session.areaCastDelay = !cast ? 8000 : ProfileOf(*area).traits.debuff ? 5000 : 1000;
-            status = "Area attack";
+            next = skill;
+            chosen = action;
+            break;
+        }
+        if (session.lastCast && now - session.lastCast < 1000) continue;
+        if (Swinging())
+        {
+            // Finish this swing without starting another, then cast.
+            CHARACTERGAME->CancelAttack();
+            AUTOATTACKMODE = FALSE;
             return;
         }
+        const auto& traits = ProfileOf(*skill).traits;
+        Release();
+        session.target = target.iID;
+        CastHere(skill, traits.damage || traits.debuff ? &target : nullptr);
+        // Attack between stuns, slows and heals, and after a cast the game refused.
+        session.lastCast = now;
+        const bool cast = Swinging() || UNITDATA->eNextMotionCode == ANIMATIONTYPE_Skill;
+        session.rests[skill->iID] = { now, DWORD(!cast ? 8000 : traits.debuff || !traits.damage ? 5000 : 1000) };
+        status = action;
+        return;
     }
-    switch (ChooseAttack(count, config.threshold, useArea, !useArea && Ready(single)))
-    {
-        case Attack::Area: session.skill = area; status = "Area attack"; break;
-        case Attack::Single: session.skill = single; status = "Single target"; break;
-        default: session.skill = nullptr; status = "Basic attack"; break;
-    }
+    if (next != current) session.skillSince = now;
+    session.skill = next;
+    status = chosen;
     // Opening a window can interrupt the native trace without clearing focus.
     if (UNITDATA_FOCUSED != &target || !FOLLOWMODE_ACTION || !CANATTACK)
         Engine::Trace(&target, nullptr);

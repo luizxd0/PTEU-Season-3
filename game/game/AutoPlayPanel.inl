@@ -137,7 +137,11 @@ void SkillRow(Rectangle2D r, const char* title, Role role, bool click)
         Caption({r.iX + 6, r.iY + 5, 44, r.iHeight - 10}, "Off", muted, DT_CENTER);
     }
     const int x = r.iX + 60, width = automatic.iX - x - 4;
-    Caption({x, r.iY + 6, width, 16}, skill ? FormatString("%s   Lv %d", title, skill->iLevel) : title);
+    // Name the kind of a skill that was made for something else.
+    const SkillUse use = skill ? UseOf(*skill) : UseFor(role);
+    const char* kind = use == UseFor(role) ? "" : use == SkillUse::Area ? "  (area)" :
+        use == SkillUse::Single ? "  (single)" : "  (effect)";
+    Caption({x, r.iY + 6, width, 16}, skill ? FormatString("%s   Lv %d%s", title, skill->iLevel, kind) : title);
     Label({x, r.iY + 23, width, 20}, skill ? skill->szName : config.Auto(role) ? "None learned" :
         role == Single ? "Basic attack" : "Disabled", skill ? pale : muted);
     Chip(automatic, "AUTO", config.Auto(role), editable);
@@ -302,7 +306,7 @@ void CombatOptions(Rectangle2D r, bool click)
     if (click)
     {
         const int next = config.threshold + Hover(more) - Hover(fewer);
-        if (!session.running && next != config.threshold && next >= 2 && next <= 10)
+        if (!session.running && next != config.threshold && next >= 1 && next <= 10)
         {
             config.threshold = next;
             Save();
@@ -312,8 +316,8 @@ void CombatOptions(Rectangle2D r, bool click)
     {
         Rounded(hits, rowColor);
         Label({x + 12, hits.iY, 150, hits.iHeight}, "Use area skill at", pale);
-        Label({fewer.iX + 24, hits.iY, 78, hits.iHeight}, FormatString("%d mobs", config.threshold), mint, true);
-        Chip(fewer, "-", false, !session.running && config.threshold > 2);
+        Label({fewer.iX + 24, hits.iY, 78, hits.iHeight}, FormatString(config.threshold == 1 ? "%d mob" : "%d mobs", config.threshold), mint, true);
+        Chip(fewer, "-", false, !session.running && config.threshold > 1);
         Chip(more, "+", false, !session.running && config.threshold < 10);
     }
     SwitchRow({x, r.iY + 272, width, 34}, "Target bosses", nullptr, config.bosses, click);
